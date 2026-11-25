@@ -138,7 +138,8 @@ function Operator({ gameId }: { gameId: string }) {
       <AlertTitle>{table.clockOperator ? `${table.clockOperator.name ?? 'Another device'} is running the clocks` : 'Nobody is running the clocks yet'}</AlertTitle>
       <AlertDescription>
         {view.scorer?.deviceId === device
-          ? <p>This device is scoring the game. Open this screen on a second device to run the clocks.</p>
+          ? <><p>This browser is scoring the game, so it can’t run the clocks too. Open the clock link on a second device, or in a private window or another browser. To run both from here, choose Take back the clocks in the scoring console.</p>
+            <Button className="mt-3" variant="outline" nativeButton={false} render={<Link href={`/scorekeeping/games/${gameId}`} />}>Back to the scoring console</Button></>
           : <><p>Take over to start, stop and reset the clocks from this device.{table.clockOperator ? ' The other device stops controlling them right away.' : ''}</p>
             <Button className="mt-3" disabled={claim.isPending} onClick={() => claim.mutate()}>{claim.isPending ? 'Taking over…' : 'Take over the clocks'}</Button></>}
       </AlertDescription>
