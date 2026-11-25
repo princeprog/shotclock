@@ -56,7 +56,7 @@ test('the latest queued clock change wins', () => {
 })
 
 test('queued shot clock stops at the game clock stop and stays stopped on restart', () => {
-  const current = { ...state, shotClock: { mode: 'single' as const, fullSeconds: 24, shortSeconds: 14, remainingMs: 20000, running: true, visible: true, epoch: 1, operator: null, serverTime: '2026-11-22T00:00:00.000Z' } }
+  const current = { ...state, shotClock: { fullSeconds: 24, shortSeconds: 14, remainingMs: 20000, running: true, visible: true, serverTime: '2026-11-22T00:00:00.000Z' } }
   const view = withPending(current, [
     { type: 'clock', running: false, remainingMs: 290000, at: '2026-11-22T00:00:03.000Z' },
     { type: 'clock', running: true, remainingMs: 290000, at: '2026-11-22T00:00:04.000Z' },
@@ -81,19 +81,20 @@ test('plays are sent together until an undo or clock change', () => {
   assert.equal(nextBatch(Array.from({ length: 150 }, (_, index) => play(String(index), 'foul', 'h', 'h1')))?.items.length, 100)
 })
 
-test('play batches do not mix ownership epochs', () => {
-  const first = { ...play('1', 'foul', 'h', 'h1'), epoch: 1 } as OutboxItem
-  const second = { ...play('2', 'foul', 'h', 'h1'), epoch: 2 } as OutboxItem
-  assert.equal(nextBatch([first, second])?.items.length, 1)
+test('a clock change between plays splits the batch', () => {
+  const clock: OutboxItem = { type: 'clock', running: false, remainingMs: 1000, at: '2026-11-22T00:00:02.000Z', epoch: 3 }
+  assert.deepEqual(nextBatch([play('1', 'foul', 'h', 'h1'), clock, play('2', 'foul', 'h', 'h1')])?.items.map((item) => item.type), ['play'])
+  assert.deepEqual(nextBatch([clock, play('2', 'foul', 'h', 'h1')])?.items, [clock])
 })
 
-test('the queue and device ID survive a reload', () => {
+test('the queues and device ID survive a reload', () => {
   const storage = memoryStorage()
   const items = [play('1', 'foul', 'h', 'h1')]
-  saveOutbox('g', items, storage)
-  assert.deepEqual(readOutbox('g', storage), items)
-  saveOutbox('g', [], storage)
-  assert.deepEqual(readOutbox('g', storage), [])
+  saveOutbox('g', items, 'scorer', storage)
+  assert.deepEqual(readOutbox('g', 'scorer', storage), items)
+  assert.deepEqual(readOutbox('g', 'clock', storage), [])
+  saveOutbox('g', [], 'scorer', storage)
+  assert.deepEqual(readOutbox('g', 'scorer', storage), [])
   const id = deviceId(storage, () => '11111111-1111-4111-8111-111111111111')
   assert.equal(deviceId(storage, () => 'other'), id)
 })

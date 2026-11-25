@@ -361,6 +361,8 @@ The live console fills the viewport height on the Desk Floor. A slim app bar (at
 
 The scoreboard card is a three-column grid from 640px: home team and score, a line-score chart 12–20rem wide (14–26rem from 1024px), and the away team mirrored on the right. Below 640px the two teams share a row and the chart drops beneath them. The muted clock strip runs along the bottom of the same card: game clock and its control, a vertical divider, shot clock and resets, and the period control pushed to the right edge.
 
+On a two-person table the scorer's clock strip drops the clock controls: both clocks are read-only, followed by a divider and the clock operator's name with a green (connected) or amber (not responding) dot, or "Waiting for a clock operator" with an outline Copy clock link button. The clock operator's screen (`components/clock-operator.tsx`) is a single 48rem column on the same desk background: a score card with the scorer's status, a centered game clock at 72–96px with a 64px Start/Pause button and Adjust beside it, then the full shot-clock panel.
+
 The workspace changes with width:
 - From 1024px: three columns, home roster | action pad (20–23rem) | away roster. The pad sticks 64px from the top so it stays beside long benches.
 - From 768px to 1023px: the two rosters side by side; the action pad hides and the play buttons open in a row under the selected player.
