@@ -24,7 +24,7 @@ import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
 import { leagueRequest } from '@/lib/league-client'
-import { clockRemaining, clockServerOffset, clockServerTimestamp, describePlay, deviceId, formatClock, isClockItem, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
+import { clockRemaining, clockServerOffset, clockServerTimestamp, describePlay, deviceId, formatClock, fouledOut, isClockItem, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
 
 const noSubscription = () => () => {}
@@ -142,6 +142,9 @@ function Console({ gameId }: { gameId: string }) {
     if (!view) return
     const team = teamId ?? selected?.teamId
     if (!team) return
+    // A fouled-out player gets no more plays; the pad is disabled, and this guards against a stale tap.
+    const player = kind === 'timeout' ? undefined : [...view.home.players, ...view.away.players].find((item) => item.rosterId === selected?.rosterId)
+    if (player && fouledOut(player)) return
     // The player stays selected, so several plays in a row for the same player need one tap each.
     const id = crypto.randomUUID()
     setFreshPlayId(id)

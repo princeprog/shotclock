@@ -42,6 +42,9 @@ export const isClockItem = (item: OutboxItem): item is ClockItem => item.type ==
 
 // Matches the API's conflict message when another device has taken over the game.
 export const SCORER_MOVED = 'This game is being scored on another device.'
+// A player's fifth personal foul disqualifies them: no more plays can be recorded for them unless a foul is undone.
+export const FOUL_LIMIT = 5
+export const fouledOut = (player: Pick<LivePlayer, 'fouls'>) => player.fouls >= FOUL_LIMIT
 const statKey = { points: 'points', rebound: 'rebounds', assist: 'assists', steal: 'steals', block: 'blocks', turnover: 'turnovers', foul: 'fouls' } as const
 
 type QueueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
