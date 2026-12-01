@@ -1,6 +1,6 @@
 # Browser regression fixture
 
-Layout verification (2026-12-02): shared clock panels checked at 320px, 390px and 1024px, light and dark themes. Operator action rows align at 64px; scorer targets remain 48px. Enlarged root text at 320px reflows the shot actions without label overflow. The compact scoreboard remains available after scrolling past the clock workspace; linked start/pause, game-only start and the settings popover were checked on the real components. No real game was changed.
+Layout verification (2026-12-02): the open operator design was checked at 320px, 390px, 1024px and 1280px in light/dark themes, including 200% root text at 320px with no horizontal overflow. Shared actions are 64px, shot actions 48px and utility actions at least 44px. Verified linked start, independent shot pause, pause-both, game-only start, visibility, sound, review dialog, Space and overlay guarding, zero-shot blocking, stopped resets, no-shot games, long team names and ownership takeover. The scorer retains its compact panels. Tests use synthetic responses and do not modify a real game.
 
 `clock-recovery-preview.tsx` mounts the real scorer/operator screens and intercepts league requests for one synthetic game. It never calls the game API. It exercises the real query cache, outbox, timers, controls and localStorage without needing a test account or modifying a real game.
 
