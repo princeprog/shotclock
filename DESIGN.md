@@ -355,6 +355,8 @@ The app bar's game title and the wordmark are both 1rem at 600 with tight tracki
 
 ## Layout
 
+Clock controls use a stable three-column Start/Pause, full reset, short reset row. These targets are at least 48px tall in the console and 64px on the clock-operator screen, including coarse pointers. The operator's shot-clock digits match its game-clock display at 72–96px in Inter. Secondary visibility, correction and sound controls are grouped under Shot clock settings. Both correction forms accept tenths and show four 44px draft adjustment buttons (−1s, −0.1s, +0.1s, +1s); Set applies the correction. Start both clocks is a separate outline action, disabled while either clock runs or has expired. Below 640px the header navigation takes its own row so the matchup remains readable beside sync status.
+
 The app follows Tailwind's 0.25rem spacing step and shadcn's default component sizes. Outside the live state, the scoring page sits in a centered column up to 72rem wide with 12px padding (24px from 640px).
 
 The live console fills the viewport height on the Desk Floor. A slim app bar (at least 64px tall, white, bottom hairline) holds the logo, a breadcrumb back to Games, the game title, sync status and Box score. Content is centered at up to 88rem with side gutters of 12px (16px in the app bar), 24px from 640px and 32px from 1024px, and 16px between blocks (20px from 1024px).
