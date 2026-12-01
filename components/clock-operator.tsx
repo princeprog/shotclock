@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRightIcon, PauseIcon, PencilIcon, PlayIcon } from 'lucide-react'
+import { PauseIcon, PencilIcon, PlayIcon, TimerIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ClockForm } from '@/components/scorekeeper-console'
 import { deskClock } from '@/components/scoring-workspace'
-import { ShotClockControls } from '@/components/shot-clock-controls'
+import { ShotClockControls, type ShotClockLayout } from '@/components/shot-clock-controls'
 import clockStyles from './clock-operator.module.css'
-import { ShotclockLogo } from '@/components/shotclock-logo'
+import { Separator } from '@/components/ui/separator'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
@@ -23,7 +23,6 @@ import { useLiveTime } from '@/lib/use-live-time'
 import { useClockActions } from '@/lib/use-clock-actions'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
 import { handleGameClockShortcut } from '@/lib/clock-controls'
-import styles from './scorekeeper-console.module.css'
 
 const noSubscription = () => () => {}
 
@@ -105,36 +104,37 @@ function Operator({ gameId }: { gameId: string }) {
   }
   const periodOver = !running && remaining <= 0
   const max = (view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000
-  const status = <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem || time.awaitingResume}
+  const status = <LiveConnectionStatus minimal online={online} pending={outbox.length} failed={live.isError || !!syncProblem || time.awaitingResume}
     receivedAt={saved.timing?.receivedAt} runningLocally={holder && running} />
 
-  const review = <ClockRecoveryNotice recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={holder}
+  const review = (showWarning = true) => <ClockRecoveryNotice compact triggerOnly={!showWarning} recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={holder}
     online={online} failed={live.isError || !!syncProblem || time.awaitingResume} receivedAt={saved.timing?.receivedAt}
     pending={outbox.length > 0} max={max} onPause={() => act({ type: 'game-pause' })} onApply={reconcileClocks} onConfirm={clearRecovery} />
   const gameDisplay = <section aria-label="Game clock controls" className={clockStyles.game}>
     <h2>Game clock</h2>
     <strong aria-live="off" className={`${clockStyles.gameReading} ${periodOver ? 'text-destructive' : ''}`}>{deskClock(remaining)}</strong>
     <p role="status">{periodOver ? 'Period over · Waiting for scorer' : running ? 'Running' : 'Paused'}</p>
-    {holder && <Button variant="ghost" className="min-h-11" disabled={running} onClick={() => setAdjusting(true)}><PencilIcon data-icon="inline-start" />Adjust time</Button>}
+    {holder && <Button variant="ghost" size="xl" className="min-h-11" disabled={running} onClick={() => setAdjusting(true)}><PencilIcon data-icon="inline-start" />Adjust time</Button>}
   </section>
   const sharedControls = <>
     {holder && <div className={clockStyles.controlBar}>
-      <Button size="lg" data-clock-action="large" className={clockStyles.primary} disabled={periodOver || (!running && shotNeedsReset)} onClick={() => act({ type: running ? 'game-pause' : 'game-start' })}>
-        {running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? (shot ? 'Pause both clocks' : 'Pause game clock') : (shot ? 'Start both clocks' : 'Start game clock')}
+      <Button size="xl" data-clock-action="large" className={clockStyles.primary} disabled={periodOver || (!running && shotNeedsReset)} onClick={() => act({ type: running ? 'game-pause' : 'game-start' })}>
+        {running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon fill="currentColor" data-icon="inline-start" />}{running ? (shot ? 'Pause both clocks' : 'Pause game clock') : (shot ? 'Start both clocks' : 'Start game clock')}
       </Button>
-      {shot && <Button variant="outline" data-clock-action="large" disabled={running || periodOver} onClick={() => act({ type: 'game-only' })}>Game clock only</Button>}
+      {shot && <Button variant="outline" size="xl" data-clock-action="large" disabled={running || periodOver} onClick={() => act({ type: 'game-only' })}>Game clock only</Button>}
       <span className={clockStyles.shortcut}><kbd>Space</kbd> Start / pause</span>
     </div>}
     {holder && shot && <p className={clockStyles.hint}>{shotNeedsReset ? 'Reset the shot clock to start both, or choose Game clock only.' : 'Pausing the game clock stops both clocks.'}</p>}
   </>
 
-  return <Frame title={title} status={status}>
+  const renderScreen = (parts?: ShotClockLayout) => <Frame title={title} status={status} settings={parts?.settingsMenu}>
     <div className={clockStyles.scoreboard} aria-label="Game score">
       <div className={clockStyles.team}><span>{view.home.name}</span><strong>{view.home.score}</strong></div>
       <span className={clockStyles.period}>{periodLabel(view.period, view.format.periodCount)}</span>
       <div className={`${clockStyles.team} ${clockStyles.away}`}><strong>{view.away.score}</strong><span>{view.away.name}</span></div>
     </div>
-    {recovery && review}
+    <Separator />
+    {recovery && review()}
 
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
 
@@ -149,27 +149,23 @@ function Operator({ gameId }: { gameId: string }) {
       </AlertDescription>
     </Alert>}
 
-    {shot ? <ShotClockControls remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible} fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds}
-      disabled={!holder} onAction={act} renderLayout={({ seconds, status: shotStatus, resetButtons, toggleButton, settingsMenu, utilities }) => <>
-        <div className={clockStyles.workspace}>
-          {gameDisplay}
-          <section aria-label="Shot clock controls" className={clockStyles.shot}>
-            <div className={clockStyles.shotHeading}><h2>Shot clock</h2>{settingsMenu}</div>
-            <strong aria-live="off" className={`${clockStyles.shotReading} ${shotNeedsReset ? 'text-destructive' : ''}`}>{seconds}</strong>
-            <p role="status">{shotStatus}</p>
-            <div className={clockStyles.resetButtons}>{resetButtons}</div>
-            <div className={clockStyles.shotToggle}>{toggleButton}</div>
-            {!shot.visible && <p className={clockStyles.hiddenHint}>Hidden on scoreboard · Timing active</p>}
-          </section>
-        </div>
-        {sharedControls}
-        <footer className={clockStyles.utilities}>{utilities}{!recovery && review}</footer>
-      </>} /> : <>
-        <div className={clockStyles.workspace}>{gameDisplay}</div>
-        {sharedControls}
-        {!recovery && <footer className={clockStyles.utilities}>{review}</footer>}
+    <div className={clockStyles.workspace}>
+      {gameDisplay}
+      {shot && parts && <>
+        <Separator orientation="vertical" className={clockStyles.clockDivider} />
+        <section aria-label="Shot clock controls" className={clockStyles.shot}>
+          <h2>Shot clock</h2>
+          <strong aria-live="off" className={`${clockStyles.shotReading} ${shotNeedsReset ? 'text-destructive' : ''}`}>{parts.seconds}</strong>
+          <p role="status">{parts.status}</p>
+          <div className={clockStyles.resetButtons}>{parts.resetButtons}</div>
+          <div className={clockStyles.shotToggle}>{parts.toggleButton}</div>
+          {!shot.visible && <p className={clockStyles.hiddenHint}>Hidden on scoreboard · Timing active</p>}
+        </section>
       </>}
-    <p className={clockStyles.scorer}>Scorer · {view.scorer?.name ?? 'Nobody yet'}{view.scorer && <> · {table.scorerConnected ? 'Connected' : 'Not responding'}</>}</p>
+    </div>
+    {sharedControls}
+    <Separator />
+    <footer className={clockStyles.utilities}>{parts?.utilities}{parts && <Separator orientation="vertical" />}{review(false)}</footer>
 
     <Dialog open={adjusting} onOpenChange={setAdjusting}>
       <DialogContent className="sm:max-w-md">
@@ -177,25 +173,23 @@ function Operator({ gameId }: { gameId: string }) {
       </DialogContent>
     </Dialog>
   </Frame>
+  return shot ? <ShotClockControls remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible} fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds}
+    disabled={!holder} onAction={act} renderLayout={renderScreen} settingsDetails={<><Separator /><p className="text-sm text-muted-foreground">Scorer · {view.scorer?.name ?? 'Nobody yet'}{view.scorer && <> · {table.scorerConnected ? 'Connected' : 'Not responding'}</>}</p></>} /> : renderScreen()
 }
 
-function Frame({ title = 'Clocks', status, children }: { title?: string; status?: ReactNode; children: ReactNode }) {
-  return <main className={`${styles.desk} ${clockStyles.surface}`}>
+function Frame({ title = 'Clocks', status, settings, children }: { title?: string; status?: ReactNode; settings?: ReactNode; children: ReactNode }) {
+  return <main className={clockStyles.surface}>
     <header className={clockStyles.header}>
-      <div className="mx-auto flex min-h-16 max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
-        <nav aria-label="Scorekeeping navigation" className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
-          <ShotclockLogo /><ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-          <Link href="/scorekeeping" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground">Games</Link>
-          <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-        </nav>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-base leading-tight font-semibold tracking-tight">Clock operator</h1>
-          <p className="sr-only">{title}</p>
-        </div>
-        {status}
+      <div className={clockStyles.headerInner}>
+        <Link href="/scorekeeping" aria-label="Shotclock, back to games" className={clockStyles.brand}><TimerIcon aria-hidden="true" /><span>Shotclock</span></Link>
+        <Separator orientation="vertical" className={clockStyles.brandDivider} />
+        <h1>Clock operator</h1>
+        <p className="sr-only">{title}</p>
+        <div className={clockStyles.connection}>{status}</div>
+        {settings && <><Separator orientation="vertical" className={clockStyles.settingsDivider} />{settings}</>}
       </div>
     </header>
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6">{children}</div>
+    <div className={clockStyles.content}>{children}</div>
     <Toaster />
   </main>
 }

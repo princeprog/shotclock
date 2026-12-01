@@ -51,6 +51,14 @@
 }
 
 :root {
+  --operator-background: #faf8f5;
+  --operator-foreground: #242424;
+  --operator-muted: #454545;
+  --operator-border: #c9c6c2;
+  --operator-control-border: #8b8986;
+  --operator-control-surface: #f0ede9;
+  --operator-disabled-surface: #d3d1cf;
+  --operator-shot: #b94b00;
   --background: oklch(1 0 0);
 --foreground: oklch(0.145 0 0);
 --card: oklch(1 0 0);
@@ -86,6 +94,14 @@
 }
 
 .dark {
+  --operator-background: #141413;
+  --operator-foreground: #f5f4f2;
+  --operator-muted: #c3c0ba;
+  --operator-border: #45433f;
+  --operator-control-border: #77736c;
+  --operator-control-surface: #252420;
+  --operator-disabled-surface: #4c4943;
+  --operator-shot: #fb923c;
   --background: oklch(0.145 0 0);
 --foreground: oklch(0.985 0 0);
 --card: oklch(0.205 0 0);

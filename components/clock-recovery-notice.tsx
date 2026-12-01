@@ -12,10 +12,12 @@ import { formatClock } from '@/lib/live-scoring'
 import type { ClockRecovery } from '@/lib/clock-recovery'
 import { HistoryIcon } from 'lucide-react'
 
-export function ClockRecoveryNotice({ recovery, gameMs, shotMs, running, canAdjust, online, failed, receivedAt, pending, max, onPause, onApply, onConfirm }: {
+export function ClockRecoveryNotice({ recovery, gameMs, shotMs, running, canAdjust, online, failed, receivedAt, pending, max, onPause, onApply, onConfirm, compact = false, triggerOnly = false }: {
   recovery?: ClockRecovery | null; gameMs: number; shotMs: number | null; running: boolean; canAdjust: boolean;
   online: boolean; failed: boolean; receivedAt?: number; pending: boolean; max: number; onPause: () => void;
   onApply: (gameMs: number, shotMs: number | null) => void; onConfirm: () => void
+  compact?: boolean
+  triggerOnly?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [now, setNow] = useState(() => performance.now())
@@ -25,13 +27,17 @@ export function ClockRecoveryNotice({ recovery, gameMs, shotMs, running, canAdju
   }, [])
   const confirmed = connectionStatus({ online, failed, receivedAt, pending: pending ? 1 : 0, now }).confirmed
   return <>
-    {recovery ? <Alert>
+    {recovery && !triggerOnly ? compact ? <Alert className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <AlertTitle>Check the clocks against the venue clock</AlertTitle>
+      <Button variant="outline" className="min-h-11" onClick={() => setOpen(true)}>Review clocks</Button>
+    </Alert> : <Alert>
       <AlertTitle>Check the clocks</AlertTitle>
       <AlertDescription><p>{recovery.message}</p><Button variant="outline" className="mt-2 min-h-11" onClick={() => setOpen(true)}>Review clocks</Button></AlertDescription>
-    </Alert> : <Button variant="ghost" className="min-h-11" onClick={() => setOpen(true)}><HistoryIcon data-icon="inline-start" />Review clocks</Button>}
+    </Alert> : <Button variant="ghost" size={compact ? 'xl' : 'default'} className="min-h-11" onClick={() => setOpen(true)}><HistoryIcon data-icon="inline-start" />Review clocks</Button>}
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent>
         <DialogHeader><DialogTitle>Review clocks</DialogTitle><DialogDescription>Compare these readings with the venue clock. Only the current clock operator can apply corrections.</DialogDescription></DialogHeader>
+        {compact && recovery && <Alert><AlertTitle>Why a review is needed</AlertTitle><AlertDescription>{recovery.message}</AlertDescription></Alert>}
         <dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted p-3 tabular-nums">
           <div><dt className="text-sm text-muted-foreground">Game clock</dt><dd className="text-2xl font-semibold">{formatClock(gameMs)}</dd></div>
           {shotMs !== null && <div><dt className="text-sm text-muted-foreground">Shot clock</dt><dd className="text-2xl font-semibold">{(Math.max(0, shotMs) / 1000).toFixed(1)}s</dd></div>}
