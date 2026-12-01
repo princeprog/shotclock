@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CloudOffIcon, LoaderCircleIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, LinkIcon, ListOrderedIcon, PauseIcon, PencilIcon, PlayIcon, TimerIcon, Undo2Icon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon, LinkIcon, ListOrderedIcon, PauseIcon, PencilIcon, PlayIcon, TimerIcon, Undo2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
 import { FinalBoxScore } from '@/components/final-box-score'
@@ -23,7 +23,8 @@ import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
-import { leagueRequest } from '@/lib/league-client'
+import { liveRequest } from '@/lib/live-request'
+import { LiveConnectionStatus } from '@/components/live-connection-status'
 import { clockRemaining, clockServerOffset, clockServerTimestamp, describePlay, deviceId, formatClock, fouledOut, isClockItem, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
 import { bothClockStart, handleGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
@@ -68,12 +69,8 @@ function Console({ gameId }: { gameId: string }) {
   const clockStripRef = useRef<HTMLDivElement>(null)
   // A poll that started before a play was saved must not replace the newer state the play returned. With a clock
   // operator the clocks change on another device, so the console polls every second instead of every five.
-  const live = useQuery({ queryKey: key, retry: false, refetchInterval: (query) => query.state.data?.table?.mode === 'split' ? 1000 : 5000, queryFn: async () => {
-    const fresh = await leagueRequest<LiveState>(path, client)
-    const previous = client.getQueryData<LiveState>(key)
-    if (previous && previous.status === fresh.status && fresh.version < previous.version) throw new Error('Received an older game state')
-    return fresh
-  } })
+  const live = useQuery({ queryKey: key, retry: false, refetchInterval: (query) => query.state.data?.table?.mode === 'split' ? 1000 : 5000, refetchOnMount: 'always', refetchOnReconnect: 'always', refetchOnWindowFocus: 'always',
+    queryFn: () => liveRequest(path, client) })
   const saved = live.data
   const isScorer = saved?.status === 'live' && saved.scorer?.deviceId === device
   const split = saved?.table?.mode === 'split'
@@ -121,7 +118,7 @@ function Console({ gameId }: { gameId: string }) {
   }, [running, runsClocks, setOutbox])
 
   const direct = useMutation({
-    mutationFn: ({ action, body }: { action: 'start' | 'claim' | 'period' | 'finish'; body: object }) => leagueRequest<LiveState>(`${path}/${action}`, client, 'POST', { deviceId: device, ...body }),
+    mutationFn: ({ action, body }: { action: 'start' | 'claim' | 'period' | 'finish'; body: object }) => liveRequest(`${path}/${action}`, client, 'POST', { deviceId: device, ...body }),
     onSuccess: (result, { action }) => {
       client.setQueryData(key, result)
       setDialog(null)
@@ -131,7 +128,7 @@ function Console({ gameId }: { gameId: string }) {
     onError: (error) => toast.error(error.message),
   })
   const tableMode = useMutation({
-    mutationFn: (mode: LiveTable['mode']) => leagueRequest<LiveState>(`${path}/table`, client, 'POST', { deviceId: device, mode }),
+    mutationFn: (mode: LiveTable['mode']) => liveRequest(`${path}/table`, client, 'POST', { deviceId: device, mode }),
     onSuccess: (result, mode) => {
       client.setQueryData(key, result)
       toast.success(mode === 'split' ? 'Send the clock link to your clock operator.' : 'This device runs the clocks again.')
@@ -185,7 +182,7 @@ function Console({ gameId }: { gameId: string }) {
   const busy = direct.isPending || outbox.length > 0 || !online
   const isLive = view.status === 'live'
   const canRecord = isScorer
-  const syncLabel = !online ? `Offline · ${outbox.length} waiting` : syncProblem ? 'Sync interrupted' : outbox.length ? `Syncing ${outbox.length}` : 'Synced'
+
   const context = [view.leagueName, view.divisionName, view.venueName].filter(Boolean).join(' · ')
   const shot = view.shotClock
   const shotMs = shot ? clockRemaining(shot, Date.parse(shot.serverTime) - serverOffset, now) : 0
@@ -217,9 +214,8 @@ function Console({ gameId }: { gameId: string }) {
           <h1 className="text-base leading-tight font-semibold tracking-tight break-words">{view.home.name} vs {view.away.name}</h1>
           <p className="hidden text-sm text-muted-foreground md:block">{context}</p>
         </div>
-        {isScorer && <span role="status" className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold', online && !outbox.length && !syncProblem ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'bg-muted text-muted-foreground')}>
-          {!online ? <CloudOffIcon aria-hidden="true" className="size-3.5" /> : outbox.length && !syncProblem ? <LoaderCircleIcon aria-hidden="true" className="size-3.5 animate-spin" /> : !syncProblem && <CheckIcon aria-hidden="true" className="size-3.5" />}{syncLabel}
-        </span>}
+        <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem}
+          receivedAt={saved.timing?.receivedAt} runningLocally={runsClocks && running} />
         {isLive && <Button variant="outline" className="min-h-11 px-3" onClick={() => setBoxOpen(true)}><ListOrderedIcon aria-hidden="true" data-icon="inline-start" />Box score</Button>}
       </div>
     </header>

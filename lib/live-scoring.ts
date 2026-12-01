@@ -8,6 +8,8 @@ export type ShotClock = LiveClock & { fullSeconds: number; shortSeconds: number;
 // Who runs the clocks: the scorer alone, or a separate clock operator. Only scorekeepers receive this.
 export type LiveTable = { mode: 'solo' | 'split'; clockEpoch: number; scorerConnected: boolean; clockOperator: { deviceId: string; name: string | null; connected: boolean } | null }
 export type LiveState = {
+  // Browser-only measurements; never sent back to the API or persisted with plays.
+  timing?: { receivedAt: number; roundTripMs: number }
   gameId: string
   status: 'scheduled' | 'live' | 'completed'
   version: number

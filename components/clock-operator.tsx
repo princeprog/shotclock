@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckIcon, ChevronRightIcon, CloudOffIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PlayIcon } from 'lucide-react'
+import { ChevronRightIcon, PauseIcon, PencilIcon, PlayIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
 import { ClockForm } from '@/components/scorekeeper-console'
@@ -16,8 +16,9 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
-import { leagueRequest } from '@/lib/league-client'
-import { clockRemaining, clockServerOffset, clockServerTimestamp, deviceId, isClockItem, periodLabel, withPending, type LiveState, type OutboxItem } from '@/lib/live-scoring'
+import { liveRequest } from '@/lib/live-request'
+import { LiveConnectionStatus } from '@/components/live-connection-status'
+import { clockRemaining, clockServerOffset, clockServerTimestamp, deviceId, isClockItem, periodLabel, withPending, type OutboxItem } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
 import { bothClockStart, handleGameClockShortcut } from '@/lib/clock-controls'
 import styles from './scorekeeper-console.module.css'
@@ -41,12 +42,8 @@ function Operator({ gameId }: { gameId: string }) {
   const [device] = useState(() => deviceId())
   const [now, setNow] = useState(() => Date.now())
   const [adjusting, setAdjusting] = useState(false)
-  const live = useQuery({ queryKey: key, retry: false, refetchInterval: 1000, queryFn: async () => {
-    const fresh = await leagueRequest<LiveState>(path, client)
-    const previous = client.getQueryData<LiveState>(key)
-    if (previous && previous.status === fresh.status && fresh.version < previous.version) throw new Error('Received an older game state')
-    return fresh
-  } })
+  const live = useQuery({ queryKey: key, retry: false, refetchInterval: 1000, refetchOnMount: 'always', refetchOnReconnect: 'always', refetchOnWindowFocus: 'always',
+    queryFn: () => liveRequest(path, client) })
   const saved = live.data
   const table = saved?.table
   const holder = saved?.status === 'live' && table?.mode === 'split' && table.clockOperator?.deviceId === device
@@ -97,7 +94,7 @@ function Operator({ gameId }: { gameId: string }) {
   }, [holder, adjusting, setOutbox])
 
   const claim = useMutation({
-    mutationFn: () => leagueRequest<LiveState>(`${path}/clock/claim`, client, 'POST', { deviceId: device }),
+    mutationFn: () => liveRequest(`${path}/clock/claim`, client, 'POST', { deviceId: device }),
     onSuccess: (result) => { client.setQueryData(key, result); toast.success('You’re running the clocks now.') },
     onError: (error) => toast.error(error.message),
   })
@@ -125,11 +122,8 @@ function Operator({ gameId }: { gameId: string }) {
   }
   const periodOver = !running && remaining <= 0
   const max = (view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000
-  const synced = online && !outbox.length && !syncProblem
-  const status = holder && <span role="status" className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold', synced ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'bg-muted text-muted-foreground')}>
-    {!online ? <CloudOffIcon aria-hidden="true" className="size-3.5" /> : outbox.length && !syncProblem ? <LoaderCircleIcon aria-hidden="true" className="size-3.5 animate-spin" /> : !syncProblem && <CheckIcon aria-hidden="true" className="size-3.5" />}
-    {!online ? `Offline · ${outbox.length} waiting` : syncProblem ? 'Sync interrupted' : outbox.length ? `Syncing ${outbox.length}` : 'Synced'}
-  </span>
+  const status = <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem}
+    receivedAt={saved.timing?.receivedAt} runningLocally={holder && running} />
 
   return <Frame title={title} status={status}>
     <Card className="flex-row flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl px-5 py-4 shadow-xs ring-0 border">
