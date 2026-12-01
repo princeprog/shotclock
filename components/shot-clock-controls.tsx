@@ -11,6 +11,7 @@ import { ClockNudges } from '@/components/clock-nudges'
 import { parseClockSeconds } from '@/lib/clock-controls'
 import type { ShotClockAction } from '@/lib/clock-actions'
 import { ClockPanel } from '@/components/clock-panel'
+import clockStyles from './clock-panel.module.css'
 
 export type ShotClockControlProps = {
   inline?: boolean
@@ -97,7 +98,7 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
       {soundError && <span role="alert" className="text-sm text-destructive">Sound unavailable. Watch the clock for zero.</span>}
     </div>
   </>
-  const controls = <div className={inline ? 'grid grid-cols-3 gap-2 [&>button]:min-h-12 [&>button]:px-3' : 'grid grid-cols-3 gap-2 [&>button]:min-h-16 [&>button]:px-2 [&>button]:text-base sm:[&>button]:text-lg'}>
+  const controls = <div className={`${clockStyles.shotActions} ${inline ? '[&>button]:min-h-12 [&>button]:px-3' : '[&>button]:min-h-16 [&>button]:px-2 [&>button]:text-base sm:[&>button]:text-lg'}`}>
     <Button type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled || !gameRunning || atZero}
       aria-label={ticking ? 'Pause shot clock' : 'Start shot clock'} onClick={() => onAction({ type: 'shot-toggle' })}>
       {ticking ? 'Pause' : 'Start'}

@@ -44,6 +44,27 @@
   margin-block-start: auto;
 }
 
+.shotActions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.shotActions > button {
+  min-inline-size: 0;
+  white-space: normal;
+}
+
+@container (inline-size < 16rem) {
+  .shotActions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .shotActions > button:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .footer {
   display: flex;
   min-block-size: 4rem;
