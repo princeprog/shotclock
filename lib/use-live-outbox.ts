@@ -116,7 +116,7 @@ export function useLiveOutbox({ gameId, role, device, client, enabled, state }: 
     void send()
   }, [outbox, online, enabled, retryAt, attempt, client, device, path, state, setOutbox, reportRecovery])
 
-  return { outbox, setOutbox, online, syncProblem, inFlight, recovery, reportRecovery, clearRecovery }
+  return { outbox, setOutbox, online, syncProblem: outbox.length ? syncProblem : '', inFlight, recovery, reportRecovery, clearRecovery }
 }
 
 // While a table has two roles, each role device reports in every five seconds so the other can see it is connected.
