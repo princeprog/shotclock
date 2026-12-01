@@ -19,7 +19,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { leagueRequest } from '@/lib/league-client'
 import { clockRemaining, clockServerOffset, clockServerTimestamp, deviceId, isClockItem, periodLabel, withPending, type LiveState, type OutboxItem } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
-import { isGameClockShortcut } from '@/lib/clock-controls'
+import { bothClockStart, isGameClockShortcut } from '@/lib/clock-controls'
 import styles from './scorekeeper-console.module.css'
 
 const noSubscription = () => () => {}
@@ -116,6 +116,15 @@ function Operator({ gameId }: { gameId: string }) {
 
   const shot = view.shotClock
   const shotMs = shot ? clockRemaining(shot, Date.parse(shot.serverTime) - serverOffset, now) : 0
+  function startBoth() {
+    if (!holder) return
+    const at = clockServerTimestamp(serverOffset)
+    const commands = bothClockStart({ remainingMs: remaining, running }, shot && { ...shot, remainingMs: shotMs }, at, table?.clockEpoch)
+    if (commands.length) {
+      setOutbox((items) => [...items, ...commands])
+      setNow(Date.parse(at) - serverOffset)
+    }
+  }
   const periodOver = !running && remaining <= 0
   const max = (view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000
   const synced = online && !outbox.length && !syncProblem
@@ -158,6 +167,10 @@ function Operator({ gameId }: { gameId: string }) {
         <Button size="lg" data-clock-action="large" variant="outline" className="min-h-16 sm:px-6" disabled={running} onClick={() => setAdjusting(true)}><PencilIcon data-icon="inline-start" />Adjust</Button>
       </div>}
       {holder && <p className="hidden text-xs text-muted-foreground md:block">Press Space to start or pause the game clock.</p>}
+      {holder && shot && <div className="flex w-full max-w-md flex-col gap-2">
+        <Button variant="outline" data-clock-action="large" disabled={running || periodOver || shot.running || shotMs <= 0} onClick={startBoth}>Start both clocks</Button>
+        <p className="text-xs text-muted-foreground">Starts both from their current times. Pause game clock stops both.</p>
+      </div>}
     </Card>
 
     {shot && <ShotClockControls remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible} fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds}

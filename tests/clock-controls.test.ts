@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isGameClockShortcut, parseClockSeconds, parseGameClock, nudgeClock } from '../lib/clock-controls.ts'
+import { isGameClockShortcut, parseClockSeconds, parseGameClock, nudgeClock, bothClockStart } from '../lib/clock-controls.ts'
 
 const space = (overrides: Partial<KeyboardEvent> = {}) => ({
   code: 'Space', repeat: false, defaultPrevented: false, isComposing: false,
@@ -41,4 +41,31 @@ test('quick corrections carry across minutes and clamp at zero and the period li
   assert.equal(nudgeClock(60000, -100, 600000), 59900)
   assert.equal(nudgeClock(500, -1000, 600000), 0)
   assert.equal(nudgeClock(599900, 1000, 600000), 600000)
+})
+
+test('combined start queues the game before the shot clock using one timestamp and epoch', () => {
+  const at = '2026-12-02T00:00:00.000Z'
+  const commands = bothClockStart({ remainingMs: 83400, running: false }, { remainingMs: 14100, running: false, visible: false }, at, 7)
+  assert.equal(commands.length, 2)
+  assert.deepEqual(commands[0], { type: 'clock', remainingMs: 83400, running: true, at, epoch: 7 })
+  assert.equal(commands[1].type, 'shot-clock')
+  assert.equal(commands[1].remainingMs, 14100)
+  assert.equal(commands[1].running, true)
+  assert.equal(commands[1].at, at)
+  assert.equal(commands[1].epoch, 7)
+  if (commands[1].type === 'shot-clock') {
+    assert.equal(commands[1].visible, false)
+    assert.match(commands[1].commandId, /^[0-9a-f-]{36}$/)
+  }
+})
+
+test('combined start cannot restart running, expired or absent clocks', () => {
+  const game = { remainingMs: 10000, running: false }
+  const shot = { remainingMs: 5000, running: false, visible: true }
+  const start = (g = game, s: typeof shot | null = shot) => bothClockStart(g, s, '2026-12-02T00:00:00.000Z', 1)
+  assert.deepEqual(start({ ...game, running: true }), [])
+  assert.deepEqual(start({ ...game, remainingMs: 0 }), [])
+  assert.deepEqual(start(game, { ...shot, running: true }), [])
+  assert.deepEqual(start(game, { ...shot, remainingMs: 0 }), [])
+  assert.deepEqual(start(game, null), [])
 })

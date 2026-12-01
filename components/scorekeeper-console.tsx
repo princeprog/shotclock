@@ -26,7 +26,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { leagueRequest } from '@/lib/league-client'
 import { clockRemaining, clockServerOffset, clockServerTimestamp, describePlay, deviceId, formatClock, fouledOut, isClockItem, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
-import { isGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
+import { bothClockStart, isGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
 import { ClockNudges } from '@/components/clock-nudges'
 
 const noSubscription = () => () => {}
@@ -191,6 +191,15 @@ function Console({ gameId }: { gameId: string }) {
   const context = [view.leagueName, view.divisionName, view.venueName].filter(Boolean).join(' · ')
   const shot = view.shotClock
   const shotMs = shot ? clockRemaining(shot, Date.parse(shot.serverTime) - serverOffset, now) : 0
+  function startBoth() {
+    if (!runsClocks) return
+    const at = clockServerTimestamp(serverOffset)
+    const commands = bothClockStart({ remainingMs: remaining, running }, shot && { ...shot, remainingMs: shotMs }, at, saved?.table?.clockEpoch)
+    if (commands.length) {
+      setOutbox((items) => [...items, ...commands])
+      setNow(Date.parse(at) - serverOffset)
+    }
+  }
   const changeShot = (change: { running: boolean; remainingMs: number; visible: boolean }) => {
     if (shot) enqueue({ type: 'shot-clock', commandId: crypto.randomUUID(), ...change, at: clockServerTimestamp(serverOffset) })
   }
@@ -232,6 +241,7 @@ function Console({ gameId }: { gameId: string }) {
         </p>
         <p className="font-semibold tabular-nums"><span className="font-normal text-muted-foreground">{label}</span> {deskClock(remaining)}</p>
         {runsClocks && <Button className="min-h-11" onClick={() => setClock(!running)} disabled={!running && remaining === 0}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}<span className="sr-only sm:not-sr-only">{running ? 'Pause game clock' : 'Start game clock'}</span></Button>}
+        {runsClocks && shot && <Button variant="outline" className="min-h-11" disabled={running || remaining <= 0 || shot.running || shotMs <= 0} onClick={startBoth}>Start both clocks</Button>}
         {shot && <div className="flex flex-wrap items-center gap-2">
           <p className="font-semibold tabular-nums"><span className="font-normal text-muted-foreground">Shot<span className="hidden sm:inline"> clock</span></span> {Math.ceil(shotMs / 1000)}</p>
           {runsClocks && <>
@@ -255,6 +265,7 @@ function Console({ gameId }: { gameId: string }) {
                 <strong className={cn('text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl', remaining === 0 && 'text-destructive')}>{deskClock(remaining)}</strong>
               </div>
               {runsClocks && <Button className="min-h-11 px-4 font-semibold" onClick={() => setClock(!running)} disabled={!running && remaining === 0}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}</Button>}
+              {runsClocks && shot && <Button variant="outline" className="min-h-11" disabled={running || remaining <= 0 || shot.running || shotMs <= 0} onClick={startBoth}>Start both clocks</Button>}
             </section>
             {shot && <Separator orientation="vertical" className="hidden lg:block" />}
             {shot && runsClocks && <ShotClockControls inline remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible}
