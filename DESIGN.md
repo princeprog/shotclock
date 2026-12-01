@@ -395,6 +395,9 @@ Pills appear only for status and identity: the sync pill, badges, and the team d
 
 ## Components
 
+### Clock workspace
+The game and shot clocks share `ClockPanel`: a quiet border, 16px mobile / 20px operator padding, aligned header, tabular reading, status, action row and secondary footer. The operator workspace is capped at 64rem; an intrinsic grid places the clocks side by side when each can have 20rem, and stacks them on narrow screens without changing focus order. Readings scale with their panel (56–96px operator, 40–56px console). Only the game Start/Pause action is filled; shot actions are outlined, Adjust/settings sit in the header, and game-only start is a quiet footer action. Footer space aligns primary actions across the pair. At very narrow panel widths or enlarged text, the shot toggle takes a full row above the two resets. The scoring console separates score, clocks and period/crew controls, and observes a top-edge sentinel to retain its compact controls when the stacked panels scroll away.
+
 ### Buttons
 Quiet, compact and solid: shadcn base-vega buttons that press down 1px when clicked.
 - **Shape:** gently rounded (rounded.md on app pages, rounded.desk-md on the console).

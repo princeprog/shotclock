@@ -1,5 +1,7 @@
 # Browser regression fixture
 
+Layout verification (2026-12-02): shared clock panels checked at 320px, 390px and 1024px, light and dark themes. Operator action rows align at 64px; scorer targets remain 48px. Enlarged root text at 320px reflows the shot actions without label overflow. The compact scoreboard remains available after scrolling past the clock workspace; linked start/pause, game-only start and the settings popover were checked on the real components. No real game was changed.
+
 `clock-recovery-preview.tsx` mounts the real scorer/operator screens and intercepts league requests for one synthetic game. It never calls the game API. It exercises the real query cache, outbox, timers, controls and localStorage without needing a test account or modifying a real game.
 
 Temporarily create `app/clock-preview/page.tsx` with:
@@ -47,4 +49,4 @@ for (const key of [
 ]) localStorage.removeItem(key)
 ```
 
-Linked-control browser checks (2026-12-02): primary Start and Space start both on the scorer and operator screens; Pause stops both; a stopped-game reset remains stopped; game-only start leaves the shot clock paused; shot-only pause/reset leaves the game running; zero shot blocks linked start but permits explicit game-only start; resetting zero while the game runs starts the new possession; period expiration stops both. Mobile scorer layout checked at 390×844. All checks use the synthetic server, not a real game.
+Linked-control browser checks (2026-12-02): primary Start and Space start both on the scorer and operator screens; Pause stops both; a stopped-game reset remains stopped; game-only start leaves the shot clock paused; shot-only pause/reset leaves the game running; zero shot blocks linked start but permits explicit game-only start; resetting zero while the game runs starts the new possession; period expiration stops both. Mobile scorer layout checked at 390Ã—844. All checks use the synthetic server, not a real game.
