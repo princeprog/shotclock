@@ -51,6 +51,7 @@ function install() {
     for (const clock of [result.clock, result.shotClock]) {
       if (clock) { clock.remainingMs = clockRemaining(clock, Date.parse(clock.serverTime), now()); clock.serverTime = new Date(now()).toISOString() }
     }
+    if (result.shotClock) result.shotClock.running = result.shotClock.running && result.shotClock.remainingMs > 0 && !!result.clock?.running && result.clock.remainingMs > 0
     return result
   }
   window.fetch = async (input, options) => {

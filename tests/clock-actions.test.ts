@@ -5,11 +5,16 @@ import { withPending, type LiveState, type OutboxItem } from '../lib/live-scorin
 
 const at = (ms = 0) => new Date(1796169600000 + ms).toISOString()
 function state(): LiveState {
-  return { status: 'live', clock: { remainingMs: 600000, running: false, serverTime: at() },
+  const team = (name: string) => ({ seasonTeamId: name, name, score: 0, teamFouls: 0, timeouts: 0, inBonus: false, players: [] })
+  return { gameId: 'test', status: 'live', version: 1, stage: 'preliminary', scheduledAt: null,
+    leagueName: 'Test', seasonName: 'Test', divisionName: 'Test', venueName: null, timeZone: null, seasonStatus: 'active',
+    period: 1, finalScore: null, bestPlayer: null, live: true,
+    clock: { remainingMs: 600000, running: false, serverTime: at() },
     shotClock: { remainingMs: 14000, running: false, serverTime: at(), visible: false, fullSeconds: 24, shortSeconds: 14 },
     table: { mode: 'solo', clockEpoch: 7, clockOperator: null, scorerConnected: true }, scorer: { deviceId: 'owner', name: null },
-    home: { teamFouls: 0 }, away: { teamFouls: 0 }, plays: [], periodScores: [], format: { bonusFouls: 5 },
-  } as LiveState
+    home: team('Home'), away: team('Away'), plays: [], periodScores: [],
+    format: { bonusFouls: 5, periodCount: 4, periodMinutes: 10, overtimeMinutes: 5 },
+  }
 }
 
 test('primary start starts both clocks in order at the same instant, without resetting or showing the shot clock', () => {
@@ -64,6 +69,15 @@ test('resetting an expired running shot clock resumes possession without stoppin
   queue = appendClockAction(saved, queue, 'owner', { type: 'game-pause' }, at(16000))
   queue = appendClockAction(saved, queue, 'owner', { type: 'shot-reset', preset: 'full' }, at(17000))
   assert.equal(withPending(saved, queue).shotClock?.running, false)
+})
+
+test('reset after expiry behaves the same after a server poll marks the shot clock stopped', () => {
+  const saved = state()
+  saved.clock!.running = true
+  saved.shotClock!.remainingMs = 0
+  saved.shotClock!.running = false
+  const queue = appendClockAction(saved, [], 'owner', { type: 'shot-reset', preset: 'full' }, at(15000))
+  assert.equal(withPending(saved, queue).shotClock?.running, true)
 })
 
 test('expired periods, completed games and non-holders cannot start clocks; split operator owns both', () => {

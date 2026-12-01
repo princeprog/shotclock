@@ -41,7 +41,9 @@ export function appendClockAction(saved: LiveState | undefined, queue: OutboxIte
     if (!gameRunning || shotMs <= 0) return queue
     return append(shotCommand(!shot.running))
   }
-  if (action.type === 'shot-reset') return append(shotCommand(gameRunning && shot.running, (action.preset === 'full' ? shot.fullSeconds : shot.shortSeconds) * 1000))
+  // Snapshots mark an expired shot clock stopped. Reset at zero is a new possession;
+  // preserve an intentional pause only while there is still time on the shot clock.
+  if (action.type === 'shot-reset') return append(shotCommand(gameRunning && (shot.running || shotMs <= 0), (action.preset === 'full' ? shot.fullSeconds : shot.shortSeconds) * 1000))
   if (action.type === 'shot-visibility') return append(shotCommand(gameRunning && shot.running && shotMs > 0, shotMs, !shot.visible))
   if (action.type === 'shot-set') {
     if ((shot.running && shotMs > 0) || !Number.isSafeInteger(action.remainingMs) || action.remainingMs < 0 || action.remainingMs > 120000) return queue
