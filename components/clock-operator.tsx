@@ -19,7 +19,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { leagueRequest } from '@/lib/league-client'
 import { clockRemaining, clockServerOffset, clockServerTimestamp, deviceId, isClockItem, periodLabel, withPending, type LiveState, type OutboxItem } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
-import { bothClockStart, isGameClockShortcut } from '@/lib/clock-controls'
+import { bothClockStart, handleGameClockShortcut } from '@/lib/clock-controls'
 import styles from './scorekeeper-console.module.css'
 
 const noSubscription = () => () => {}
@@ -86,14 +86,12 @@ function Operator({ gameId }: { gameId: string }) {
   // Space starts and pauses the game clock, unless a control or form field has focus.
   useEffect(() => {
     if (!holder || adjusting) return
-    const onKey = (event: KeyboardEvent) => {
-      if (!isGameClockShortcut(event)) return
-      event.preventDefault()
+    const onKey = (event: KeyboardEvent) => handleGameClockShortcut(event, () => {
       const current = clockRef.current
       if (!current.running && current.remaining <= 0) return
       clockRef.current = { ...current, running: !current.running }
       setOutbox((items) => [...items, { type: 'clock', running: !current.running, remainingMs: Math.round(current.remaining), at: clockServerTimestamp(offsetRef.current), epoch: epochRef.current }])
-    }
+    })
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [holder, adjusting, setOutbox])

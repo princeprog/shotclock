@@ -26,7 +26,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { leagueRequest } from '@/lib/league-client'
 import { clockRemaining, clockServerOffset, clockServerTimestamp, describePlay, deviceId, formatClock, fouledOut, isClockItem, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
-import { bothClockStart, isGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
+import { bothClockStart, handleGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
 import { ClockNudges } from '@/components/clock-nudges'
 
 const noSubscription = () => () => {}
@@ -166,14 +166,12 @@ function Console({ gameId }: { gameId: string }) {
 
   useEffect(() => {
     if (!runsClocks || boxOpen || dialog !== null) return
-    const onKey = (event: KeyboardEvent) => {
-      if (!isGameClockShortcut(event)) return
-      event.preventDefault()
+    const onKey = (event: KeyboardEvent) => handleGameClockShortcut(event, () => {
       const current = clockRef.current
       if (!current.running && current.remaining <= 0) return
       clockRef.current = { ...current, running: !current.running }
       setOutbox((items) => [...items, { type: 'clock', running: !current.running, remainingMs: Math.round(current.remaining), at: clockServerTimestamp(offsetRef.current), epoch: epochRef.current }])
-    }
+    })
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [runsClocks, boxOpen, dialog, setOutbox])
