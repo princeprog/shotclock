@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
+import { ClockRecoveryNotice } from '@/components/clock-recovery-notice'
 import { clockRemaining, clockServerOffset, clockServerTimestamp, deviceId, isClockItem, periodLabel, withPending, type OutboxItem } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
 import { bothClockStart, handleGameClockShortcut } from '@/lib/clock-controls'
@@ -47,7 +48,7 @@ function Operator({ gameId }: { gameId: string }) {
   const saved = live.data
   const table = saved?.table
   const holder = saved?.status === 'live' && table?.mode === 'split' && table.clockOperator?.deviceId === device
-  const { outbox, setOutbox, online, syncProblem } = useLiveOutbox({ gameId, role: 'clock', device, client, enabled: holder })
+  const { outbox, setOutbox, online, syncProblem, recovery, clearRecovery } = useLiveOutbox({ gameId, role: 'clock', device, client, enabled: holder, state: saved })
   useHeartbeat(gameId, client, device, holder && online)
   const view = saved ? withPending(saved, outbox) : null
   const serverOffset = clockServerOffset(saved?.clock ?? null, live.dataUpdatedAt)
@@ -120,6 +121,14 @@ function Operator({ gameId }: { gameId: string }) {
       setNow(Date.parse(at) - serverOffset)
     }
   }
+  function reconcileClocks(gameMs: number, possessionMs: number | null) {
+    if (!holder || running) return
+    const at = clockServerTimestamp(serverOffset)
+    setOutbox((items) => [...items,
+      { type: 'clock', running: false, remainingMs: gameMs, at, epoch: saved?.table?.clockEpoch },
+      ...(shot && possessionMs !== null ? [{ type: 'shot-clock' as const, commandId: crypto.randomUUID(), running: false, remainingMs: possessionMs, visible: shot.visible, at, epoch: saved?.table?.clockEpoch }] : []),
+    ])
+  }
   const periodOver = !running && remaining <= 0
   const max = (view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000
   const status = <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem}
@@ -134,6 +143,11 @@ function Operator({ gameId }: { gameId: string }) {
       </p>
       <p className="text-sm text-muted-foreground">Scorer · <span className="font-medium text-foreground">{view.scorer?.name ?? 'Nobody yet'}</span>{view.scorer && <> · {table.scorerConnected ? 'Connected' : 'Not responding'}</>}</p>
     </Card>
+
+    {recovery && <ClockRecoveryNotice recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={holder}
+      online={online} failed={live.isError || !!syncProblem} receivedAt={saved.timing?.receivedAt}
+      pending={outbox.length > 0} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000}
+      onPause={() => setClock(false)} onApply={reconcileClocks} onConfirm={clearRecovery} />}
 
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
 

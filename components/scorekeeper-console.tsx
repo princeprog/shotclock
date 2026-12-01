@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
+import { ClockRecoveryNotice } from '@/components/clock-recovery-notice'
 import { clockRemaining, clockServerOffset, clockServerTimestamp, describePlay, deviceId, formatClock, fouledOut, isClockItem, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
 import { bothClockStart, handleGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
@@ -76,7 +77,7 @@ function Console({ gameId }: { gameId: string }) {
   const split = saved?.table?.mode === 'split'
   // On a one-person table the scorer also runs both clocks. On a two-person table the clock operator does.
   const runsClocks = isScorer && !split
-  const { outbox, setOutbox, online, syncProblem, inFlight } = useLiveOutbox({ gameId, role: 'scorer', device, client, enabled: isScorer })
+  const { outbox, setOutbox, online, syncProblem, inFlight, recovery, clearRecovery } = useLiveOutbox({ gameId, role: 'scorer', device, client, enabled: isScorer, state: saved })
   useHeartbeat(gameId, client, device, isScorer && split && online)
   const view = saved ? withPending(saved, outbox) : null
   const serverOffset = clockServerOffset(saved?.clock ?? null, live.dataUpdatedAt)
@@ -195,6 +196,14 @@ function Console({ gameId }: { gameId: string }) {
       setNow(Date.parse(at) - serverOffset)
     }
   }
+  function reconcileClocks(gameMs: number, possessionMs: number | null) {
+    if (!runsClocks || running) return
+    const at = clockServerTimestamp(serverOffset)
+    setOutbox((items) => [...items,
+      { type: 'clock', running: false, remainingMs: gameMs, at, epoch: saved?.table?.clockEpoch },
+      ...(shot && possessionMs !== null ? [{ type: 'shot-clock' as const, commandId: crypto.randomUUID(), running: false, remainingMs: possessionMs, visible: shot.visible, at, epoch: saved?.table?.clockEpoch }] : []),
+    ])
+  }
   const changeShot = (change: { running: boolean; remainingMs: number; visible: boolean }) => {
     if (shot) enqueue({ type: 'shot-clock', commandId: crypto.randomUUID(), ...change, at: clockServerTimestamp(serverOffset) })
   }
@@ -220,6 +229,11 @@ function Console({ gameId }: { gameId: string }) {
       </div>
     </header>
     <div className="mx-auto flex w-full max-w-[88rem] flex-col gap-4 px-3 py-4 sm:px-6 lg:gap-5 lg:px-8 lg:py-5">
+    {recovery && <ClockRecoveryNotice recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={runsClocks}
+      online={online} failed={live.isError || !!syncProblem} receivedAt={saved.timing?.receivedAt}
+      pending={outbox.length > 0} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000}
+      onPause={() => setClock(false)} onApply={reconcileClocks} onConfirm={clearRecovery} />}
+
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
 
     {view.status === 'scheduled' && <GameSetup view={view} pending={direct.isPending} onStart={(format) => direct.mutate({ action: 'start', body: format })} />}
