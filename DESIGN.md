@@ -406,7 +406,8 @@ Quiet, compact and solid: shadcn base-vega buttons that press down 1px when clic
 
 ### Chips
 - **Play chips** (play history): 64px wide labels in 11px/600, rounded.desk-md, tinted by play type: scores emerald-100 with emerald-800 text, stats sky-100 with sky-800, turnovers amber-100 with amber-800, fouls red-100 with red-700. Dark theme uses the 500 hue at 15% under 300 text. Undone plays fall back to Mist with gray text and a strikethrough.
-- **Sync pill:** fully rounded, 12px/600 with a 14px icon. Emerald-50 with emerald-800 text when synced (dark: emerald-900 at 40% with emerald-200), Mist with gray text while syncing or offline.
+- **Sync pill:** fully rounded, 12px/600. Emerald-50 with emerald-800 text for **Server confirmed** (dark: emerald-900 at 40% with emerald-200), amber-50 with amber-800 text for saving, interrupted or offline (dark: amber-950 with amber-200). Confirmation requires a successful server reading within 15 seconds and an empty queue. Last synced age appears beneath; **Clocks running locally** explains an unconfirmed local countdown. Announce status changes, not every elapsed second.
+- **Clock recovery:** a persistent **Check the clocks** alert precedes controls after rejected changes, takeover with unsent clocks, or detected suspension/time changes. **Review clocks** opens a compact dialog with both readings, paused tenths corrections for the current holder, and **Clocks match venue** after a fresh confirmation and empty queue. Review/apply/confirm buttons have at least 44px targets. Applying corrections does not silently dismiss the notice.
 - **Badges** (app pages): 20px pills in 12px/500. Besides shadcn's variants the app defines season states (draft amber-300 on slate-950, active emerald-700 on white, completed slate-600 on white) and a sky tint for scheduled games.
 
 ### Cards / Containers
