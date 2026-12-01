@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { Label } from '@/components/ui/label'
 import { ClockNudges } from '@/components/clock-nudges'
 import { parseClockSeconds } from '@/lib/clock-controls'
+import type { ShotClockAction } from '@/lib/clock-actions'
 
 export type ShotClockControlProps = {
   inline?: boolean
@@ -19,16 +20,17 @@ export type ShotClockControlProps = {
   fullSeconds: number
   shortSeconds: number
   disabled: boolean
-  onChange: (change: { running: boolean; remainingMs: number; visible: boolean }) => void
+  onAction: (action: ShotClockAction) => void
 }
 
-export function ShotClockControls({ inline = false, remainingMs, running, gameRunning, visible, fullSeconds, shortSeconds, disabled, onChange }: ShotClockControlProps) {
+export function ShotClockControls({ inline = false, remainingMs, running, gameRunning, visible, fullSeconds, shortSeconds, disabled, onAction }: ShotClockControlProps) {
   const inputId = useId()
   const audioRef = useRef<AudioContext | null>(null)
   const previousRef = useRef({ remainingMs, running })
   const [soundEnabled, setSoundEnabled] = useState(false)
   const [soundError, setSoundError] = useState(false)
   const atZero = remainingMs <= 0
+  const ticking = running && !atZero && gameRunning
 
   useEffect(() => {
     const previous = previousRef.current
@@ -77,14 +79,14 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
   }
 
   const seconds = Math.ceil(Math.max(0, remainingMs) / 1000)
-  const visibilityButton = <Button type="button" variant="outline" disabled={disabled} aria-pressed={visible} onClick={() => onChange({ running, remainingMs, visible: !visible })}>
+  const visibilityButton = <Button type="button" variant="outline" disabled={disabled} aria-pressed={visible} onClick={() => onAction({ type: 'shot-visibility' })}>
     {visible ? <EyeIcon data-icon="inline-start" /> : <EyeOffIcon data-icon="inline-start" />}
     {visible ? 'Visible' : 'Hidden'}
   </Button>
   const settings = <>
-    <ShotClockAdjustment key={running ? 'running' : remainingMs} inputId={inputId} remainingMs={remainingMs} disabled={disabled || running}
-      onSave={(ms) => onChange({ running: false, remainingMs: ms, visible })} />
-    {running && <p className="text-sm text-muted-foreground">Stop the shot clock to adjust it.</p>}
+    <ShotClockAdjustment key={ticking ? 'running' : remainingMs} inputId={inputId} remainingMs={remainingMs} disabled={disabled || ticking}
+      onSave={(ms) => onAction({ type: 'shot-set', remainingMs: ms })} />
+    {ticking && <p className="text-sm text-muted-foreground">Stop the shot clock to adjust it.</p>}
 
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="ghost" size="sm" disabled={disabled} aria-pressed={soundEnabled} onClick={toggleSound}>
@@ -95,15 +97,15 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
     </div>
   </>
   const controls = <div className={inline ? 'grid grid-cols-3 gap-2 [&>button]:min-h-12 [&>button]:px-3' : 'grid grid-cols-3 gap-2 [&>button]:min-h-16 [&>button]:px-2 [&>button]:text-base sm:[&>button]:text-lg'}>
-    <Button type="button" data-clock-action={inline ? 'compact' : 'large'} variant={inline ? 'outline' : 'default'} disabled={disabled || (!running && (!gameRunning || atZero))}
-      aria-label={running ? 'Pause shot clock' : 'Start shot clock'} onClick={() => onChange({ running: !running, remainingMs, visible })}>
-      {running ? 'Pause' : 'Start'}
+    <Button type="button" data-clock-action={inline ? 'compact' : 'large'} variant={inline ? 'outline' : 'default'} disabled={disabled || !gameRunning || atZero}
+      aria-label={ticking ? 'Pause shot clock' : 'Start shot clock'} onClick={() => onAction({ type: 'shot-toggle' })}>
+      {ticking ? 'Pause' : 'Start'}
     </Button>
     {([['Full', fullSeconds], ['Short', shortSeconds]] as const).map(([label, duration]) => <Button key={label} type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled}
       aria-label={`${label} reset shot clock to ${duration} seconds`}
-      onClick={() => onChange({ running, remainingMs: duration * 1000, visible })}>Reset {duration}s</Button>)}
+      onClick={() => onAction({ type: 'shot-reset', preset: label === 'Full' ? 'full' : 'short' })}>Reset {duration}s</Button>)}
   </div>
-  const status = atZero ? 'Shot clock at zero' : running ? 'Running' : 'Stopped'
+  const status = atZero ? 'Shot clock at zero — reset for the next possession' : ticking ? 'Running' : gameRunning ? 'Shot clock paused · Game clock running' : 'Stopped · Starts with game clock'
   const settingsMenu = <Popover>
     <PopoverTrigger render={<Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Shot clock settings" />}><MoreHorizontalIcon /></PopoverTrigger>
     <PopoverContent><PopoverTitle>Shot clock settings</PopoverTitle>{visibilityButton}{settings}</PopoverContent>
@@ -115,7 +117,7 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
       <strong aria-live="off" className={`text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl ${atZero ? 'text-destructive' : seconds <= 5 ? 'text-amber-700 dark:text-amber-400' : ''}`}>{seconds}</strong>
     </div>
     {controls}
-    <span role="status" className="sr-only">{status}</span>
+    <span role="status" className="w-full text-xs text-muted-foreground">{status}</span>
   </section>
 
   return <section aria-label="Shot clock controls" className="flex flex-col gap-4 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">

@@ -19,10 +19,11 @@ import { Toaster } from '@/components/ui/sonner'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
 import { ClockRecoveryNotice } from '@/components/clock-recovery-notice'
-import { clockRemaining, deviceId, isClockItem, periodLabel, withPending, type OutboxItem } from '@/lib/live-scoring'
+import { clockRemaining, deviceId, periodLabel, withPending } from '@/lib/live-scoring'
 import { useLiveTime } from '@/lib/use-live-time'
+import { useClockActions } from '@/lib/use-clock-actions'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
-import { bothClockStart, handleGameClockShortcut } from '@/lib/clock-controls'
+import { handleGameClockShortcut } from '@/lib/clock-controls'
 import styles from './scorekeeper-console.module.css'
 
 const noSubscription = () => () => {}
@@ -66,29 +67,15 @@ function Operator({ gameId }: { gameId: string }) {
   }, !!view?.clock?.running || !!view?.shotClock?.running)
   const remaining = view?.clock ? clockRemaining(view.clock, Date.parse(view.clock.serverTime), time.now) : 0
   const running = !!view?.clock?.running && remaining > 0
-  const clockRef = useRef({ running, remaining })
-  const epochRef = useRef(saved?.table?.clockEpoch)
-  const timeRef = useRef(time)
-  useEffect(() => { clockRef.current = { running, remaining }; epochRef.current = table?.clockEpoch; timeRef.current = time })
-
-  function enqueue(item: OutboxItem) { setOutbox((current) => [...current, isClockItem(item) ? { ...item, epoch: item.epoch ?? epochRef.current } : item]) }
-  function setClock(nextRunning: boolean, remainingMs = Math.round(time.remaining(view?.clock))) {
-    const at = timeRef.current.timestamp()
-    enqueue({ type: 'clock', running: nextRunning, remainingMs, at })
-  }
+  const act = useClockActions(saved, device, setOutbox, time.timestamp)
 
   // Space starts and pauses the game clock, unless a control or form field has focus.
   useEffect(() => {
     if (!holder || adjusting) return
-    const onKey = (event: KeyboardEvent) => handleGameClockShortcut(event, () => {
-      const current = clockRef.current
-      if (!current.running && current.remaining <= 0) return
-      clockRef.current = { ...current, running: !current.running }
-      setOutbox((items) => [...items, { type: 'clock', running: !current.running, remainingMs: Math.round(timeRef.current.remaining(sourceRef.current.view?.clock)), at: timeRef.current.timestamp(), epoch: epochRef.current }])
-    })
+    const onKey = (event: KeyboardEvent) => handleGameClockShortcut(event, () => act({ type: 'game-toggle' }))
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [holder, adjusting, setOutbox])
+  }, [holder, adjusting, act])
 
   const claim = useMutation({
     mutationFn: () => liveRequest(`${path}/clock/claim`, client, 'POST', { deviceId: device }),
@@ -108,14 +95,7 @@ function Operator({ gameId }: { gameId: string }) {
 
   const shot = view.shotClock
   const shotMs = shot ? clockRemaining(shot, Date.parse(shot.serverTime), time.now) : 0
-  function startBoth() {
-    if (!holder) return
-    const at = time.timestamp()
-    const commands = bothClockStart({ remainingMs: remaining, running }, shot && { ...shot, remainingMs: shotMs }, at, table?.clockEpoch)
-    if (commands.length) {
-      setOutbox((items) => [...items, ...commands])
-    }
-  }
+  const shotNeedsReset = !!shot && shotMs <= 0
   function reconcileClocks(gameMs: number, possessionMs: number | null) {
     if (!holder || running) return
     const at = time.timestamp()
@@ -142,7 +122,7 @@ function Operator({ gameId }: { gameId: string }) {
     {recovery && <ClockRecoveryNotice recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={holder}
       online={online} failed={live.isError || !!syncProblem || time.awaitingResume} receivedAt={saved.timing?.receivedAt}
       pending={outbox.length > 0} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000}
-      onPause={() => setClock(false)} onApply={reconcileClocks} onConfirm={clearRecovery} />}
+      onPause={() => act({ type: 'game-pause' })} onApply={reconcileClocks} onConfirm={clearRecovery} />}
 
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
 
@@ -162,24 +142,24 @@ function Operator({ gameId }: { gameId: string }) {
       <strong aria-live="off" className={cn('text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl', periodOver && 'text-destructive')}>{deskClock(remaining)}</strong>
       <p role="status" className="min-h-5 text-sm text-muted-foreground">{periodOver ? 'Period over, waiting for the scorer' : running ? 'Running' : 'Stopped'}</p>
       {holder && <div className="flex w-full max-w-md flex-col gap-2 sm:flex-row">
-        <Button size="lg" data-clock-action="large" className="min-h-16 flex-1 text-lg font-semibold" disabled={periodOver} onClick={() => setClock(!running)}>
+        <Button size="lg" data-clock-action="large" className="min-h-16 flex-1 text-lg font-semibold" disabled={periodOver || (!running && shotNeedsReset)} onClick={() => act({ type: running ? 'game-pause' : 'game-start' })}>
           {running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}
         </Button>
         <Button size="lg" data-clock-action="large" variant="outline" className="min-h-16 sm:px-6" disabled={running} onClick={() => setAdjusting(true)}><PencilIcon data-icon="inline-start" />Adjust</Button>
       </div>}
-      {holder && <p className="hidden text-xs text-muted-foreground md:block">Press Space to start or pause the game clock.</p>}
+      {holder && <p className="hidden text-xs text-muted-foreground md:block">Space starts or pauses {shot ? 'both clocks' : 'the game clock'}.</p>}
       {holder && shot && <div className="flex w-full max-w-md flex-col gap-2">
-        <Button variant="outline" data-clock-action="large" disabled={running || periodOver || shot.running || shotMs <= 0} onClick={startBoth}>Start both clocks</Button>
-        <p className="text-xs text-muted-foreground">Starts both from their current times. Pause game clock stops both.</p>
+        <Button variant="outline" data-clock-action="large" disabled={running || periodOver} onClick={() => act({ type: 'game-only' })}>Start game only</Button>
+        <p className="text-xs text-muted-foreground">{shotNeedsReset ? 'Shot clock is at zero. Reset it before starting both, or choose Start game only.' : 'Start game clock starts both from their current times. Pause game clock stops both.'}</p>
       </div>}
     </Card>
 
     {shot && <ShotClockControls remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible} fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds}
-      disabled={!holder} onChange={(change) => enqueue({ type: 'shot-clock', commandId: crypto.randomUUID(), ...change, at: time.timestamp() })} />}
+      disabled={!holder} onAction={act} />}
 
     <Dialog open={adjusting} onOpenChange={setAdjusting}>
       <DialogContent className="sm:max-w-md">
-        {adjusting && <ClockForm remaining={remaining} max={max} onSave={(ms) => { setClock(false, ms); setAdjusting(false) }} onCancel={() => setAdjusting(false)} />}
+        {adjusting && <ClockForm remaining={remaining} max={max} onSave={(ms) => { act({ type: 'game-set', remainingMs: ms }); setAdjusting(false) }} onCancel={() => setAdjusting(false)} />}
       </DialogContent>
     </Dialog>
   </Frame>

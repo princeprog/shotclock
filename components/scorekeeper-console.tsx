@@ -26,10 +26,11 @@ import { Toaster } from '@/components/ui/sonner'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
 import { ClockRecoveryNotice } from '@/components/clock-recovery-notice'
-import { clockRemaining, describePlay, deviceId, formatClock, fouledOut, isClockItem, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
+import { clockRemaining, describePlay, deviceId, formatClock, fouledOut, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useLiveTime } from '@/lib/use-live-time'
+import { useClockActions } from '@/lib/use-clock-actions'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
-import { bothClockStart, handleGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
+import { handleGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
 import { ClockNudges } from '@/components/clock-nudges'
 
 const noSubscription = () => () => {}
@@ -95,9 +96,7 @@ function Console({ gameId }: { gameId: string }) {
   }, !!view?.clock?.running || !!view?.shotClock?.running)
   const remaining = view?.clock ? clockRemaining(view.clock, Date.parse(view.clock.serverTime), time.now) : 0
   const running = !!view?.clock?.running && remaining > 0
-  const clockRef = useRef({ running, remaining })
-  const epochRef = useRef(saved?.table?.clockEpoch)
-  const timeRef = useRef(time)
+  const act = useClockActions(saved, device, setOutbox, time.timestamp)
 
   useEffect(() => {
     // The compact bar appears once the clock strip scrolls away, so both clocks stay in reach.
@@ -113,7 +112,6 @@ function Console({ gameId }: { gameId: string }) {
     const timer = window.setTimeout(() => setFreshPlayId(null), 1400)
     return () => window.clearTimeout(timer)
   }, [freshPlayId])
-  useEffect(() => { clockRef.current = { running, remaining }; epochRef.current = saved?.table?.clockEpoch; timeRef.current = time })
 
   const direct = useMutation({
     mutationFn: ({ action, body }: { action: 'start' | 'claim' | 'period' | 'finish'; body: object }) => liveRequest(`${path}/${action}`, client, 'POST', { deviceId: device, ...body }),
@@ -134,7 +132,7 @@ function Console({ gameId }: { gameId: string }) {
     onError: (error) => toast.error(error.message),
   })
 
-  function enqueue(item: OutboxItem) { setOutbox((current) => [...current, isClockItem(item) ? { ...item, epoch: item.epoch ?? epochRef.current } : item]) }
+  function enqueue(item: OutboxItem) { setOutbox((current) => [...current, item]) }
   function record(kind: PlayKind, points?: number, teamId?: string) {
     if (!view) return
     const team = teamId ?? selected?.teamId
@@ -153,22 +151,12 @@ function Console({ gameId }: { gameId: string }) {
     if (index >= inFlight.current && index !== -1) setOutbox((current) => current.filter((item) => !(item.type === 'play' && item.play.id === play.id)))
     else enqueue({ type: 'void', eventId: play.id })
   }
-  function setClock(nextRunning: boolean, remainingMs = Math.round(time.remaining(view?.clock))) {
-    const at = time.timestamp()
-    enqueue({ type: 'clock', running: nextRunning, remainingMs, at })
-  }
-
   useEffect(() => {
     if (!runsClocks || boxOpen || dialog !== null) return
-    const onKey = (event: KeyboardEvent) => handleGameClockShortcut(event, () => {
-      const current = clockRef.current
-      if (!current.running && current.remaining <= 0) return
-      clockRef.current = { ...current, running: !current.running }
-      setOutbox((items) => [...items, { type: 'clock', running: !current.running, remainingMs: Math.round(timeRef.current.remaining(sourceRef.current.view?.clock)), at: timeRef.current.timestamp(), epoch: epochRef.current }])
-    })
+    const onKey = (event: KeyboardEvent) => handleGameClockShortcut(event, () => act({ type: 'game-toggle' }))
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [runsClocks, boxOpen, dialog, setOutbox])
+  }, [runsClocks, boxOpen, dialog, act])
 
   if (live.isError && !saved) return <main className="mx-auto w-full max-w-3xl p-6"><Alert variant="destructive"><AlertTitle>Couldn’t load this game</AlertTitle><AlertDescription><p>{live.error.message}</p><div className="mt-3 flex gap-2"><Button variant="outline" size="sm" onClick={() => void live.refetch()}>Try again</Button><Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/scorekeeping" />}>Back to games</Button></div></AlertDescription></Alert></main>
   if (!view || !saved) return <ConsoleSkeleton />
@@ -183,14 +171,7 @@ function Console({ gameId }: { gameId: string }) {
   const context = [view.leagueName, view.divisionName, view.venueName].filter(Boolean).join(' · ')
   const shot = view.shotClock
   const shotMs = shot ? clockRemaining(shot, Date.parse(shot.serverTime), time.now) : 0
-  function startBoth() {
-    if (!runsClocks) return
-    const at = time.timestamp()
-    const commands = bothClockStart({ remainingMs: remaining, running }, shot && { ...shot, remainingMs: shotMs }, at, saved?.table?.clockEpoch)
-    if (commands.length) {
-      setOutbox((items) => [...items, ...commands])
-    }
-  }
+  const shotNeedsReset = !!shot && shotMs <= 0
   function reconcileClocks(gameMs: number, possessionMs: number | null) {
     if (!runsClocks || running) return
     const at = time.timestamp()
@@ -198,9 +179,6 @@ function Console({ gameId }: { gameId: string }) {
       { type: 'clock', running: false, remainingMs: gameMs, at, epoch: saved?.table?.clockEpoch },
       ...(shot && possessionMs !== null ? [{ type: 'shot-clock' as const, commandId: crypto.randomUUID(), running: false, remainingMs: possessionMs, visible: shot.visible, at, epoch: saved?.table?.clockEpoch }] : []),
     ])
-  }
-  const changeShot = (change: { running: boolean; remainingMs: number; visible: boolean }) => {
-    if (shot) enqueue({ type: 'shot-clock', commandId: crypto.randomUUID(), ...change, at: time.timestamp() })
   }
   const periodName = view.period <= view.format.periodCount && [2, 4].includes(view.format.periodCount)
     ? `${['1st', '2nd', '3rd', '4th'][view.period - 1]} ${view.format.periodCount === 2 ? 'half' : 'quarter'}`
@@ -227,7 +205,7 @@ function Console({ gameId }: { gameId: string }) {
     {recovery && <ClockRecoveryNotice recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={runsClocks}
       online={online} failed={live.isError || !!syncProblem || time.awaitingResume} receivedAt={saved.timing?.receivedAt}
       pending={outbox.length > 0} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000}
-      onPause={() => setClock(false)} onApply={reconcileClocks} onConfirm={clearRecovery} />}
+      onPause={() => act({ type: 'game-pause' })} onApply={reconcileClocks} onConfirm={clearRecovery} />}
 
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
 
@@ -243,14 +221,15 @@ function Console({ gameId }: { gameId: string }) {
           <span className="text-xl">{view.away.score}</span><span className="truncate">{view.away.name}</span><span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--away)" />
         </p>
         <p className="font-semibold tabular-nums"><span className="font-normal text-muted-foreground">{label}</span> {deskClock(remaining)}</p>
-        {runsClocks && <Button className="min-h-11" onClick={() => setClock(!running)} disabled={!running && remaining === 0}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}<span className="sr-only sm:not-sr-only">{running ? 'Pause game clock' : 'Start game clock'}</span></Button>}
-        {runsClocks && shot && <Button variant="outline" className="min-h-11" disabled={running || remaining <= 0 || shot.running || shotMs <= 0} onClick={startBoth}>Start both clocks</Button>}
+        {runsClocks && <Button className="min-h-11" onClick={() => act({ type: running ? 'game-pause' : 'game-start' })} disabled={!running && (remaining <= 0 || shotNeedsReset)}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}<span className="sr-only sm:not-sr-only">{running ? 'Pause game clock' : 'Start game clock'}</span></Button>}
+        {runsClocks && shot && <Button variant="outline" className="min-h-11" disabled={running || remaining <= 0} onClick={() => act({ type: 'game-only' })}>Start game only</Button>}
+        {runsClocks && shotNeedsReset && !running && <p className="w-full text-xs text-amber-700 dark:text-amber-300">Reset the shot clock to start both, or choose Start game only.</p>}
         {shot && <div className="flex flex-wrap items-center gap-2">
           <p className="font-semibold tabular-nums"><span className="font-normal text-muted-foreground">Shot<span className="hidden sm:inline"> clock</span></span> {Math.ceil(shotMs / 1000)}</p>
           {runsClocks && <>
-            <Button variant="outline" className="min-h-11" disabled={!canRecord || (!shot.running && (!running || shotMs <= 0))} onClick={() => changeShot({ running: !shot.running, remainingMs: shotMs, visible: shot.visible })}>{shot.running ? 'Pause' : 'Start'}</Button>
-            <Button variant="outline" className="min-h-11" disabled={!canRecord} onClick={() => changeShot({ running: shot.running, remainingMs: shot.fullSeconds * 1000, visible: shot.visible })}>Reset {shot.fullSeconds}s</Button>
-            <Button variant="outline" className="min-h-11" disabled={!canRecord} onClick={() => changeShot({ running: shot.running, remainingMs: shot.shortSeconds * 1000, visible: shot.visible })}>Reset {shot.shortSeconds}s</Button>
+            <Button variant="outline" className="min-h-11" aria-label={shot.running && shotMs > 0 ? 'Pause shot clock' : 'Start shot clock'} disabled={!runsClocks || !running || shotMs <= 0} onClick={() => act({ type: 'shot-toggle' })}>{shot.running && shotMs > 0 ? 'Pause' : 'Start'}</Button>
+            <Button variant="outline" className="min-h-11" disabled={!runsClocks} onClick={() => act({ type: 'shot-reset', preset: 'full' })}>Reset {shot.fullSeconds}s</Button>
+            <Button variant="outline" className="min-h-11" disabled={!runsClocks} onClick={() => act({ type: 'shot-reset', preset: 'short' })}>Reset {shot.shortSeconds}s</Button>
           </>}
         </div>}
         <Button variant="outline" className="hidden min-h-11 sm:inline-flex lg:ml-auto" onClick={() => setBoxOpen(true)}>Box score</Button>
@@ -267,12 +246,13 @@ function Console({ gameId }: { gameId: string }) {
                 </p>
                 <strong className={cn('text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl', remaining === 0 && 'text-destructive')}>{deskClock(remaining)}</strong>
               </div>
-              {runsClocks && <Button className="min-h-11 px-4 font-semibold" onClick={() => setClock(!running)} disabled={!running && remaining === 0}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}</Button>}
-              {runsClocks && shot && <Button variant="outline" className="min-h-11" disabled={running || remaining <= 0 || shot.running || shotMs <= 0} onClick={startBoth}>Start both clocks</Button>}
+              {runsClocks && <Button className="min-h-11 px-4 font-semibold" onClick={() => act({ type: running ? 'game-pause' : 'game-start' })} disabled={!running && (remaining <= 0 || shotNeedsReset)}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}</Button>}
+              {runsClocks && shot && <Button variant="outline" className="min-h-11" disabled={running || remaining <= 0} onClick={() => act({ type: 'game-only' })}>Start game only</Button>}
+              {runsClocks && shot && <p className="w-full text-xs text-muted-foreground">{shotNeedsReset ? 'Reset the shot clock to start both, or choose Start game only.' : 'Start / Space starts both. Pause stops both. Current times are preserved.'}</p>}
             </section>
             {shot && <Separator orientation="vertical" className="hidden lg:block" />}
             {shot && runsClocks && <ShotClockControls inline remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible}
-              fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds} disabled={!canRecord} onChange={changeShot} />}
+              fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds} disabled={!runsClocks} onAction={act} />}
             {shot && !runsClocks && <section aria-label="Shot clock">
               <p className="min-h-6 text-sm text-muted-foreground">Shot clock{!shot.visible && ' · Hidden'}</p>
               <strong className={cn('text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl', shotMs <= 0 && 'text-destructive')}>{Math.ceil(shotMs / 1000)}</strong>
@@ -311,7 +291,7 @@ function Console({ gameId }: { gameId: string }) {
         {dialog === 'period' && <Confirm title={regulationDone ? 'Start overtime?' : `End ${label}?`} body={regulationDone ? `The score is tied, so the game goes to overtime with a ${view.format.overtimeMinutes}-minute clock.` : `The clock resets for ${periodLabel(view.period + 1, view.format.periodCount)} and team fouls start again.`} action={regulationDone ? 'Start overtime' : 'End period'} pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'period', body: {} })} onCancel={() => setDialog(null)} />}
         {dialog === 'finish' && <Confirm title="End the game?" body={`Final score: ${view.home.name} ${view.home.score}, ${view.away.name} ${view.away.score}. The result and player stats are saved and standings update.`} action="End game" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'finish', body: {} })} onCancel={() => setDialog(null)} />}
         {dialog === 'claim' && <Confirm title="Take over scoring?" body="This device becomes the only one that can record plays. The other device stops saving plays immediately." action="Take over" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'claim', body: {} })} onCancel={() => setDialog(null)} />}
-        {dialog === 'clock' && <ClockForm remaining={remaining} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000} onSave={(ms) => { setClock(false, ms); setDialog(null) }} onCancel={() => setDialog(null)} />}
+        {dialog === 'clock' && <ClockForm remaining={remaining} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000} onSave={(ms) => { act({ type: 'game-set', remainingMs: ms }); setDialog(null) }} onCancel={() => setDialog(null)} />}
       </DialogContent>
     </Dialog>
     {/* The console renders outside the app shell, so it mounts its own toasts for saves and sync problems. */}
