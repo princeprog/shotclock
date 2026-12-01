@@ -110,3 +110,41 @@ test('clock and period labels read like a scoreboard', () => {
   assert.equal(periodLabel(6, 4), 'OT2')
 })
 
+
+
+test('participation survives a zero-stat appearance and undo', () => {
+  const participation: OutboxItem = { type: 'participation', rosterId: 'h1', status: 'played' }
+  const view = withPending(state, [participation, play('q1', 'foul', 'h', 'h1'), { type: 'void', eventId: 'q1' }])
+  assert.equal(view.home.players[0].participation, 'played')
+  assert.equal(view.home.players[0].fouls, 0)
+  assert.equal(withPending(state, [{ ...participation, status: 'dnp' }]).home.players[0].participation, 'dnp')
+  assert.deepEqual(nextBatch([participation, play('q1', 'foul', 'h', 'h1')])?.items, [participation])
+})
+
+test('corrections transfer points, player and period exactly once, including old plays', () => {
+  const current = { ...state, periodScores: [{ period: 1, home: 7, away: 8 }, { period: 2, home: 3, away: 0 }] }
+  const correction: OutboxItem = { type: 'correct', sourceVersion: state.version, commandId: 'c1', eventId: 'p1', expectedRevision: 0, previous: state.plays[0],
+    event: { id: 'p1', kind: 'points', points: 2, seasonTeamId: 'a', rosterId: 'a1', period: 1, clockMs: 1000, recordedAt: '' } }
+  const result = withPending(current, [correction])
+  assert.equal(result.home.score, 7)
+  assert.equal(result.away.score, 10)
+  assert.equal(result.away.players[0].participation, 'played')
+  assert.equal(result.plays[0].revision, 1)
+  assert.deepEqual(result.periodScores, [{ period: 1, home: 7, away: 10 }, { period: 2, home: 0, away: 0 }])
+  assert.deepEqual(withPending(result, [correction]), result)
+  assert.equal(withPending({ ...current, plays: [] }, [correction]).away.score, 10)
+  assert.equal(withPending({ ...result, version: 4, plays: [] }, [correction]).away.score, 10)
+  const undone = withPending(current, [correction, { type: 'void', eventId: 'p1' }])
+  assert.equal(undone.away.score, 8)
+  assert.equal(undone.home.score, 7)
+})
+
+test('changing a foul into an assist restores eligibility and bonus immediately', () => {
+  const current = withPending(state, [play('q1', 'foul', 'h', 'h1')])
+  const result = withPending(current, [{ type: 'correct', commandId: 'c1', eventId: 'q1', expectedRevision: 0, previous: current.plays[0],
+    event: { id: 'q1', kind: 'assist', seasonTeamId: 'h', rosterId: 'h1', period: 2, clockMs: 1000, recordedAt: '' } }])
+  assert.equal(result.home.teamFouls, 1)
+  assert.equal(result.away.inBonus, false)
+  assert.equal(result.home.players[0].fouls, 0)
+  assert.equal(result.home.players[0].assists, 1)
+})

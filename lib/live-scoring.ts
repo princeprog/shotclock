@@ -1,8 +1,11 @@
 // Shapes returned by the live scoring API and the device-side queue of changes waiting to be sent.
 export type PlayKind = 'points' | 'rebound' | 'assist' | 'steal' | 'block' | 'turnover' | 'foul' | 'timeout'
-export type LivePlayer = { rosterId: string; name: string; jersey: number | null; points: number; rebounds: number; assists: number; steals: number; blocks: number; turnovers: number; fouls: number }
+export type Participation = 'played' | 'dnp' | 'unmarked'
+export type PlayCorrectionValue = { kind: PlayKind; points: number | null; seasonTeamId: string | null; rosterId: string | null; period: number; clockMs: number | null }
+export type PlayCorrection = { id: string; revision: number; before: PlayCorrectionValue; after: PlayCorrectionValue; reason: string | null; by: string; at: string }
+export type LivePlayer = { participation?: Participation; rosterId: string; name: string; jersey: number | null; points: number; rebounds: number; assists: number; steals: number; blocks: number; turnovers: number; fouls: number }
 export type LiveTeam = { seasonTeamId: string | null; name: string; score: number; teamFouls: number; timeouts: number; inBonus: boolean; players: LivePlayer[] }
-export type LivePlay = { id: string; sequence: number; kind: PlayKind | 'period_end'; points: number | null; seasonTeamId: string | null; rosterId: string | null; player: string | null; period: number; clockMs: number | null; voided: boolean; pending?: boolean }
+export type LivePlay = { revision?: number; corrections?: PlayCorrection[]; id: string; sequence: number; kind: PlayKind | 'period_end'; points: number | null; seasonTeamId: string | null; rosterId: string | null; player: string | null; period: number; clockMs: number | null; voided: boolean; pending?: boolean }
 export type LiveClock = { remainingMs: number; running: boolean; serverTime: string }
 export type ShotClock = LiveClock & { fullSeconds: number; shortSeconds: number; visible: boolean }
 // Who runs the clocks: the scorer alone, or a separate clock operator. Only scorekeepers receive this.
@@ -38,7 +41,7 @@ export type LiveState = {
 export type PendingPlay = { id: string; kind: PlayKind; points?: number; seasonTeamId: string; rosterId?: string; period: number; clockMs: number; recordedAt: string }
 // Clock changes carry the clock epoch they were made under, so the API rejects them once clock control has moved.
 export type ClockItem = { type: 'clock'; running: boolean; remainingMs: number; at: string; epoch?: number } | { type: 'shot-clock'; commandId: string; running: boolean; remainingMs: number; visible: boolean; at: string; epoch?: number }
-export type OutboxItem = { type: 'play'; play: PendingPlay } | { type: 'void'; eventId: string } | ClockItem
+export type OutboxItem = { type: 'play'; play: PendingPlay } | { type: 'void'; eventId: string; previous?: LivePlay; sourceVersion?: number } | { type: 'participation'; rosterId: string; status: Participation } | { type: 'correct'; eventId: string; commandId: string; expectedRevision: number; previous: LivePlay; sourceVersion?: number; event: PendingPlay; reason?: string } | ClockItem
 export type OutboxRole = 'scorer' | 'clock'
 export const isClockItem = (item: OutboxItem): item is ClockItem => item.type === 'clock' || item.type === 'shot-clock'
 
@@ -102,7 +105,7 @@ function addPlay(team: LiveTeam, play: PendingPlay, period: number, sign: 1 | -1
     players: team.players.map((player) => {
       if (player.rosterId !== play.rosterId || play.kind === 'timeout') return player
       const key = statKey[play.kind]
-      return { ...player, [key]: player[key] + (play.kind === 'points' ? points : sign) }
+      return { ...player, ...(sign === 1 ? { participation: 'played' as const } : {}), [key]: player[key] + (play.kind === 'points' ? points : sign) }
     }),
   }
 }
@@ -133,20 +136,37 @@ export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
       if (shotClock) shotClock = { ...shotClock, remainingMs: item.remainingMs, running: item.running, visible: item.visible, serverTime: item.at }
       continue
     }
+    if (item.type === 'participation') {
+      const update = (team: LiveTeam) => ({ ...team, players: team.players.map((player) => player.rosterId === item.rosterId ? { ...player, participation: item.status } : player) })
+      home = update(home)
+      away = update(away)
+      continue
+    }
     if (item.type === 'play') {
+      if (plays.some((play) => play.id === item.play.id)) continue
       if (item.play.seasonTeamId === home.seasonTeamId) home = addPlay(home, item.play, state.period, 1)
       else away = addPlay(away, item.play, state.period, 1)
       addPeriodPoints(item.play, 1)
       plays = [{ id: item.play.id, sequence: 0, kind: item.play.kind, points: item.play.points ?? null, seasonTeamId: item.play.seasonTeamId, rosterId: item.play.rosterId ?? null, player: playerName(item.play.rosterId), period: item.play.period, clockMs: item.play.clockMs, voided: false, pending: true }, ...plays]
       continue
     }
-    const target = plays.find((play) => play.id === item.eventId)
+    // Older history entries are optimistic only against their original snapshot.
+    // A newer snapshot may already include the correction outside its 30-play window.
+    const target = plays.find((play) => play.id === item.eventId) ?? (item.sourceVersion === state.version ? item.previous : undefined)
     if (!target || target.voided || target.kind === 'period_end' || !target.seasonTeamId) continue
+    if (item.type === 'correct' && (target.revision ?? 0) !== item.expectedRevision) continue
     const reversed: PendingPlay = { id: target.id, kind: target.kind, points: target.points ?? undefined, seasonTeamId: target.seasonTeamId, rosterId: target.rosterId ?? undefined, period: target.period, clockMs: target.clockMs ?? 0, recordedAt: '' }
     if (target.seasonTeamId === home.seasonTeamId) home = addPlay(home, reversed, state.period, -1)
     else away = addPlay(away, reversed, state.period, -1)
     addPeriodPoints(reversed, -1)
-    plays = plays.map((play) => play.id === item.eventId ? { ...play, voided: true } : play)
+    if (item.type === 'correct') {
+      if (item.event.seasonTeamId === home.seasonTeamId) home = addPlay(home, item.event, state.period, 1)
+      else away = addPlay(away, item.event, state.period, 1)
+      addPeriodPoints(item.event, 1)
+      const corrected: LivePlay = { ...target, ...item.event, points: item.event.points ?? null, rosterId: item.event.rosterId ?? null,
+        player: playerName(item.event.rosterId), revision: item.expectedRevision + 1, pending: true }
+      plays = plays.some((play) => play.id === item.eventId) ? plays.map((play) => play.id === item.eventId ? corrected : play) : [corrected, ...plays]
+    } else plays = plays.map((play) => play.id === item.eventId ? { ...play, voided: true, pending: true } : play)
   }
   const bonus = state.format.bonusFouls
   return { ...state, clock, shotClock, plays, periodScores, home: { ...home, inBonus: away.teamFouls >= bonus }, away: { ...away, inBonus: home.teamFouls >= bonus } }

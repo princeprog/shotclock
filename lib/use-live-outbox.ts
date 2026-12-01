@@ -82,11 +82,16 @@ export function useLiveOutbox({ gameId, role, device, client, enabled, state }: 
           ? await liveRequest(`${path}/events`, client, 'POST', { deviceId: device, events: batch.items.map((item) => item.type === 'play' ? item.play : null) })
           : first.type === 'void'
             ? await liveRequest(`${path}/events/${first.eventId}/void`, client, 'POST', { deviceId: device })
-            : first.type === 'shot-clock'
+            : first.type === 'participation'
+              ? await liveRequest(`${path}/participation`, client, 'POST', { deviceId: device, rosterId: first.rosterId, status: first.status })
+              : first.type === 'correct'
+                ? await liveRequest(`${path}/events/${first.eventId}/correct`, client, 'POST', { deviceId: device, commandId: first.commandId, expectedRevision: first.expectedRevision, event: first.event, reason: first.reason })
+                : first.type === 'shot-clock'
               ? await liveRequest(`${path}/shot-clock`, client, 'POST', { deviceId: device, commandId: first.commandId, epoch: first.epoch, running: first.running, remainingMs: first.remainingMs, visible: first.visible, at: first.at })
               : await liveRequest(`${path}/clock`, client, 'POST', { deviceId: device, epoch: first.epoch, running: first.running, remainingMs: first.remainingMs, at: first.at })
         if (!mounted.current) return
         client.setQueryData(['league', path], result)
+        if (!isClockItem(first)) void client.invalidateQueries({ queryKey: ['league', `${path}/events`] })
         setOutbox((current) => withoutSentItems(current, batch.items))
         setSyncProblem('')
         retryDelay.current = 3000
@@ -106,6 +111,8 @@ export function useLiveOutbox({ gameId, role, device, client, enabled, state }: 
           void client.invalidateQueries({ queryKey: ['league', path] })
         } else {
           setOutbox((current) => withoutSentItems(current, batch.items))
+          void client.invalidateQueries({ queryKey: ['league', path] })
+          void client.invalidateQueries({ queryKey: ['league', `${path}/events`] })
           toast.error(`A change couldn’t be saved: ${message || 'please try again.'}`)
         }
       } finally {

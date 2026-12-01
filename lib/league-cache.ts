@@ -129,7 +129,7 @@ export function publishSessionChange() { publish({ type: 'session-change' }) }
 export async function applyLeagueMutation(client: QueryClient, path: string, method: string, body: unknown, result: unknown) {
   if (method === 'POST' && /^(divisions|seasons)\/[^/]+\/(schedule|playoffs)\/(preview|estimate|validate|calendar)(?:\?|$)/.test(path)) return
   // Individual plays, clock changes and takeovers only change the live game, which the console updates itself.
-  if (method === 'POST' && /^games\/[^/]+\/live\/(events|claim|clock|period)(?:\/|$)/.test(path)) return
+  if (method === 'POST' && /^games\/[^/]+\/live\/(events|participation|claim|clock|period)(?:\/|$)/.test(path)) return
   const change = leagueChangeForMutation(client, path, method, body, result)
   publish({ type: 'league-change', change })
   await invalidateLeagueChange(client, change)
