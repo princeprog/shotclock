@@ -57,3 +57,12 @@
 .desk :is(button, summary, a) {
   scroll-margin-block-start: calc(4rem + env(safe-area-inset-top, 0px));
 }
+
+/* Preserve the larger clock targets when the coarse-pointer minimum applies. */
+.desk [data-clock-action="large"] {
+  min-block-size: 64px;
+}
+
+.desk [data-clock-action="compact"] {
+  min-block-size: 48px;
+}

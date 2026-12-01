@@ -201,7 +201,7 @@ function Console({ gameId }: { gameId: string }) {
   return <main className={styles.desk}>
     <header className="border-b bg-card">
       <div className="mx-auto flex min-h-16 max-w-[88rem] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
-        <nav aria-label="Scorekeeping navigation" className="flex items-center gap-2.5">
+        <nav aria-label="Scorekeeping navigation" className="flex w-full items-center gap-2.5 sm:w-auto">
           <ShotclockLogo /><ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           <Link href="/scorekeeping" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground">Games</Link>
           <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />

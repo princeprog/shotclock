@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { EyeIcon, EyeOffIcon, MoreHorizontalIcon, PauseIcon, PlayIcon, Volume2Icon, VolumeXIcon } from 'lucide-react'
+import { EyeIcon, EyeOffIcon, MoreHorizontalIcon, Volume2Icon, VolumeXIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -94,24 +94,24 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
       {soundError && <span role="alert" className="text-sm text-destructive">Sound unavailable. Watch the clock for zero.</span>}
     </div>
   </>
-  const controls = <div className={inline ? 'flex flex-wrap gap-2 [&>button]:min-h-11 [&>button]:px-3' : 'flex flex-wrap gap-2'}>
-    <Button type="button" variant={inline ? 'outline' : 'default'} disabled={disabled || (!running && (!gameRunning || atZero))}
-      aria-label={inline ? (running ? 'Pause shot clock' : 'Start shot clock') : undefined} onClick={() => onChange({ running: !running, remainingMs, visible })}>
-      {!inline && (running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />)}
-      {running ? (inline ? 'Pause' : 'Stop') : 'Start'}
+  const controls = <div className={inline ? 'grid grid-cols-3 gap-2 [&>button]:min-h-12 [&>button]:px-3' : 'grid grid-cols-3 gap-2 [&>button]:min-h-16 [&>button]:px-2 [&>button]:text-base sm:[&>button]:text-lg'}>
+    <Button type="button" data-clock-action={inline ? 'compact' : 'large'} variant={inline ? 'outline' : 'default'} disabled={disabled || (!running && (!gameRunning || atZero))}
+      aria-label={running ? 'Pause shot clock' : 'Start shot clock'} onClick={() => onChange({ running: !running, remainingMs, visible })}>
+      {running ? 'Pause' : 'Start'}
     </Button>
-    {([['Full', fullSeconds], ['Short', shortSeconds]] as const).map(([label, duration]) => <Button key={label} type="button" variant="outline" disabled={disabled}
-      onClick={() => onChange({ running, remainingMs: duration * 1000, visible })}>{inline ? `Reset ${duration}s` : `${label} reset (${duration}s)`}</Button>)}
+    {([['Full', fullSeconds], ['Short', shortSeconds]] as const).map(([label, duration]) => <Button key={label} type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled}
+      aria-label={`${label} reset shot clock to ${duration} seconds`}
+      onClick={() => onChange({ running, remainingMs: duration * 1000, visible })}>Reset {duration}s</Button>)}
   </div>
   const status = atZero ? 'Shot clock at zero' : running ? 'Running' : 'Stopped'
+  const settingsMenu = <Popover>
+    <PopoverTrigger render={<Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Shot clock settings" />}><MoreHorizontalIcon /></PopoverTrigger>
+    <PopoverContent><PopoverTitle>Shot clock settings</PopoverTitle>{visibilityButton}{settings}</PopoverContent>
+  </Popover>
 
   if (inline) return <section aria-label="Shot clock controls" className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
     <div>
-      <p className="flex min-h-6 items-center gap-1 text-sm text-muted-foreground">Shot clock{!visible && ' · Hidden'}
-        <Popover><PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Shot clock settings" />}><MoreHorizontalIcon /></PopoverTrigger>
-      <PopoverContent><PopoverTitle>Shot clock settings</PopoverTitle>{visibilityButton}{settings}</PopoverContent>
-    </Popover>
-      </p>
+      <div className="flex min-h-6 items-center gap-1 text-sm text-muted-foreground">Shot clock{!visible && ' · Hidden'}{settingsMenu}</div>
       <strong aria-live="off" className={`text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl ${atZero ? 'text-destructive' : seconds <= 5 ? 'text-amber-700 dark:text-amber-400' : ''}`}>{seconds}</strong>
     </div>
     {controls}
@@ -121,13 +121,13 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
   return <section aria-label="Shot clock controls" className="flex flex-col gap-4 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><p className="text-sm font-medium text-muted-foreground">Shot clock</p>
-        <p aria-live="off" className={`font-mono text-5xl font-semibold tabular-nums sm:text-6xl ${atZero ? 'text-destructive' : ''}`}>{seconds}</p>
+        <p aria-live="off" className={`text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl ${atZero ? 'text-destructive' : seconds <= 5 ? 'text-amber-700 dark:text-amber-400' : ''}`}>{seconds}</p>
         <p role="status" className="text-sm text-muted-foreground">{status}</p>
       </div>
-      {visibilityButton}
+      {settingsMenu}
     </div>
     {controls}
-    {settings}
+    {!visible && <p className="text-sm text-muted-foreground">Hidden on the public scoreboard. Timing controls remain active.</p>}
   </section>
 }
 

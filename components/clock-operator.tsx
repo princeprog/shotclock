@@ -152,10 +152,10 @@ function Operator({ gameId }: { gameId: string }) {
       <strong aria-live="off" className={cn('text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl', periodOver && 'text-destructive')}>{deskClock(remaining)}</strong>
       <p role="status" className="min-h-5 text-sm text-muted-foreground">{periodOver ? 'Period over, waiting for the scorer' : running ? 'Running' : 'Stopped'}</p>
       {holder && <div className="flex w-full max-w-md flex-col gap-2 sm:flex-row">
-        <Button size="lg" className="min-h-16 flex-1 text-lg font-semibold" disabled={periodOver} onClick={() => setClock(!running)}>
+        <Button size="lg" data-clock-action="large" className="min-h-16 flex-1 text-lg font-semibold" disabled={periodOver} onClick={() => setClock(!running)}>
           {running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}
         </Button>
-        <Button size="lg" variant="outline" className="min-h-16 sm:px-6" disabled={running} onClick={() => setAdjusting(true)}><PencilIcon data-icon="inline-start" />Adjust</Button>
+        <Button size="lg" data-clock-action="large" variant="outline" className="min-h-16 sm:px-6" disabled={running} onClick={() => setAdjusting(true)}><PencilIcon data-icon="inline-start" />Adjust</Button>
       </div>}
       {holder && <p className="hidden text-xs text-muted-foreground md:block">Press Space to start or pause the game clock.</p>}
     </Card>
@@ -175,7 +175,7 @@ function Frame({ title = 'Clocks', status, children }: { title?: string; status?
   return <main className={styles.desk}>
     <header className="border-b bg-card">
       <div className="mx-auto flex min-h-16 max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
-        <nav aria-label="Scorekeeping navigation" className="flex items-center gap-2.5">
+        <nav aria-label="Scorekeeping navigation" className="flex w-full items-center gap-2.5 sm:w-auto">
           <ShotclockLogo /><ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           <Link href="/scorekeeping" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground">Games</Link>
           <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
