@@ -159,7 +159,7 @@ function Operator({ gameId }: { gameId: string }) {
             <p role="status">{shotStatus}</p>
             <div className={clockStyles.resetButtons}>{resetButtons}</div>
             <div className={clockStyles.shotToggle}>{toggleButton}</div>
-            {!shot.visible && <p className="text-sm text-muted-foreground">Hidden on scoreboard · Timing active</p>}
+            {!shot.visible && <p className={clockStyles.hiddenHint}>Hidden on scoreboard · Timing active</p>}
           </section>
         </div>
         {sharedControls}
@@ -183,7 +183,7 @@ function Frame({ title = 'Clocks', status, children }: { title?: string; status?
   return <main className={`${styles.desk} ${clockStyles.surface}`}>
     <header className={clockStyles.header}>
       <div className="mx-auto flex min-h-16 max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
-        <nav aria-label="Scorekeeping navigation" className="flex w-full items-center gap-2.5 sm:w-auto">
+        <nav aria-label="Scorekeeping navigation" className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
           <ShotclockLogo /><ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           <Link href="/scorekeeping" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground">Games</Link>
           <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />

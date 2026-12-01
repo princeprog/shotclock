@@ -100,11 +100,11 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
 
     {!renderLayout && soundButton}
   </>
-  const toggleButton = <Button type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled || !gameRunning || atZero}
+  const toggleButton = <Button type="button" data-clock-action={inline || renderLayout ? 'compact' : 'large'} variant="outline" disabled={disabled || !gameRunning || atZero}
       aria-label={ticking ? 'Pause shot clock' : 'Start shot clock'} onClick={() => onAction({ type: 'shot-toggle' })}>
       {renderLayout ? (ticking ? 'Pause shot clock' : 'Start shot clock') : (ticking ? 'Pause' : 'Start')}
     </Button>
-  const resetButtons = ([['Full', fullSeconds], ['Short', shortSeconds]] as const).map(([label, duration]) => <Button key={label} type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled}
+  const resetButtons = ([['Full', fullSeconds], ['Short', shortSeconds]] as const).map(([label, duration]) => <Button key={label} type="button" data-clock-action={inline || renderLayout ? 'compact' : 'large'} variant="outline" disabled={disabled}
       aria-label={`${label} reset shot clock to ${duration} seconds`}
       onClick={() => onAction({ type: 'shot-reset', preset: label === 'Full' ? 'full' : 'short' })}>{renderLayout ? `${duration} sec` : `Reset ${duration}s`}</Button>)
   const status = atZero ? 'At zero · Reset for next possession' : ticking ? 'Running' : gameRunning ? 'Paused · Game clock running' : 'Paused'
