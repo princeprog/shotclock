@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Label } from '@/components/ui/label'
+import { ClockNudges } from '@/components/clock-nudges'
+import { parseClockSeconds } from '@/lib/clock-controls'
 
 export type ShotClockControlProps = {
   inline?: boolean
@@ -74,29 +76,15 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
     }
   }
 
-  function adjust(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (disabled || running) return
-    const seconds = Number(new FormData(event.currentTarget).get('seconds'))
-    if (Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= 120) {
-      onChange({ running, remainingMs: seconds * 1000, visible })
-    }
-  }
-
   const seconds = Math.ceil(Math.max(0, remainingMs) / 1000)
   const visibilityButton = <Button type="button" variant="outline" disabled={disabled} aria-pressed={visible} onClick={() => onChange({ running, remainingMs, visible: !visible })}>
     {visible ? <EyeIcon data-icon="inline-start" /> : <EyeOffIcon data-icon="inline-start" />}
     {visible ? 'Visible' : 'Hidden'}
   </Button>
   const settings = <>
-    <form onSubmit={adjust} className="flex flex-wrap items-end gap-2">
-      <div className="w-32 space-y-2">
-        <Label htmlFor={inputId}>Adjust seconds</Label>
-        <Input key={running ? 'running' : remainingMs} id={inputId} name="seconds" type="number" inputMode="numeric" min={0} max={120} step={1} required defaultValue={seconds} disabled={disabled || running} />
-      </div>
-      <Button type="submit" variant="outline" disabled={disabled || running}>Set time</Button>
-      {running && <span className="text-sm text-muted-foreground">Stop the shot clock to adjust it.</span>}
-    </form>
+    <ShotClockAdjustment key={running ? 'running' : remainingMs} inputId={inputId} remainingMs={remainingMs} disabled={disabled || running}
+      onSave={(ms) => onChange({ running: false, remainingMs: ms, visible })} />
+    {running && <p className="text-sm text-muted-foreground">Stop the shot clock to adjust it.</p>}
 
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="ghost" size="sm" disabled={disabled} aria-pressed={soundEnabled} onClick={toggleSound}>
@@ -141,4 +129,27 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
     {controls}
     {settings}
   </section>
+}
+
+function ShotClockAdjustment({ inputId, remainingMs, disabled, onSave }: {
+  inputId: string; remainingMs: number; disabled: boolean; onSave: (ms: number) => void
+}) {
+  const [value, setValue] = useState((Math.floor(remainingMs / 100) / 10).toFixed(1))
+  const total = parseClockSeconds(value, 120000)
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!disabled && total !== null) onSave(total)
+  }
+  return <form onSubmit={submit} className="flex flex-col gap-3">
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="w-32 space-y-2">
+        <Label htmlFor={inputId}>Adjust seconds</Label>
+        <Input id={inputId} name="seconds" type="number" inputMode="decimal" min={0} max={120} step={0.1} required
+          aria-invalid={total === null} value={value} onChange={(event) => setValue(event.target.value)} disabled={disabled} />
+      </div>
+      <Button type="submit" variant="outline" disabled={disabled || total === null}>Set time</Button>
+    </div>
+    <ClockNudges value={total} max={120000} disabled={disabled} onChange={(ms) => setValue((ms / 1000).toFixed(1))} />
+    {total === null && <p role="alert" className="text-sm text-destructive">Enter 0–120 seconds, in tenths of a second.</p>}
+  </form>
 }

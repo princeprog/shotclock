@@ -26,7 +26,8 @@ import { Toaster } from '@/components/ui/sonner'
 import { leagueRequest } from '@/lib/league-client'
 import { clockRemaining, clockServerOffset, clockServerTimestamp, describePlay, deviceId, formatClock, fouledOut, isClockItem, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
-import { isGameClockShortcut } from '@/lib/clock-controls'
+import { isGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
+import { ClockNudges } from '@/components/clock-nudges'
 
 const noSubscription = () => () => {}
 type Side = 'home' | 'away'
@@ -367,17 +368,22 @@ function Confirm({ title, body, action, pending, onConfirm, onCancel }: { title:
 
 export function ClockForm({ remaining, max, onSave, onCancel }: { remaining: number; max: number; onSave: (ms: number) => void; onCancel: () => void }) {
   const [minutes, setMinutes] = useState(String(Math.floor(remaining / 60000)))
-  const [seconds, setSeconds] = useState(String(Math.floor((remaining % 60000) / 1000)))
-  const total = (Number(minutes) || 0) * 60000 + (Number(seconds) || 0) * 1000
-  const invalid = total > max || Number(seconds) > 59
-  function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (!invalid) onSave(total) }
+  const [seconds, setSeconds] = useState((Math.floor((remaining % 60000) / 100) / 10).toFixed(1))
+  const total = parseGameClock(minutes, seconds, max)
+  const invalid = total === null
+  function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (total !== null) onSave(total) }
+  function adjust(ms: number) {
+    setMinutes(String(Math.floor(ms / 60000)))
+    setSeconds(((ms % 60000) / 1000).toFixed(1))
+  }
   return <form onSubmit={submit} className="flex flex-col gap-4">
     <DialogHeader><DialogTitle>Adjust the clock</DialogTitle><DialogDescription>Match the official clock. The period is {formatClock(max)} long.</DialogDescription></DialogHeader>
     <div className="grid grid-cols-2 gap-3">
-      <Field><FieldLabel htmlFor="clock-minutes">Minutes</FieldLabel><Input id="clock-minutes" type="number" inputMode="numeric" min={0} max={30} value={minutes} onChange={(event) => setMinutes(event.target.value)} autoFocus /></Field>
-      <Field><FieldLabel htmlFor="clock-seconds">Seconds</FieldLabel><Input id="clock-seconds" type="number" inputMode="numeric" min={0} max={59} value={seconds} onChange={(event) => setSeconds(event.target.value)} /></Field>
+      <Field><FieldLabel htmlFor="clock-minutes">Minutes</FieldLabel><Input id="clock-minutes" type="number" inputMode="numeric" min={0} max={Math.floor(max / 60000)} step={1} required aria-invalid={invalid} value={minutes} onChange={(event) => setMinutes(event.target.value)} autoFocus /></Field>
+      <Field><FieldLabel htmlFor="clock-seconds">Seconds</FieldLabel><Input id="clock-seconds" type="number" inputMode="decimal" min={0} max={59.9} step={0.1} required aria-invalid={invalid} value={seconds} onChange={(event) => setSeconds(event.target.value)} /></Field>
     </div>
-    {invalid && <p role="alert" className="text-sm text-destructive">Enter a time up to {formatClock(max)}.</p>}
+    <ClockNudges value={total} max={max} onChange={adjust} />
+    {invalid && <p role="alert" className="text-sm text-destructive">Enter a time from zero to {formatClock(max)}, with seconds from 0 to 59.9.</p>}
     <DialogFooter><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button><Button type="submit" disabled={invalid}>Set clock</Button></DialogFooter>
   </form>
 }
