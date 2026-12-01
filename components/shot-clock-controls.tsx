@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { EyeIcon, EyeOffIcon, MoreHorizontalIcon, Volume2Icon, VolumeXIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -23,9 +23,10 @@ export type ShotClockControlProps = {
   shortSeconds: number
   disabled: boolean
   onAction: (action: ShotClockAction) => void
+  renderLayout?: (parts: { seconds: number; status: string; resetButtons: ReactNode; toggleButton: ReactNode; settingsMenu: ReactNode; utilities: ReactNode }) => ReactNode
 }
 
-export function ShotClockControls({ inline = false, remainingMs, running, gameRunning, visible, fullSeconds, shortSeconds, disabled, onAction }: ShotClockControlProps) {
+export function ShotClockControls({ inline = false, remainingMs, running, gameRunning, visible, fullSeconds, shortSeconds, disabled, onAction, renderLayout }: ShotClockControlProps) {
   const inputId = useId()
   const audioRef = useRef<AudioContext | null>(null)
   const previousRef = useRef({ remainingMs, running })
@@ -81,42 +82,43 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
   }
 
   const seconds = Math.ceil(Math.max(0, remainingMs) / 1000)
-  const visibilityButton = <Button type="button" variant="outline" disabled={disabled} aria-pressed={visible} onClick={() => onAction({ type: 'shot-visibility' })}>
+  const visibilityButton = <Button type="button" variant={renderLayout ? 'ghost' : 'outline'} className="min-h-11" disabled={disabled} aria-pressed={visible} onClick={() => onAction({ type: 'shot-visibility' })}>
     {visible ? <EyeIcon data-icon="inline-start" /> : <EyeOffIcon data-icon="inline-start" />}
-    {visible ? 'Visible' : 'Hidden'}
+    {renderLayout ? (visible ? 'Scoreboard visible' : 'Scoreboard hidden') : (visible ? 'Visible' : 'Hidden')}
   </Button>
+  const soundButton = <div className="flex flex-wrap items-center gap-2">
+    <Button type="button" variant="ghost" className="min-h-11" disabled={disabled} aria-pressed={soundEnabled} onClick={toggleSound}>
+      {soundEnabled ? <Volume2Icon data-icon="inline-start" /> : <VolumeXIcon data-icon="inline-start" />}
+      {soundEnabled ? 'Sound on' : 'Sound off'}
+    </Button>
+    {soundError && <span role="alert" className="text-sm text-destructive">Sound unavailable. Watch the clock for zero.</span>}
+  </div>
   const settings = <>
     <ShotClockAdjustment key={ticking ? 'running' : remainingMs} inputId={inputId} remainingMs={remainingMs} disabled={disabled || ticking}
       onSave={(ms) => onAction({ type: 'shot-set', remainingMs: ms })} />
     {ticking && <p className="text-sm text-muted-foreground">Stop the shot clock to adjust it.</p>}
 
-    <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="ghost" size="sm" disabled={disabled} aria-pressed={soundEnabled} onClick={toggleSound}>
-        {soundEnabled ? <Volume2Icon data-icon="inline-start" /> : <VolumeXIcon data-icon="inline-start" />}
-        {soundEnabled ? 'Sound enabled' : 'Enable sound'}
-      </Button>
-      {soundError && <span role="alert" className="text-sm text-destructive">Sound unavailable. Watch the clock for zero.</span>}
-    </div>
+    {!renderLayout && soundButton}
   </>
-  const controls = <div className={`${clockStyles.shotActions} ${inline ? '[&>button]:min-h-12 [&>button]:px-3' : '[&>button]:min-h-16 [&>button]:px-2 [&>button]:text-base sm:[&>button]:text-lg'}`}>
-    <Button type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled || !gameRunning || atZero}
+  const toggleButton = <Button type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled || !gameRunning || atZero}
       aria-label={ticking ? 'Pause shot clock' : 'Start shot clock'} onClick={() => onAction({ type: 'shot-toggle' })}>
-      {ticking ? 'Pause' : 'Start'}
+      {renderLayout ? (ticking ? 'Pause shot clock' : 'Start shot clock') : (ticking ? 'Pause' : 'Start')}
     </Button>
-    {([['Full', fullSeconds], ['Short', shortSeconds]] as const).map(([label, duration]) => <Button key={label} type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled}
+  const resetButtons = ([['Full', fullSeconds], ['Short', shortSeconds]] as const).map(([label, duration]) => <Button key={label} type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled}
       aria-label={`${label} reset shot clock to ${duration} seconds`}
-      onClick={() => onAction({ type: 'shot-reset', preset: label === 'Full' ? 'full' : 'short' })}>Reset {duration}s</Button>)}
-  </div>
-  const status = atZero ? 'At zero · Reset for next possession' : ticking ? 'Running' : gameRunning ? 'Paused · Game clock running' : 'Stopped'
+      onClick={() => onAction({ type: 'shot-reset', preset: label === 'Full' ? 'full' : 'short' })}>{renderLayout ? `${duration} sec` : `Reset ${duration}s`}</Button>)
+  const status = atZero ? 'At zero · Reset for next possession' : ticking ? 'Running' : gameRunning ? 'Paused · Game clock running' : 'Paused'
   const settingsMenu = <Popover>
     <PopoverTrigger render={<Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Shot clock settings" />}><MoreHorizontalIcon /></PopoverTrigger>
-    <PopoverContent><PopoverTitle>Shot clock settings</PopoverTitle>{visibilityButton}{settings}</PopoverContent>
+    <PopoverContent><PopoverTitle>Shot clock settings</PopoverTitle>{!renderLayout && visibilityButton}{settings}</PopoverContent>
   </Popover>
+
+  if (renderLayout) return renderLayout({ seconds, status, resetButtons, toggleButton, settingsMenu, utilities: <>{soundButton}{visibilityButton}</> })
 
   return <ClockPanel label="Shot clock" reading={seconds} status={status} settings={settingsMenu} compact={inline}
     tone={atZero ? 'danger' : seconds <= 5 ? 'warning' : 'normal'}
     footer={<span>{!visible ? 'Hidden on scoreboard · Timing active' : 'Starts with game clock · Pause independently'}</span>}>
-    {controls}
+    <div className={`${clockStyles.shotActions} ${inline ? '[&>button]:min-h-12 [&>button]:px-3' : '[&>button]:min-h-16 [&>button]:px-2 [&>button]:text-base sm:[&>button]:text-lg'}`}>{toggleButton}{resetButtons}</div>
   </ClockPanel>
 }
 

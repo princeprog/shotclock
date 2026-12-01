@@ -8,8 +8,7 @@ import { toast } from 'sonner'
 import { ClockForm } from '@/components/scorekeeper-console'
 import { deskClock } from '@/components/scoring-workspace'
 import { ShotClockControls } from '@/components/shot-clock-controls'
-import { ClockPanel } from '@/components/clock-panel'
-import clockStyles from './clock-panel.module.css'
+import clockStyles from './clock-operator.module.css'
 import { ShotclockLogo } from '@/components/shotclock-logo'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -109,20 +108,33 @@ function Operator({ gameId }: { gameId: string }) {
   const status = <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem || time.awaitingResume}
     receivedAt={saved.timing?.receivedAt} runningLocally={holder && running} />
 
-  return <Frame title={title} status={status}>
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b pb-4">
-      <div className="flex min-w-0 flex-wrap items-center gap-3 text-sm font-medium">
-        <span className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--home)" /><span className="break-words">{view.home.name}</span></span>
-        <strong className="whitespace-nowrap text-2xl font-semibold tabular-nums">{view.home.score} <span className="font-normal text-muted-foreground">–</span> {view.away.score}</strong>
-        <span className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--away)" /><span className="break-words">{view.away.name}</span></span>
-      </div>
-      <p className="text-xs text-muted-foreground">Scorer · <span className="font-medium text-foreground">{view.scorer?.name ?? 'Nobody yet'}</span>{view.scorer && <> · {table.scorerConnected ? 'Connected' : 'Not responding'}</>}</p>
-    </div>
+  const review = <ClockRecoveryNotice recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={holder}
+    online={online} failed={live.isError || !!syncProblem || time.awaitingResume} receivedAt={saved.timing?.receivedAt}
+    pending={outbox.length > 0} max={max} onPause={() => act({ type: 'game-pause' })} onApply={reconcileClocks} onConfirm={clearRecovery} />
+  const gameDisplay = <section aria-label="Game clock controls" className={clockStyles.game}>
+    <h2>Game clock</h2>
+    <strong aria-live="off" className={`${clockStyles.gameReading} ${periodOver ? 'text-destructive' : ''}`}>{deskClock(remaining)}</strong>
+    <p role="status">{periodOver ? 'Period over · Waiting for scorer' : running ? 'Running' : 'Paused'}</p>
+    {holder && <Button variant="ghost" className="min-h-11" disabled={running} onClick={() => setAdjusting(true)}><PencilIcon data-icon="inline-start" />Adjust time</Button>}
+  </section>
+  const sharedControls = <>
+    {holder && <div className={clockStyles.controlBar}>
+      <Button size="lg" data-clock-action="large" className={clockStyles.primary} disabled={periodOver || (!running && shotNeedsReset)} onClick={() => act({ type: running ? 'game-pause' : 'game-start' })}>
+        {running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? (shot ? 'Pause both clocks' : 'Pause game clock') : (shot ? 'Start both clocks' : 'Start game clock')}
+      </Button>
+      {shot && <Button variant="outline" data-clock-action="large" disabled={running || periodOver} onClick={() => act({ type: 'game-only' })}>Game clock only</Button>}
+      <span className={clockStyles.shortcut}><kbd>Space</kbd> Start / pause</span>
+    </div>}
+    {holder && shot && <p className={clockStyles.hint}>{shotNeedsReset ? 'Reset the shot clock to start both, or choose Game clock only.' : 'Pausing the game clock stops both clocks.'}</p>}
+  </>
 
-    {recovery && <ClockRecoveryNotice recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={holder}
-      online={online} failed={live.isError || !!syncProblem || time.awaitingResume} receivedAt={saved.timing?.receivedAt}
-      pending={outbox.length > 0} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000}
-      onPause={() => act({ type: 'game-pause' })} onApply={reconcileClocks} onConfirm={clearRecovery} />}
+  return <Frame title={title} status={status}>
+    <div className={clockStyles.scoreboard} aria-label="Game score">
+      <div className={clockStyles.team}><span>{view.home.name}</span><strong>{view.home.score}</strong></div>
+      <span className={clockStyles.period}>{periodLabel(view.period, view.format.periodCount)}</span>
+      <div className={`${clockStyles.team} ${clockStyles.away}`}><strong>{view.away.score}</strong><span>{view.away.name}</span></div>
+    </div>
+    {recovery && review}
 
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
 
@@ -137,23 +149,27 @@ function Operator({ gameId }: { gameId: string }) {
       </AlertDescription>
     </Alert>}
 
-    <div className={clockStyles.workspace}>
-      <ClockPanel label="Game clock" reading={deskClock(remaining)} tone={periodOver ? 'danger' : 'normal'}
-        status={periodOver ? 'Period over · Waiting for scorer' : running ? 'Running' : 'Stopped'}
-        settings={<div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">{periodLabel(view.period, view.format.periodCount)}</span>
-          {holder && <Button variant="ghost" className="min-h-11" disabled={running} onClick={() => setAdjusting(true)}><PencilIcon data-icon="inline-start" />Adjust</Button>}</div>}
-        footer={holder ? <>
-          {shot && <Button variant="ghost" className="min-h-11 px-0" disabled={running || periodOver} onClick={() => act({ type: 'game-only' })}>Start game only</Button>}
-          <span className="hidden items-center gap-1.5 md:inline-flex"><kbd className="rounded border px-1.5 py-0.5 font-sans">Space</kbd> Start / pause</span>
-        </> : undefined}>
-        {holder && <Button size="lg" data-clock-action="large" className="w-full text-lg font-semibold" disabled={periodOver || (!running && shotNeedsReset)} onClick={() => act({ type: running ? 'game-pause' : 'game-start' })}>
-          {running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}
-        </Button>}
-      </ClockPanel>
-      {shot && <ShotClockControls remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible} fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds}
-        disabled={!holder} onAction={act} />}
-    </div>
-    {holder && shot && <p className="text-sm text-muted-foreground">{shotNeedsReset ? 'Reset the shot clock to start both, or choose Start game only.' : 'Start runs both clocks. Pause stops both. Current times are preserved.'}</p>}
+    {shot ? <ShotClockControls remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible} fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds}
+      disabled={!holder} onAction={act} renderLayout={({ seconds, status: shotStatus, resetButtons, toggleButton, settingsMenu, utilities }) => <>
+        <div className={clockStyles.workspace}>
+          {gameDisplay}
+          <section aria-label="Shot clock controls" className={clockStyles.shot}>
+            <div className={clockStyles.shotHeading}><h2>Shot clock</h2>{settingsMenu}</div>
+            <strong aria-live="off" className={`${clockStyles.shotReading} ${shotNeedsReset ? 'text-destructive' : ''}`}>{seconds}</strong>
+            <p role="status">{shotStatus}</p>
+            <div className={clockStyles.resetButtons}>{resetButtons}</div>
+            <div className={clockStyles.shotToggle}>{toggleButton}</div>
+            {!shot.visible && <p className="text-sm text-muted-foreground">Hidden on scoreboard · Timing active</p>}
+          </section>
+        </div>
+        {sharedControls}
+        <footer className={clockStyles.utilities}>{utilities}{!recovery && review}</footer>
+      </>} /> : <>
+        <div className={clockStyles.workspace}>{gameDisplay}</div>
+        {sharedControls}
+        {!recovery && <footer className={clockStyles.utilities}>{review}</footer>}
+      </>}
+    <p className={clockStyles.scorer}>Scorer · {view.scorer?.name ?? 'Nobody yet'}{view.scorer && <> · {table.scorerConnected ? 'Connected' : 'Not responding'}</>}</p>
 
     <Dialog open={adjusting} onOpenChange={setAdjusting}>
       <DialogContent className="sm:max-w-md">
@@ -164,8 +180,8 @@ function Operator({ gameId }: { gameId: string }) {
 }
 
 function Frame({ title = 'Clocks', status, children }: { title?: string; status?: ReactNode; children: ReactNode }) {
-  return <main className={styles.desk}>
-    <header className="border-b bg-card">
+  return <main className={`${styles.desk} ${clockStyles.surface}`}>
+    <header className={clockStyles.header}>
       <div className="mx-auto flex min-h-16 max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
         <nav aria-label="Scorekeeping navigation" className="flex w-full items-center gap-2.5 sm:w-auto">
           <ShotclockLogo /><ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -173,13 +189,13 @@ function Frame({ title = 'Clocks', status, children }: { title?: string; status?
           <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
         </nav>
         <div className="min-w-0 flex-1">
-          <h1 className="text-base leading-tight font-semibold tracking-tight break-words">{title}</h1>
-          <p className="text-sm text-muted-foreground">Clock operator</p>
+          <h1 className="text-base leading-tight font-semibold tracking-tight">Clock operator</h1>
+          <p className="sr-only">{title}</p>
         </div>
         {status}
       </div>
     </header>
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-3 py-4 sm:px-6 sm:py-6">{children}</div>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6">{children}</div>
     <Toaster />
   </main>
 }

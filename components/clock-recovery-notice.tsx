@@ -10,9 +10,10 @@ import { parseClockSeconds, parseGameClock } from '@/lib/clock-controls'
 import { connectionStatus } from '@/lib/live-timing'
 import { formatClock } from '@/lib/live-scoring'
 import type { ClockRecovery } from '@/lib/clock-recovery'
+import { HistoryIcon } from 'lucide-react'
 
 export function ClockRecoveryNotice({ recovery, gameMs, shotMs, running, canAdjust, online, failed, receivedAt, pending, max, onPause, onApply, onConfirm }: {
-  recovery: ClockRecovery; gameMs: number; shotMs: number | null; running: boolean; canAdjust: boolean;
+  recovery?: ClockRecovery | null; gameMs: number; shotMs: number | null; running: boolean; canAdjust: boolean;
   online: boolean; failed: boolean; receivedAt?: number; pending: boolean; max: number; onPause: () => void;
   onApply: (gameMs: number, shotMs: number | null) => void; onConfirm: () => void
 }) {
@@ -24,10 +25,10 @@ export function ClockRecoveryNotice({ recovery, gameMs, shotMs, running, canAdju
   }, [])
   const confirmed = connectionStatus({ online, failed, receivedAt, pending: pending ? 1 : 0, now }).confirmed
   return <>
-    <Alert>
+    {recovery ? <Alert>
       <AlertTitle>Check the clocks</AlertTitle>
       <AlertDescription><p>{recovery.message}</p><Button variant="outline" className="mt-2 min-h-11" onClick={() => setOpen(true)}>Review clocks</Button></AlertDescription>
-    </Alert>
+    </Alert> : <Button variant="ghost" className="min-h-11" onClick={() => setOpen(true)}><HistoryIcon data-icon="inline-start" />Review clocks</Button>}
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent>
         <DialogHeader><DialogTitle>Review clocks</DialogTitle><DialogDescription>Compare these readings with the venue clock. Only the current clock operator can apply corrections.</DialogDescription></DialogHeader>
