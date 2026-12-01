@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { ClockNudges } from '@/components/clock-nudges'
 import { parseClockSeconds } from '@/lib/clock-controls'
 import type { ShotClockAction } from '@/lib/clock-actions'
+import { ClockPanel } from '@/components/clock-panel'
 
 export type ShotClockControlProps = {
   inline?: boolean
@@ -97,7 +98,7 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
     </div>
   </>
   const controls = <div className={inline ? 'grid grid-cols-3 gap-2 [&>button]:min-h-12 [&>button]:px-3' : 'grid grid-cols-3 gap-2 [&>button]:min-h-16 [&>button]:px-2 [&>button]:text-base sm:[&>button]:text-lg'}>
-    <Button type="button" data-clock-action={inline ? 'compact' : 'large'} variant={inline ? 'outline' : 'default'} disabled={disabled || !gameRunning || atZero}
+    <Button type="button" data-clock-action={inline ? 'compact' : 'large'} variant="outline" disabled={disabled || !gameRunning || atZero}
       aria-label={ticking ? 'Pause shot clock' : 'Start shot clock'} onClick={() => onAction({ type: 'shot-toggle' })}>
       {ticking ? 'Pause' : 'Start'}
     </Button>
@@ -105,32 +106,17 @@ export function ShotClockControls({ inline = false, remainingMs, running, gameRu
       aria-label={`${label} reset shot clock to ${duration} seconds`}
       onClick={() => onAction({ type: 'shot-reset', preset: label === 'Full' ? 'full' : 'short' })}>Reset {duration}s</Button>)}
   </div>
-  const status = atZero ? 'Shot clock at zero — reset for the next possession' : ticking ? 'Running' : gameRunning ? 'Shot clock paused · Game clock running' : 'Stopped · Starts with game clock'
+  const status = atZero ? 'At zero · Reset for next possession' : ticking ? 'Running' : gameRunning ? 'Paused · Game clock running' : 'Stopped'
   const settingsMenu = <Popover>
     <PopoverTrigger render={<Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Shot clock settings" />}><MoreHorizontalIcon /></PopoverTrigger>
     <PopoverContent><PopoverTitle>Shot clock settings</PopoverTitle>{visibilityButton}{settings}</PopoverContent>
   </Popover>
 
-  if (inline) return <section aria-label="Shot clock controls" className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-    <div>
-      <div className="flex min-h-6 items-center gap-1 text-sm text-muted-foreground">Shot clock{!visible && ' · Hidden'}{settingsMenu}</div>
-      <strong aria-live="off" className={`text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl ${atZero ? 'text-destructive' : seconds <= 5 ? 'text-amber-700 dark:text-amber-400' : ''}`}>{seconds}</strong>
-    </div>
+  return <ClockPanel label="Shot clock" reading={seconds} status={status} settings={settingsMenu} compact={inline}
+    tone={atZero ? 'danger' : seconds <= 5 ? 'warning' : 'normal'}
+    footer={<span>{!visible ? 'Hidden on scoreboard · Timing active' : 'Starts with game clock · Pause independently'}</span>}>
     {controls}
-    <span role="status" className="w-full text-xs text-muted-foreground">{status}</span>
-  </section>
-
-  return <section aria-label="Shot clock controls" className="flex flex-col gap-4 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><p className="text-sm font-medium text-muted-foreground">Shot clock</p>
-        <p aria-live="off" className={`text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl ${atZero ? 'text-destructive' : seconds <= 5 ? 'text-amber-700 dark:text-amber-400' : ''}`}>{seconds}</p>
-        <p role="status" className="text-sm text-muted-foreground">{status}</p>
-      </div>
-      {settingsMenu}
-    </div>
-    {controls}
-    {!visible && <p className="text-sm text-muted-foreground">Hidden on the public scoreboard. Timing controls remain active.</p>}
-  </section>
+  </ClockPanel>
 }
 
 function ShotClockAdjustment({ inputId, remainingMs, disabled, onSave }: {

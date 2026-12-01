@@ -20,7 +20,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
 import { liveRequest } from '@/lib/live-request'
@@ -29,6 +28,8 @@ import { ClockRecoveryNotice } from '@/components/clock-recovery-notice'
 import { clockRemaining, describePlay, deviceId, formatClock, fouledOut, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useLiveTime } from '@/lib/use-live-time'
 import { useClockActions } from '@/lib/use-clock-actions'
+import { ClockPanel } from '@/components/clock-panel'
+import clockStyles from './clock-panel.module.css'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
 import { handleGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
 import { ClockNudges } from '@/components/clock-nudges'
@@ -236,36 +237,36 @@ function Console({ gameId }: { gameId: string }) {
       </div>
     </div>}
     {isLive && <>
-      <section aria-label="Scoreboard">
-        <GameFlowBoard view={view}>
-          <div ref={clockStripRef} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t bg-muted/40 px-4 py-3 sm:px-6 lg:px-8">
-            <section aria-label="Game clock controls" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div>
-                <p className="flex min-h-6 items-center gap-1 text-sm text-muted-foreground">Game clock · {periodName}
-                  {runsClocks && <Button variant="ghost" size="icon-xs" aria-label="Adjust game clock" disabled={running} onClick={() => setDialog('clock')}><PencilIcon /></Button>}
-                </p>
-                <strong className={cn('text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl', remaining === 0 && 'text-destructive')}>{deskClock(remaining)}</strong>
-              </div>
-              {runsClocks && <Button className="min-h-11 px-4 font-semibold" onClick={() => act({ type: running ? 'game-pause' : 'game-start' })} disabled={!running && (remaining <= 0 || shotNeedsReset)}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}</Button>}
-              {runsClocks && shot && <Button variant="outline" className="min-h-11" disabled={running || remaining <= 0} onClick={() => act({ type: 'game-only' })}>Start game only</Button>}
-              {runsClocks && shot && <p className="w-full text-xs text-muted-foreground">{shotNeedsReset ? 'Reset the shot clock to start both, or choose Start game only.' : 'Start / Space starts both. Pause stops both. Current times are preserved.'}</p>}
-            </section>
-            {shot && <Separator orientation="vertical" className="hidden lg:block" />}
-            {shot && runsClocks && <ShotClockControls inline remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible}
-              fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds} disabled={!runsClocks} onAction={act} />}
-            {shot && !runsClocks && <section aria-label="Shot clock">
-              <p className="min-h-6 text-sm text-muted-foreground">Shot clock{!shot.visible && ' · Hidden'}</p>
-              <strong className={cn('text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl', shotMs <= 0 && 'text-destructive')}>{Math.ceil(shotMs / 1000)}</strong>
-            </section>}
-            {split && view.table && <><Separator orientation="vertical" className="hidden lg:block" /><ClockCrew gameId={gameId} table={view.table} /></>}
-            {isScorer && <div className="flex flex-col items-start gap-1 lg:ml-auto lg:items-end">
-              {!regulationDone || tied
-                ? <Button variant="outline" className="min-h-11" disabled={running || busy} onClick={() => setDialog('period')}>{regulationDone ? 'Start overtime' : `End ${label}`}</Button>
-                : <Button variant="outline" className="min-h-11" disabled={running || busy} onClick={() => setDialog('finish')}>End game</Button>}
-              {(running || busy) && <span className="text-xs text-muted-foreground">{running ? (split ? 'Waiting for the clock to stop' : 'Pause the clock first') : !online ? 'Reconnect first' : 'Saving changes…'}</span>}
-            </div>}
-          </div>
-        </GameFlowBoard>
+      <section aria-label="Scoreboard" className="flex flex-col gap-4">
+        <GameFlowBoard view={view} />
+        <div className="relative">
+        <div ref={clockStripRef} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px" />
+        <div className={clockStyles.workspace}>
+          <ClockPanel label="Game clock" compact reading={deskClock(remaining)} tone={remaining <= 0 ? 'danger' : 'normal'}
+            status={remaining <= 0 ? 'Period over' : running ? 'Running' : 'Stopped'}
+            settings={<div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">{periodName}</span>
+              {runsClocks && <Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Adjust game clock" disabled={running} onClick={() => setDialog('clock')}><PencilIcon /></Button>}</div>}
+            footer={runsClocks ? <>
+              {shot && <Button variant="ghost" className="min-h-11 px-0" disabled={running || remaining <= 0} onClick={() => act({ type: 'game-only' })}>Start game only</Button>}
+              <span className="hidden items-center gap-1.5 md:inline-flex"><kbd className="rounded border px-1.5 py-0.5 font-sans">Space</kbd> Start / pause</span>
+            </> : undefined}>
+            {runsClocks && <Button data-clock-action="compact" className="w-full font-semibold" onClick={() => act({ type: running ? 'game-pause' : 'game-start' })} disabled={!running && (remaining <= 0 || shotNeedsReset)}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}</Button>}
+          </ClockPanel>
+          {shot && runsClocks && <ShotClockControls inline remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible}
+            fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds} disabled={!runsClocks} onAction={act} />}
+          {shot && !runsClocks && <ClockPanel label="Shot clock" compact reading={Math.ceil(shotMs / 1000)} tone={shotMs <= 0 ? 'danger' : 'normal'}
+            status={shotMs <= 0 ? 'At zero' : shot.running ? 'Running' : 'Stopped'} footer={!shot.visible ? 'Hidden on scoreboard' : undefined} />}
+        </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
+          {split && view.table ? <ClockCrew gameId={gameId} table={view.table} /> : runsClocks && <p className="max-w-xl text-xs text-muted-foreground">{shotNeedsReset ? 'Reset the shot clock to start both, or choose Start game only.' : shot ? 'Start runs both clocks. Pause stops both. Current times are preserved.' : 'Space starts or pauses the game clock.'}</p>}
+          {isScorer && <div className="ml-auto flex flex-wrap items-center gap-3">
+            {(running || busy) && <span className="text-xs text-muted-foreground">{running ? (split ? 'Waiting for the clock to stop' : 'Pause the clock first') : !online ? 'Reconnect first' : 'Saving changes…'}</span>}
+            {!regulationDone || tied
+              ? <Button variant="outline" className="min-h-11" disabled={running || busy} onClick={() => setDialog('period')}>{regulationDone ? 'Start overtime' : `End ${label}`}</Button>
+              : <Button variant="outline" className="min-h-11" disabled={running || busy} onClick={() => setDialog('finish')}>End game</Button>}
+          </div>}
+        </div>
       </section>
       <ScoringWorkspace view={view} selected={selected} disabled={!canRecord} readOnly={!isScorer} canUndo={canRecord} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record} onUndo={undo}
         onTimeout={isScorer ? (teamId) => record('timeout', undefined, teamId) : undefined} />

@@ -63,7 +63,7 @@ function LineScore({ view }: { view: LiveState }) {
   </figure>
 }
 
-export function GameFlowBoard({ view, children }: { view: LiveState; children: ReactNode }) {
+export function GameFlowBoard({ view, children }: { view: LiveState; children?: ReactNode }) {
   return <Card className="gap-0 rounded-xl border py-0 shadow-xs ring-0">
     <div className="grid grid-cols-2 items-center gap-x-6 gap-y-4 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,20rem)_minmax(0,1fr)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,26rem)_minmax(0,1fr)] lg:gap-x-10 lg:px-8">
       <TeamScore team={view.home} side="home" />
