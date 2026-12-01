@@ -23,14 +23,14 @@ Verified scenarios (2026-12-02, Orca Chromium):
 
 | Scenario | Steps and expected result |
 | --- | --- |
-| Offline refresh/reconnect | Go offline; Start both, Pause game, Start game. Four commands persist synchronously in order. Reload (fixture reconnects): four writes drain the queue; game runs and shot stays paused. |
+| Offline refresh/reconnect | Go offline; Start game, Pause game, Start game. Five commands persist synchronously in order. Reload (fixture reconnects): five writes drain the queue; both clocks run with their preserved readings. |
 | Temporary failure plus queue edit | Set 503; pause then start while retry waits. Both commands stay queued; restoring the server drains them without another click. |
 | Request timeout | Set delay to 11000; pause. After ten seconds the command remains queued and connection is unconfirmed. Restore delay to zero; retry saves it. |
 | Rejection recovery | Set 400 and pause, then restore the server. Dependent clock commands are discarded; Check the clocks persists across reload. |
 | Venue correction | Review clocks, pause, enter 2m12.3s and 14.2s, Apply correction. Server receives 132300ms and 14200ms, stopped. Warning remains until Clocks match venue. |
 | Device clock change | While running, temporarily override `Date.now` by +1 hour. Countdown advances normally; a recovery notice appears and a new request calibrates time. Always restore `Date.now`. |
 | Expiration | Set a stopped clock to 350ms, increment version, wait for the next poll, then start. Exactly one zero-stop follows the start; it uses the expiration timestamp, not the next repaint. |
-| Takeover while retrying | On the operator screen set 503, Start both, then takeover and restore the server. Both stale commands are removed; the warning persists, controls require the new owner, and fresh server confirmation permits venue acknowledgement. |
+| Takeover while retrying | On the operator screen set 503, Start game, then takeover and restore the server. Both stale commands are removed; the warning persists, controls require the new owner, and fresh server confirmation permits venue acknowledgement. |
 | Layout/accessibility | Review dialog fits 390×844 and 1024×768; labeled tenths fields, visible focus, native buttons, 44px review actions. Changing sync age/countdown is not announced every tick. |
 
 Unit tests cover stale response ordering, lowest-delay monotonic anchors, wake calibration with a request already in flight, wall time changes, queued command replay, epoch filtering, late acknowledgements and durable recovery. Physical OS sleep and real venue network latency still need device testing; the fixture simulates failures rather than testing the server protocol.
@@ -46,3 +46,5 @@ for (const key of [
   'shotclock:clock-recovery:clock:clock-recovery-fixture',
 ]) localStorage.removeItem(key)
 ```
+
+Linked-control browser checks (2026-12-02): primary Start and Space start both on the scorer and operator screens; Pause stops both; a stopped-game reset remains stopped; game-only start leaves the shot clock paused; shot-only pause/reset leaves the game running; zero shot blocks linked start but permits explicit game-only start; resetting zero while the game runs starts the new possession; period expiration stops both. Mobile scorer layout checked at 390�844. All checks use the synthetic server, not a real game.
