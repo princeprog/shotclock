@@ -1,12 +1,15 @@
 'use client'
 
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { CheckIcon, HistoryIcon, TimerIcon, Undo2Icon, UserRoundIcon } from 'lucide-react'
 import { cn } from 'cn'
+import { PlayerStatControls } from '@/components/player-stat-controls'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { describePlay, FOUL_LIMIT, formatClock, fouledOut, periodLabel, type LivePlay, type LivePlayer, type LiveState, type LiveTeam, type PlayKind } from '@/lib/live-scoring'
+import { describePlay, FOUL_LIMIT, formatClock, fouledOut, periodLabel, type LivePlay, type LivePlayer, type LiveState, type LiveTeam, type PlayKind, type Participation } from '@/lib/live-scoring'
 import styles from './scorekeeper-console.module.css'
 
 export type PlayerSelection = { teamId: string; rosterId: string } | null
@@ -112,10 +115,14 @@ function PlayReceipt({ view, canUndo, freshPlayId, onUndo }: { view: LiveState; 
   </div>
 }
 
-function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay, onTimeout }: {
+function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay, onTimeout, onParticipation }: {
   team: LiveTeam; side: Side; selected: PlayerSelection; disabled: boolean; receipt: ReactNode
-  onSelect: (value: PlayerSelection) => void; onPlay: RecordPlay; onTimeout?: (teamId: string) => void
+  onSelect: (value: PlayerSelection) => void; onPlay: RecordPlay; onTimeout?: (teamId: string) => void; onParticipation: (rosterId: string, status: Participation) => void
 }) {
+  const [query, setQuery] = useState('')
+  const searchId = useId()
+  const needle = query.trim().replace(/^#/, '').toLocaleLowerCase()
+  const players = team.players.filter((player) => !needle || player.name.toLocaleLowerCase().includes(needle) || String(player.jersey ?? '') === needle)
   return <Card className={panelClass}>
     <CardHeader className="border-b py-3 [.border-b]:pb-3">
       <CardTitle><h3 className="flex items-center gap-2 text-lg leading-tight font-semibold"><span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', sideColor[side])} />{team.name}</h3></CardTitle>
@@ -124,12 +131,16 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
         <Button variant="outline" className="min-h-11" disabled={disabled} aria-label={`Timeout for ${team.name}`} onClick={() => onTimeout(team.seasonTeamId!)}><TimerIcon data-icon="inline-start" />Timeout</Button>
       </CardAction>}
     </CardHeader>
-    {team.players.length ? <Table className="table-fixed text-base">
+    <search className="border-b px-4 py-3"><Field className="gap-1.5"><FieldLabel htmlFor={searchId} className="text-xs">Search {team.name} roster</FieldLabel>
+      <Input id={searchId} name={`roster-${side}`} type="search" placeholder="Name or jersey number" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+        className="min-h-12" value={query} onChange={(event) => { setQuery(event.target.value); onSelect(null) }} />
+    </Field></search>
+    {players.length ? <Table className="table-fixed text-base">
       <TableCaption className="sr-only">{team.name} roster</TableCaption>
       <TableHeader className="[&_th]:h-9 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
         <TableRow className="hover:bg-transparent"><TableHead scope="col" className="w-8"><span className="sr-only">Selected</span></TableHead><TableHead scope="col" className="w-12">No.</TableHead><TableHead scope="col">Player</TableHead><TableHead scope="col" className="w-14 text-center">PTS</TableHead><TableHead scope="col" className="w-14 pr-4 text-center">PF</TableHead></TableRow>
       </TableHeader>
-      <TableBody>{team.players.map((player: LivePlayer) => {
+      <TableBody>{players.map((player: LivePlayer) => {
         const active = selected !== null && selected.teamId === team.seasonTeamId && selected.rosterId === player.rosterId
         const out = fouledOut(player)
         function select() {
@@ -139,24 +150,24 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
           <TableRow data-state={active ? 'selected' : undefined} className={cn('relative h-12 data-[state=selected]:bg-accent', !disabled && 'cursor-pointer')}>
             <TableCell className="pl-3">{active && <CheckIcon aria-hidden="true" className="size-5 text-orange-700 dark:text-orange-400" />}</TableCell>
             <TableCell className="font-medium text-muted-foreground tabular-nums">{player.jersey ?? '–'}</TableCell>
-            <TableCell className="py-0"><Button variant="ghost" disabled={disabled} onClick={select} aria-label={`Select ${player.name}`} aria-pressed={active}
-              className="h-auto min-h-11 max-w-full justify-start px-0 text-left text-base font-medium whitespace-normal after:absolute after:inset-0 hover:bg-transparent focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset aria-pressed:font-semibold"><span className="break-words">{player.name}</span></Button></TableCell>
+            <TableCell className="py-0"><Button variant="ghost" disabled={disabled} onClick={select} aria-label={`Select ${player.name}, number ${player.jersey ?? "unassigned"}, ${team.name}`} aria-pressed={active}
+              className="h-auto min-h-11 max-w-full justify-start px-0 text-left text-base font-medium whitespace-normal after:absolute after:inset-0 hover:bg-transparent focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset aria-pressed:font-semibold"><span className="break-words">{player.name}<span className="block text-xs font-normal text-muted-foreground">{player.participation === 'dnp' ? 'DNP' : player.participation === 'played' ? 'Played' : 'Not marked'}</span></span></Button></TableCell>
             <TableCell className="text-center font-semibold tabular-nums">{player.points}</TableCell>
             <TableCell className={cn('pr-4 text-center tabular-nums', out ? 'font-bold text-destructive' : player.fouls === FOUL_LIMIT - 1 && 'font-semibold text-amber-700 dark:text-amber-400')}>
               {player.fouls}{out && <span className="block text-xs">Out</span>}
             </TableCell>
           </TableRow>
           {active && !disabled && <TableRow className="bg-accent/40 hover:bg-accent/40 lg:hidden">
-            <TableCell colSpan={5} className="p-3 whitespace-normal"><div role="group" aria-label={`Record play for ${player.name}`} className="grid gap-3">{out && <FouledOutNote />}<PlayButtons disabled={out} onPlay={onPlay} />{receipt}</div></TableCell>
+            <TableCell colSpan={5} className="p-3 whitespace-normal"><div role="group" aria-label={`Record play for ${player.name}`} className="grid gap-3"><p className="text-sm font-semibold">#{player.jersey ?? '–'} {player.name} · {team.name}</p><PlayerStatControls player={player} disabled={disabled} onParticipation={onParticipation} />{out && <FouledOutNote />}<PlayButtons disabled={out || player.participation === 'dnp'} onPlay={onPlay} />{receipt}</div></TableCell>
           </TableRow>}
         </Fragment>
       })}</TableBody>
-    </Table> : <p className="px-4 py-8 text-center text-muted-foreground">No players on this roster.</p>}
+    </Table> : <p className="px-4 py-8 text-center text-muted-foreground">{team.players.length ? 'No players match your search.' : 'No players on this roster.'}</p>}
   </Card>
 }
 
-function ActionPad({ player, team, side, disabled, readOnly, receipt, onPlay, onClear }: {
-  player: LivePlayer | null; team: LiveTeam | null; side: Side; disabled: boolean; readOnly: boolean; receipt: ReactNode; onPlay: RecordPlay; onClear: () => void
+function ActionPad({ player, team, side, disabled, readOnly, receipt, onPlay, onClear, onParticipation }: {
+  player: LivePlayer | null; team: LiveTeam | null; side: Side; disabled: boolean; readOnly: boolean; receipt: ReactNode; onPlay: RecordPlay; onClear: () => void; onParticipation: (rosterId: string, status: Participation) => void
 }) {
   return <Card className={cn(panelClass, 'hidden self-start lg:sticky lg:top-16 lg:flex')}>
     <CardHeader className="border-b py-3 [.border-b]:pb-3"><CardTitle><h3 className="text-lg leading-tight font-semibold">Record play</h3></CardTitle></CardHeader>
@@ -165,28 +176,29 @@ function ActionPad({ player, team, side, disabled, readOnly, receipt, onPlay, on
         <span aria-hidden="true" className={cn('grid size-14 shrink-0 place-items-center rounded-lg text-xl font-bold tabular-nums', player ? [sideColor[side], 'text-white'] : 'bg-muted text-muted-foreground')}>
           {player ? player.jersey ?? '–' : <UserRoundIcon className="size-6" />}
         </span>
-        {player && team ? <div className="min-w-0 flex-1"><p className="text-xl leading-tight font-semibold break-words">{player.name}</p><p className="mt-1 text-sm text-muted-foreground">{team.name} · {player.points} PTS · {player.fouls} PF</p></div>
+        {player && team ? <div className="min-w-0 flex-1"><p className="text-xl leading-tight font-semibold break-words">{player.name}</p><p className="mt-1 text-sm text-muted-foreground">{team.name}</p></div>
           : <p className="flex-1 font-medium">{readOnly ? 'Take over scoring to record plays on this device.' : 'Select a player in either roster.'}</p>}
         {player && <Button variant="ghost" className="min-h-11" onClick={onClear}>Clear</Button>}
       </div>
+      {player && <PlayerStatControls player={player} disabled={disabled} onParticipation={onParticipation} />}
       {!readOnly && player && fouledOut(player) && <FouledOutNote />}
-      {!readOnly && <PlayButtons disabled={disabled || !player || fouledOut(player)} idle={!player} onPlay={onPlay} />}
+      {!readOnly && <PlayButtons disabled={disabled || !player || fouledOut(player) || player.participation === 'dnp'} idle={!player} onPlay={onPlay} />}
       {receipt}
     </CardContent>
   </Card>
 }
 
-export function ScoringWorkspace({ view, selected, disabled, readOnly, canUndo, freshPlayId, onSelect, onPlay, onUndo, onTimeout }: {
+export function ScoringWorkspace({ view, selected, disabled, readOnly, canUndo, freshPlayId, onSelect, onPlay, onUndo, onTimeout, onParticipation }: {
   view: LiveState; selected: PlayerSelection; disabled: boolean; readOnly: boolean; canUndo: boolean; freshPlayId: string | null
-  onSelect: (value: PlayerSelection) => void; onPlay: RecordPlay; onUndo: (play: LivePlay) => void; onTimeout?: (teamId: string) => void
+  onSelect: (value: PlayerSelection) => void; onPlay: RecordPlay; onUndo: (play: LivePlay) => void; onTimeout?: (teamId: string) => void; onParticipation: (rosterId: string, status: Participation) => void
 }) {
   const team = selected?.teamId === view.home.seasonTeamId ? view.home : selected?.teamId === view.away.seasonTeamId ? view.away : null
   const player = team?.players.find((item) => item.rosterId === selected?.rosterId) ?? null
   const receipt = <PlayReceipt view={view} canUndo={canUndo} freshPlayId={freshPlayId} onUndo={onUndo} />
-  const roster = (side: Side) => <RosterPanel team={view[side]} side={side} selected={selected} disabled={disabled} receipt={receipt} onSelect={onSelect} onPlay={onPlay} onTimeout={onTimeout} />
+  const roster = (side: Side) => <RosterPanel team={view[side]} side={side} selected={selected} disabled={disabled} receipt={receipt} onSelect={onSelect} onPlay={onPlay} onTimeout={onTimeout} onParticipation={onParticipation} />
   return <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)_minmax(0,1fr)] lg:gap-5">
     {roster('home')}
-    <ActionPad player={player} team={team} side={team === view.away ? 'away' : 'home'} disabled={disabled} readOnly={readOnly} receipt={receipt} onPlay={onPlay} onClear={() => onSelect(null)} />
+    <ActionPad player={player} team={team} side={team === view.away ? 'away' : 'home'} disabled={disabled} readOnly={readOnly} receipt={receipt} onPlay={onPlay} onClear={() => onSelect(null)} onParticipation={onParticipation} />
     {roster('away')}
     {!player && <div className="md:col-span-2 lg:hidden">{receipt}</div>}
   </div>

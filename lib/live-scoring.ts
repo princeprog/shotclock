@@ -166,7 +166,10 @@ export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
       const corrected: LivePlay = { ...target, ...item.event, points: item.event.points ?? null, rosterId: item.event.rosterId ?? null,
         player: playerName(item.event.rosterId), revision: item.expectedRevision + 1, pending: true }
       plays = plays.some((play) => play.id === item.eventId) ? plays.map((play) => play.id === item.eventId ? corrected : play) : [corrected, ...plays]
-    } else plays = plays.map((play) => play.id === item.eventId ? { ...play, voided: true, pending: true } : play)
+    } else {
+      const undone = { ...target, voided: true, pending: true }
+      plays = plays.some((play) => play.id === item.eventId) ? plays.map((play) => play.id === item.eventId ? undone : play) : [undone, ...plays]
+    }
   }
   const bonus = state.format.bonusFouls
   return { ...state, clock, shotClock, plays, periodScores, home: { ...home, inBonus: away.teamFouls >= bonus }, away: { ...away, inBonus: home.teamFouls >= bonus } }

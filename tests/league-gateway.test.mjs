@@ -23,3 +23,13 @@ test('division and player routes are protected and accepted by the gateway', { s
     assert.equal((await fetch(`${base}/api/league/${path}`, { method, headers, body: '{}' })).status, 401)
   }
 })
+
+
+test('participation, corrections and history routes require authentication', { skip: !base }, async () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  const headers = { origin: base, 'content-type': 'application/json', 'x-requested-with': 'Shotclock' }
+  assert.equal((await fetch(`${base}/api/league/games/${id}/live/events`)).status, 401)
+  for (const action of ['participation', `events/${id}/correct`]) {
+    assert.equal((await fetch(`${base}/api/league/games/${id}/live/${action}`, { method: 'POST', headers, body: '{}' })).status, 401)
+  }
+})

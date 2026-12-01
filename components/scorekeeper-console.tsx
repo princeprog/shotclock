@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDownIcon, ChevronRightIcon, LinkIcon, ListOrderedIcon, PauseIcon, PencilIcon, PlayIcon, TimerIcon, Undo2Icon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon, LinkIcon, ListOrderedIcon, PauseIcon, PencilIcon, PlayIcon, TimerIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
+import { PlayHistory } from '@/components/play-history'
+import { Switch } from '@/components/ui/switch'
 import { FinalBoxScore } from '@/components/final-box-score'
 import { GameSetup } from '@/components/game-setup'
 import { ShotclockLogo } from '@/components/shotclock-logo'
@@ -15,7 +17,6 @@ import styles from './scorekeeper-console.module.css'
 import { ShotClockControls } from '@/components/shot-clock-controls'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -25,7 +26,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
 import { ClockRecoveryNotice } from '@/components/clock-recovery-notice'
-import { clockRemaining, describePlay, deviceId, formatClock, fouledOut, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
+import { clockRemaining, deviceId, formatClock, fouledOut, periodLabel, withPending, type LivePlay, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useLiveTime } from '@/lib/use-live-time'
 import { useClockActions } from '@/lib/use-clock-actions'
 import { ClockPanel } from '@/components/clock-panel'
@@ -35,21 +36,6 @@ import { handleGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
 import { ClockNudges } from '@/components/clock-nudges'
 
 const noSubscription = () => () => {}
-type Side = 'home' | 'away'
-type Tone = 'score' | 'stat' | 'turnover' | 'foul'
-const sideAccent: Record<Side, string> = { home: 'bg-[#E67145]', away: 'bg-slate-500' }
-const toneChip: Record<Tone, string> = {
-  score: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300',
-  stat: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300',
-  turnover: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
-  foul: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
-}
-const actions: { kind: PlayKind; points?: number; label: string; tone: Tone }[] = [
-  { kind: 'points', points: 1, label: '+1', tone: 'score' }, { kind: 'points', points: 2, label: '+2', tone: 'score' }, { kind: 'points', points: 3, label: '+3', tone: 'score' },
-  { kind: 'rebound', label: 'REB', tone: 'stat' }, { kind: 'assist', label: 'AST', tone: 'stat' }, { kind: 'steal', label: 'STL', tone: 'stat' }, { kind: 'block', label: 'BLK', tone: 'stat' },
-  { kind: 'turnover', label: 'TO', tone: 'turnover' }, { kind: 'foul', label: 'FOUL', tone: 'foul' },
-]
-// The browser keeps the device ID and the queue of unsent plays, so the console renders only after hydration.
 export function ScorekeeperConsole({ gameId }: { gameId: string }) {
   const hydrated = useSyncExternalStore(noSubscription, () => true, () => false)
   return hydrated ? <Console gameId={gameId} /> : <ConsoleSkeleton />
@@ -65,6 +51,8 @@ function Console({ gameId }: { gameId: string }) {
   const key = ['league', path]
   const [device] = useState(() => deviceId())
   const [selected, setSelected] = useState<PlayerSelection>(null)
+  const [keepSelected, setKeepSelected] = useState(true)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [freshPlayId, setFreshPlayId] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | 'clock' | null>(null)
   const [boxOpen, setBoxOpen] = useState(false)
@@ -135,22 +123,22 @@ function Console({ gameId }: { gameId: string }) {
 
   function enqueue(item: OutboxItem) { setOutbox((current) => [...current, item]) }
   function record(kind: PlayKind, points?: number, teamId?: string) {
-    if (!view) return
+    if (!view || !isScorer) return
     const team = teamId ?? selected?.teamId
     if (!team) return
     // A fouled-out player gets no more plays; the pad is disabled, and this guards against a stale tap.
     const player = kind === 'timeout' ? undefined : [...view.home.players, ...view.away.players].find((item) => item.rosterId === selected?.rosterId)
-    if (player && fouledOut(player)) return
-    // The player stays selected, so several plays in a row for the same player need one tap each.
+    if (kind !== 'timeout' && (!player || fouledOut(player) || player.participation === 'dnp')) return
     const id = crypto.randomUUID()
     setFreshPlayId(id)
     enqueue({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(kind !== 'timeout' && selected ? { rosterId: selected.rosterId } : {}), period: view.period, clockMs: Math.round(remaining), recordedAt: new Date().toISOString() } })
+    if (!keepSelected && kind !== 'timeout') setSelected(null)
   }
   // An unsent play is simply removed from the queue; a sent one is undone on the server.
   function undo(play: LivePlay) {
     const index = outbox.findIndex((item) => item.type === 'play' && item.play.id === play.id)
     if (index >= inFlight.current && index !== -1) setOutbox((current) => current.filter((item) => !(item.type === 'play' && item.play.id === play.id)))
-    else enqueue({ type: 'void', eventId: play.id })
+    else enqueue({ type: 'void', eventId: play.id, previous: play, sourceVersion: view?.version })
   }
   useEffect(() => {
     if (!runsClocks || boxOpen || dialog !== null) return
@@ -268,9 +256,14 @@ function Console({ gameId }: { gameId: string }) {
           </div>}
         </div>
       </section>
+      {isScorer && <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <p className="text-sm text-muted-foreground">Select a player to record stats or mark participation.</p>
+        <label htmlFor="keep-player" className="flex min-h-12 cursor-pointer items-center gap-3 text-sm"><Switch id="keep-player" checked={keepSelected} onCheckedChange={setKeepSelected} />Keep player selected</label>
+      </div>}
       <ScoringWorkspace view={view} selected={selected} disabled={!canRecord} readOnly={!isScorer} canUndo={canRecord} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record} onUndo={undo}
+        onParticipation={(rosterId, status) => { if (isScorer) enqueue({ type: 'participation', rosterId, status }) }}
         onTimeout={isScorer ? (teamId) => record('timeout', undefined, teamId) : undefined} />
-      <Collapsible className="rounded-xl border bg-card">
+      <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="rounded-xl border bg-card">
         <CollapsibleTrigger render={<Button variant="ghost" className="group/history min-h-12 w-full justify-between rounded-xl px-4 text-base font-medium" />}>
           Play history and settings<ChevronDownIcon data-icon="inline-end" className="transition-transform group-data-[panel-open]/history:rotate-180" />
         </CollapsibleTrigger>
@@ -279,18 +272,24 @@ function Console({ gameId }: { gameId: string }) {
             <p className="text-sm text-muted-foreground">{split ? 'A clock operator runs the clocks on another device.' : 'This device runs the clocks.'}</p>
             <Button variant="outline" disabled={busy || tableMode.isPending} onClick={() => tableMode.mutate(split ? 'solo' : 'split')}>{split ? 'Take back the clocks' : 'Use a clock operator'}</Button>
           </div>}
-          <RecentPlays view={view} canUndo={canRecord} onUndo={undo} />
+          <PlayHistory view={view} enabled={historyOpen} canEdit={canRecord && outbox.length === 0} onCorrect={enqueue} onUndo={undo} />
         </CollapsibleContent>
       </Collapsible>
     </>}
-    {view.status === 'completed' && <FinalBoxScore view={view} />}
+    {view.status === 'completed' && <>
+      <FinalBoxScore view={view} />
+      <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="rounded-xl border bg-card">
+        <CollapsibleTrigger render={<Button variant="ghost" className="min-h-12 w-full justify-between px-4" />}>Play and correction history<ChevronDownIcon data-icon="inline-end" /></CollapsibleTrigger>
+        <CollapsibleContent className="border-t p-4"><PlayHistory view={view} enabled={historyOpen} canEdit={false} onCorrect={enqueue} onUndo={undo} /></CollapsibleContent>
+      </Collapsible>
+    </>}
     </div>
 
     <LiveBoxScore view={view} clock={deskClock(remaining)} open={boxOpen && view.status === 'live'} onOpenChange={setBoxOpen} />
     <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !direct.isPending) setDialog(null) }}>
       <DialogContent className="sm:max-w-md">
         {dialog === 'period' && <Confirm title={regulationDone ? 'Start overtime?' : `End ${label}?`} body={regulationDone ? `The score is tied, so the game goes to overtime with a ${view.format.overtimeMinutes}-minute clock.` : `The clock resets for ${periodLabel(view.period + 1, view.format.periodCount)} and team fouls start again.`} action={regulationDone ? 'Start overtime' : 'End period'} pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'period', body: {} })} onCancel={() => setDialog(null)} />}
-        {dialog === 'finish' && <Confirm title="End the game?" body={`Final score: ${view.home.name} ${view.home.score}, ${view.away.name} ${view.away.score}. The result and player stats are saved and standings update.`} action="End game" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'finish', body: {} })} onCancel={() => setDialog(null)} />}
+        {dialog === 'finish' && <Confirm title="End the game?" body={`Final score: ${view.home.name} ${view.home.score}, ${view.away.name} ${view.away.score}. The result and player stats are saved and standings update. Only players marked Played count as appearances; DNP and Not marked are excluded.`} action="End game" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'finish', body: {} })} onCancel={() => setDialog(null)} />}
         {dialog === 'claim' && <Confirm title="Take over scoring?" body="This device becomes the only one that can record plays. The other device stops saving plays immediately." action="Take over" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'claim', body: {} })} onCancel={() => setDialog(null)} />}
         {dialog === 'clock' && <ClockForm remaining={remaining} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000} onSave={(ms) => { act({ type: 'game-set', remainingMs: ms }); setDialog(null) }} onCancel={() => setDialog(null)} />}
       </DialogContent>
@@ -298,36 +297,6 @@ function Console({ gameId }: { gameId: string }) {
     {/* The console renders outside the app shell, so it mounts its own toasts for saves and sync problems. */}
     <Toaster />
   </main>
-}
-
-// The short label and colour of a recorded play, matching the action buttons.
-function playChip(play: LivePlay) {
-  const action = actions.find((item) => item.kind === play.kind && (play.kind !== 'points' || item.points === play.points))
-  return { label: action?.label ?? (play.kind === 'points' ? `+${play.points}` : 'TIMEOUT'), tone: action?.tone }
-}
-
-function RecentPlays({ view, canUndo, onUndo }: { view: LiveState; canUndo: boolean; onUndo: (play: LivePlay) => void }) {
-  const sideOf = (id: string | null): Side | null => id === view.home.seasonTeamId ? 'home' : id === view.away.seasonTeamId ? 'away' : null
-  const plays = view.plays.slice(0, 12)
-  return <Card className="gap-0 py-0">
-    <CardHeader className="border-b py-3 [.border-b]:pb-3"><CardTitle><h2 className="text-base font-semibold">Recent plays</h2></CardTitle></CardHeader>
-    {plays.length ? <ul className="divide-y">{plays.map((play) => {
-      const side = sideOf(play.seasonTeamId)
-      const chip = playChip(play)
-      return <li key={play.id} className={cn('flex items-center gap-3 px-4 py-2.5 text-sm', play.voided && 'text-muted-foreground')}>
-        <span className="w-20 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{periodLabel(play.period, view.format.periodCount)} {play.clockMs !== null ? formatClock(play.clockMs) : ''}</span>
-        {play.kind === 'period_end' ? <span className="min-w-0 flex-1 truncate font-medium text-muted-foreground">End of {periodLabel(play.period, view.format.periodCount)}</span> : <>
-          <span className={cn('w-16 shrink-0 rounded-md px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums', play.voided || !chip.tone ? 'bg-muted text-muted-foreground' : toneChip[chip.tone])}>{chip.label}</span>
-          <span className={cn('flex min-w-0 flex-1 items-center gap-2', play.voided && 'line-through')}>
-            <span className="truncate">{play.player ?? 'Team timeout'}</span>
-            {side && <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground"><span aria-hidden="true" className={cn('size-1.5 rounded-full', sideAccent[side])} />{(side === 'home' ? view.home : view.away).name}</span>}
-          </span>
-        </>}
-        {play.pending && <span className="text-xs text-muted-foreground">Waiting</span>}
-        {canUndo && !play.voided && play.kind !== 'period_end' && <Button variant="ghost" size="icon-xs" aria-label={`Undo ${describePlay(play)}`} onClick={() => onUndo(play)}><Undo2Icon /></Button>}
-      </li>
-    })}</ul> : <p className="px-4 py-6 text-center text-sm text-muted-foreground">Plays appear here as you record them.</p>}
-  </Card>
 }
 
 // Who runs the clocks on a two-person table, and the link that opens the clock screen on their device.

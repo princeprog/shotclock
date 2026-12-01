@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { ClockOperator } from '@/components/clock-operator'
 import { ScorekeeperConsole } from '@/components/scorekeeper-console'
-import { clockRemaining, deviceId, type LiveState } from '@/lib/live-scoring'
+import { clockRemaining, deviceId, withPending, type LiveState, type PendingPlay, type Participation, type OutboxItem } from '@/lib/live-scoring'
 
 type Control = {
   offline: boolean; failure: number; delay: number; requests: { method: string; path: string; body: Record<string, unknown> }[];
@@ -18,7 +18,7 @@ const storageKey = 'shotclock:test:clock-server'
 function install() {
   const originalFetch = window.fetch
   const now = () => performance.timeOrigin + performance.now()
-  const team = (name: string) => ({ seasonTeamId: name, name, score: 0, teamFouls: 0, timeouts: 0, inBonus: false, players: [] })
+  const team = (teamName: string) => ({ seasonTeamId: teamName, name: teamName, score: 0, teamFouls: 0, timeouts: 0, inBonus: false, players: ['Alex Cruz', 'Ben Santos', 'Chris Reyes'].map((name, index) => ({ rosterId: `${teamName}-${index}`, name, jersey: [7, 12, 24][index], participation: 'unmarked' as const, points: 0, rebounds: 0, assists: 0, steals: 0, blocks: 0, turnovers: 0, fouls: 0 })) })
   const operator = new URLSearchParams(location.search).get('role') === 'clock'
   const initial: LiveState = {
     gameId, status: 'live', version: 1, stage: 'preliminary', scheduledAt: null, leagueName: 'Clock recovery test',
@@ -70,6 +70,23 @@ function install() {
       else options?.signal?.addEventListener('abort', abort, { once: true })
     })
     if (control.failure) return Response.json({ error: 'Simulated server failure' }, { status: control.failure })
+    if (method === 'GET' && path.endsWith('/events')) return Response.json(control.state.plays)
+    if (method === 'POST' && /\/(events|participation|correct|void)$/.test(path)) {
+      const target = control.state.plays.find((play) => path.includes(play.id))
+      let items: OutboxItem[] = []
+      if (path.endsWith('/events')) items = (body.events as PendingPlay[]).map((play) => ({ type: 'play', play }))
+      if (path.endsWith('/participation')) items = [{ type: 'participation', rosterId: String(body.rosterId), status: body.status as Participation }]
+      if (path.endsWith('/void') && target) items = [{ type: 'void', eventId: target.id }]
+      if (path.endsWith('/correct') && target) items = [{ type: 'correct', eventId: target.id, commandId: String(body.commandId), expectedRevision: Number(body.expectedRevision), previous: target, event: body.event as PendingPlay }]
+      const next = withPending(control.state, items)
+      if (path.endsWith('/correct') && target) {
+        const changed = next.plays.find((play) => play.id === target.id)!
+        changed.corrections = [...(target.corrections ?? []), { id: String(body.commandId), revision: changed.revision!, before: { ...target, kind: target.kind as PendingPlay['kind'] }, after: { ...changed, kind: changed.kind as PendingPlay['kind'] }, reason: String(body.reason ?? ''), by: 'Test scorer', at: new Date().toISOString() }]
+      }
+      next.plays = next.plays.map((play, index) => ({ ...play, pending: false, sequence: play.sequence || next.plays.length - index }))
+      control.state = { ...next, version: next.version + 1 }
+      persist()
+    }
     if (method === 'POST' && /\/(clock|shot-clock)$/.test(path)) {
       if (body.epoch !== control.state.table!.clockEpoch) return Response.json({ error: 'Clock control changed' }, { status: 409 })
       const at = String(body.at)

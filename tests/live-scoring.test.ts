@@ -148,3 +148,11 @@ test('changing a foul into an assist restores eligibility and bonus immediately'
   assert.equal(result.home.players[0].fouls, 0)
   assert.equal(result.home.players[0].assists, 1)
 })
+
+
+test('undoing an older history entry twice subtracts its totals only once', () => {
+  const undo: OutboxItem = { type: 'void', eventId: 'p1', previous: state.plays[0], sourceVersion: state.version }
+  const result = withPending({ ...state, plays: [] }, [undo, undo])
+  assert.equal(result.home.score, 7)
+  assert.equal(result.plays[0].voided, true)
+})

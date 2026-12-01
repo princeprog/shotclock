@@ -101,12 +101,12 @@ export function PlayerTable({ team, bestRosterId, className }: { team: LiveTeam;
         {columns.map(({ key, label, title }) => <TableHead key={key} scope="col" className={cn('h-9 w-14 text-right text-xs font-semibold last:pr-4', key === 'points' ? 'text-foreground' : 'text-muted-foreground')}><abbr title={title} className="no-underline">{label}</abbr></TableHead>)}
       </TableRow></TableHeader>
       <TableBody>{team.players.map((player) => {
-        const recorded = columns.some(({ key }) => player[key] > 0)
+        const recorded = player.participation === 'played' || columns.some(({ key }) => player[key] > 0)
         return <TableRow key={player.rosterId} className="h-11 hover:bg-transparent">
           <TableHead scope="row" className="sticky left-0 z-[5] bg-popover pl-4 font-normal">
             <span className="flex items-center gap-3">
               <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{player.jersey ?? '–'}</span>
-              <span className={recorded ? 'font-medium text-foreground' : 'text-muted-foreground'}>{player.name}</span>
+              <span className={recorded ? 'font-medium text-foreground' : 'text-muted-foreground'}>{player.name}<span className="block text-xs font-normal text-muted-foreground">{player.participation === 'dnp' ? 'DNP' : recorded ? 'Played' : 'Not marked'}</span></span>
               {player.rosterId === bestRosterId && <><AwardIcon aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /><span className="sr-only">Best player</span></>}
             </span>
           </TableHead>
