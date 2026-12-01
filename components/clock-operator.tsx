@@ -19,7 +19,8 @@ import { Toaster } from '@/components/ui/sonner'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
 import { ClockRecoveryNotice } from '@/components/clock-recovery-notice'
-import { clockRemaining, clockServerOffset, clockServerTimestamp, deviceId, isClockItem, periodLabel, withPending, type OutboxItem } from '@/lib/live-scoring'
+import { clockRemaining, deviceId, isClockItem, periodLabel, withPending, type OutboxItem } from '@/lib/live-scoring'
+import { useLiveTime } from '@/lib/use-live-time'
 import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
 import { bothClockStart, handleGameClockShortcut } from '@/lib/clock-controls'
 import styles from './scorekeeper-console.module.css'
@@ -41,45 +42,40 @@ function Operator({ gameId }: { gameId: string }) {
   const path = `games/${gameId}/live`
   const key = ['league', path]
   const [device] = useState(() => deviceId())
-  const [now, setNow] = useState(() => Date.now())
   const [adjusting, setAdjusting] = useState(false)
   const live = useQuery({ queryKey: key, retry: false, refetchInterval: 1000, refetchOnMount: 'always', refetchOnReconnect: 'always', refetchOnWindowFocus: 'always',
     queryFn: () => liveRequest(path, client) })
   const saved = live.data
   const table = saved?.table
   const holder = saved?.status === 'live' && table?.mode === 'split' && table.clockOperator?.deviceId === device
-  const { outbox, setOutbox, online, syncProblem, recovery, clearRecovery } = useLiveOutbox({ gameId, role: 'clock', device, client, enabled: holder, state: saved })
+  const { outbox, setOutbox, online, syncProblem, recovery, clearRecovery, reportRecovery } = useLiveOutbox({ gameId, role: 'clock', device, client, enabled: holder, state: saved })
   useHeartbeat(gameId, client, device, holder && online)
   const view = saved ? withPending(saved, outbox) : null
-  const serverOffset = clockServerOffset(saved?.clock ?? null, live.dataUpdatedAt)
-  const lastClock = [...outbox].reverse().find((item) => item.type === 'clock')
-  const clockReadAt = lastClock?.type === 'clock' ? Date.parse(lastClock.at) - serverOffset : live.dataUpdatedAt
-  const remaining = view ? clockRemaining(view.clock, clockReadAt, now) : 0
+  const sourceRef = useRef({ view, holder })
+  useEffect(() => { sourceRef.current = { view, holder } })
+  const time = useLiveTime(saved, () => {
+    if (saved?.status === 'live') reportRecovery('This device resumed or its time changed. Clock estimates may be out of date. Wait for a fresh server reading, then compare both clocks with the venue clock.')
+    void live.refetch()
+  }, (serverNow) => {
+    const source = sourceRef.current
+    const clock = source.view?.clock
+    if (!source.holder || !clock?.running || clockRemaining(clock, Date.parse(clock.serverTime), serverNow) > 0) return
+    sourceRef.current = { ...source, view: { ...source.view!, clock: { ...clock, running: false } } }
+    setOutbox((items) => [...items, { type: 'clock', running: false, remainingMs: 0,
+      at: new Date(Date.parse(clock.serverTime) + clock.remainingMs).toISOString(), epoch: source.view?.table?.clockEpoch }])
+  }, !!view?.clock?.running || !!view?.shotClock?.running)
+  const remaining = view?.clock ? clockRemaining(view.clock, Date.parse(view.clock.serverTime), time.now) : 0
   const running = !!view?.clock?.running && remaining > 0
   const clockRef = useRef({ running, remaining })
-  const epochRef = useRef(table?.clockEpoch)
-  const offsetRef = useRef(serverOffset)
-  useEffect(() => { clockRef.current = { running, remaining }; epochRef.current = table?.clockEpoch; offsetRef.current = serverOffset })
+  const epochRef = useRef(saved?.table?.clockEpoch)
+  const timeRef = useRef(time)
+  useEffect(() => { clockRef.current = { running, remaining }; epochRef.current = table?.clockEpoch; timeRef.current = time })
 
   function enqueue(item: OutboxItem) { setOutbox((current) => [...current, isClockItem(item) ? { ...item, epoch: item.epoch ?? epochRef.current } : item]) }
-  function setClock(nextRunning: boolean, remainingMs = Math.round(clockRef.current.remaining)) {
-    const at = clockServerTimestamp(offsetRef.current)
+  function setClock(nextRunning: boolean, remainingMs = Math.round(time.remaining(view?.clock))) {
+    const at = timeRef.current.timestamp()
     enqueue({ type: 'clock', running: nextRunning, remainingMs, at })
-    setNow(Date.parse(at) - offsetRef.current)
   }
-
-  // The clock ticks locally and stops itself at zero. The scorer then ends the period.
-  useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(() => {
-      setNow(Date.now())
-      if (holder && clockRef.current.running && clockRef.current.remaining <= 100) {
-        clockRef.current = { running: false, remaining: 0 }
-        setOutbox((current) => [...current, { type: 'clock', running: false, remainingMs: 0, at: clockServerTimestamp(offsetRef.current), epoch: epochRef.current }])
-      }
-    }, 100)
-    return () => window.clearInterval(timer)
-  }, [running, holder, setOutbox])
 
   // Space starts and pauses the game clock, unless a control or form field has focus.
   useEffect(() => {
@@ -88,7 +84,7 @@ function Operator({ gameId }: { gameId: string }) {
       const current = clockRef.current
       if (!current.running && current.remaining <= 0) return
       clockRef.current = { ...current, running: !current.running }
-      setOutbox((items) => [...items, { type: 'clock', running: !current.running, remainingMs: Math.round(current.remaining), at: clockServerTimestamp(offsetRef.current), epoch: epochRef.current }])
+      setOutbox((items) => [...items, { type: 'clock', running: !current.running, remainingMs: Math.round(timeRef.current.remaining(sourceRef.current.view?.clock)), at: timeRef.current.timestamp(), epoch: epochRef.current }])
     })
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -111,19 +107,18 @@ function Operator({ gameId }: { gameId: string }) {
     <AlertDescription><p>This screen is for a two-person table. The scorer can switch to it under Play history and settings with Use a clock operator.</p>{back}</AlertDescription></Alert></Frame>
 
   const shot = view.shotClock
-  const shotMs = shot ? clockRemaining(shot, Date.parse(shot.serverTime) - serverOffset, now) : 0
+  const shotMs = shot ? clockRemaining(shot, Date.parse(shot.serverTime), time.now) : 0
   function startBoth() {
     if (!holder) return
-    const at = clockServerTimestamp(serverOffset)
+    const at = time.timestamp()
     const commands = bothClockStart({ remainingMs: remaining, running }, shot && { ...shot, remainingMs: shotMs }, at, table?.clockEpoch)
     if (commands.length) {
       setOutbox((items) => [...items, ...commands])
-      setNow(Date.parse(at) - serverOffset)
     }
   }
   function reconcileClocks(gameMs: number, possessionMs: number | null) {
     if (!holder || running) return
-    const at = clockServerTimestamp(serverOffset)
+    const at = time.timestamp()
     setOutbox((items) => [...items,
       { type: 'clock', running: false, remainingMs: gameMs, at, epoch: saved?.table?.clockEpoch },
       ...(shot && possessionMs !== null ? [{ type: 'shot-clock' as const, commandId: crypto.randomUUID(), running: false, remainingMs: possessionMs, visible: shot.visible, at, epoch: saved?.table?.clockEpoch }] : []),
@@ -131,7 +126,7 @@ function Operator({ gameId }: { gameId: string }) {
   }
   const periodOver = !running && remaining <= 0
   const max = (view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000
-  const status = <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem}
+  const status = <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem || time.awaitingResume}
     receivedAt={saved.timing?.receivedAt} runningLocally={holder && running} />
 
   return <Frame title={title} status={status}>
@@ -145,7 +140,7 @@ function Operator({ gameId }: { gameId: string }) {
     </Card>
 
     {recovery && <ClockRecoveryNotice recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={holder}
-      online={online} failed={live.isError || !!syncProblem} receivedAt={saved.timing?.receivedAt}
+      online={online} failed={live.isError || !!syncProblem || time.awaitingResume} receivedAt={saved.timing?.receivedAt}
       pending={outbox.length > 0} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000}
       onPause={() => setClock(false)} onApply={reconcileClocks} onConfirm={clearRecovery} />}
 
@@ -180,7 +175,7 @@ function Operator({ gameId }: { gameId: string }) {
     </Card>
 
     {shot && <ShotClockControls remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible} fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds}
-      disabled={!holder} onChange={(change) => enqueue({ type: 'shot-clock', commandId: crypto.randomUUID(), ...change, at: clockServerTimestamp(serverOffset) })} />}
+      disabled={!holder} onChange={(change) => enqueue({ type: 'shot-clock', commandId: crypto.randomUUID(), ...change, at: time.timestamp() })} />}
 
     <Dialog open={adjusting} onOpenChange={setAdjusting}>
       <DialogContent className="sm:max-w-md">

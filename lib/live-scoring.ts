@@ -155,7 +155,7 @@ export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
 // Time left on the clock now. A running clock counts down from the moment its reading was taken.
 export function clockRemaining(clock: LiveClock | null, readAt: number, now: number) {
   if (!clock) return 0
-  return clock.running ? Math.max(0, clock.remainingMs - (now - readAt)) : clock.remainingMs
+  return clock.running ? Math.max(0, clock.remainingMs - Math.max(0, now - readAt)) : clock.remainingMs
 }
 
 // Map server timestamps to the local clock at the time the snapshot arrived.
