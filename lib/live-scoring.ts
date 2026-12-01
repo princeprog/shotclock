@@ -4,8 +4,12 @@ export type LivePlayer = { rosterId: string; name: string; jersey: number | null
 export type LiveTeam = { seasonTeamId: string | null; name: string; score: number; teamFouls: number; timeouts: number; inBonus: boolean; players: LivePlayer[] }
 export type LivePlay = { id: string; sequence: number; kind: PlayKind | 'period_end'; points: number | null; seasonTeamId: string | null; rosterId: string | null; player: string | null; period: number; clockMs: number | null; voided: boolean; pending?: boolean }
 export type LiveClock = { remainingMs: number; running: boolean; serverTime: string }
-export type ShotClock = LiveClock & { mode: 'single' | 'dual'; fullSeconds: number; shortSeconds: number; visible: boolean; epoch: number; scorerEpoch?: number; operator: { deviceId: string; name: string | null } | null; connectivity?: { scorerConnected: boolean; operatorConnected: boolean; leaseMs: number } }
+export type ShotClock = LiveClock & { fullSeconds: number; shortSeconds: number; visible: boolean }
+// Who runs the clocks: the scorer alone, or a separate clock operator. Only scorekeepers receive this.
+export type LiveTable = { mode: 'solo' | 'split'; clockEpoch: number; scorerConnected: boolean; clockOperator: { deviceId: string; name: string | null; connected: boolean } | null }
 export type LiveState = {
+  // Browser-only measurements; never sent back to the API or persisted with plays.
+  timing?: { receivedAt: number; roundTripMs: number }
   gameId: string
   status: 'scheduled' | 'live' | 'completed'
   version: number
@@ -21,6 +25,7 @@ export type LiveState = {
   period: number
   clock: LiveClock | null
   shotClock?: ShotClock | null
+  table?: LiveTable | null
   home: LiveTeam
   away: LiveTeam
   periodScores: { period: number; home: number; away: number }[]
@@ -31,10 +36,17 @@ export type LiveState = {
   live: boolean
 }
 export type PendingPlay = { id: string; kind: PlayKind; points?: number; seasonTeamId: string; rosterId?: string; period: number; clockMs: number; recordedAt: string }
-export type OutboxItem = ({ type: 'play'; play: PendingPlay } | { type: 'void'; eventId: string } | { type: 'clock'; running: boolean; remainingMs: number; at: string } | { type: 'shot-clock'; commandId: string; running: boolean; remainingMs: number; visible: boolean; at: string }) & { epoch?: number }
+// Clock changes carry the clock epoch they were made under, so the API rejects them once clock control has moved.
+export type ClockItem = { type: 'clock'; running: boolean; remainingMs: number; at: string; epoch?: number } | { type: 'shot-clock'; commandId: string; running: boolean; remainingMs: number; visible: boolean; at: string; epoch?: number }
+export type OutboxItem = { type: 'play'; play: PendingPlay } | { type: 'void'; eventId: string } | ClockItem
+export type OutboxRole = 'scorer' | 'clock'
+export const isClockItem = (item: OutboxItem): item is ClockItem => item.type === 'clock' || item.type === 'shot-clock'
 
 // Matches the API's conflict message when another device has taken over the game.
 export const SCORER_MOVED = 'This game is being scored on another device.'
+// A player's fifth personal foul disqualifies them: no more plays can be recorded for them unless a foul is undone.
+export const FOUL_LIMIT = 5
+export const fouledOut = (player: Pick<LivePlayer, 'fouls'>) => player.fouls >= FOUL_LIMIT
 const statKey = { points: 'points', rebound: 'rebounds', assist: 'assists', steal: 'steals', block: 'blocks', turnover: 'turnovers', foul: 'fouls' } as const
 
 type QueueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -54,18 +66,20 @@ export function deviceId(storage = browserStorage(), create = () => crypto.rando
   } catch { return create() }
 }
 
-// Plays wait here, in order, until the API confirms them, so scoring continues while the gym's internet is down.
-export function readOutbox(gameId: string, storage = browserStorage()): OutboxItem[] {
+// Changes wait here, in order, until the API confirms them, so scoring continues while the gym's internet is down.
+// The scorer and the clock operator keep separate queues, so both roles can run in one browser without mixing.
+const outboxKey = (gameId: string, role: OutboxRole) => `shotclock:${role === 'clock' ? 'clock' : 'live'}-outbox:${gameId}`
+export function readOutbox(gameId: string, role: OutboxRole = 'scorer', storage = browserStorage()): OutboxItem[] {
   try {
-    const value: unknown = JSON.parse(storage?.getItem(`shotclock:live-outbox:${gameId}`) ?? '[]')
+    const value: unknown = JSON.parse(storage?.getItem(outboxKey(gameId, role)) ?? '[]')
     return Array.isArray(value) ? value as OutboxItem[] : []
   } catch { return [] }
 }
 
-export function saveOutbox(gameId: string, items: OutboxItem[], storage = browserStorage()) {
+export function saveOutbox(gameId: string, items: OutboxItem[], role: OutboxRole = 'scorer', storage = browserStorage()) {
   try {
-    if (items.length) storage?.setItem(`shotclock:live-outbox:${gameId}`, JSON.stringify(items))
-    else storage?.removeItem(`shotclock:live-outbox:${gameId}`)
+    if (items.length) storage?.setItem(outboxKey(gameId, role), JSON.stringify(items))
+    else storage?.removeItem(outboxKey(gameId, role))
   } catch { /* The queue stays in memory for this session. */ }
 }
 
@@ -74,7 +88,7 @@ export function nextBatch(outbox: OutboxItem[]) {
   const first = outbox[0]
   if (!first) return null
   if (first.type !== 'play') return { items: [first] }
-  const end = outbox.findIndex((item) => item.type !== 'play' || item.epoch !== first.epoch)
+  const end = outbox.findIndex((item) => item.type !== 'play')
   return { items: outbox.slice(0, Math.min(end === -1 ? outbox.length : end, 100)) }
 }
 
@@ -141,7 +155,7 @@ export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
 // Time left on the clock now. A running clock counts down from the moment its reading was taken.
 export function clockRemaining(clock: LiveClock | null, readAt: number, now: number) {
   if (!clock) return 0
-  return clock.running ? Math.max(0, clock.remainingMs - (now - readAt)) : clock.remainingMs
+  return clock.running ? Math.max(0, clock.remainingMs - Math.max(0, now - readAt)) : clock.remainingMs
 }
 
 // Map server timestamps to the local clock at the time the snapshot arrived.

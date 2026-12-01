@@ -355,11 +355,15 @@ The app bar's game title and the wordmark are both 1rem at 600 with tight tracki
 
 ## Layout
 
+The scoring console keeps a three-column shot Start/Pause, full reset, short reset row with 48px targets. The clock operator uses the open workspace described below: 48px minimum shot actions and 64px minimum shared start/pause controls (64px and 80px respectively on the full-size desktop layout), and a persistent utility footer. Both correction forms accept tenths and draft adjustment buttons; Set applies the correction. Primary start and Space start both clocks; pause stops both. Game-only start remains an explicit exception, disabled while running or expired. A zero shot clock blocks linked start and explains the reset/game-only choices. Shot-only pause and resets remain independent.
+
 The app follows Tailwind's 0.25rem spacing step and shadcn's default component sizes. Outside the live state, the scoring page sits in a centered column up to 72rem wide with 12px padding (24px from 640px).
 
 The live console fills the viewport height on the Desk Floor. A slim app bar (at least 64px tall, white, bottom hairline) holds the logo, a breadcrumb back to Games, the game title, sync status and Box score. Content is centered at up to 88rem with side gutters of 12px (16px in the app bar), 24px from 640px and 32px from 1024px, and 16px between blocks (20px from 1024px).
 
 The scoreboard card is a three-column grid from 640px: home team and score, a line-score chart 12–20rem wide (14–26rem from 1024px), and the away team mirrored on the right. Below 640px the two teams share a row and the chart drops beneath them. The muted clock strip runs along the bottom of the same card: game clock and its control, a vertical divider, shot clock and resets, and the period control pushed to the right edge.
+
+On a two-person table the scorer sees read-only clocks and the operator's connection status; the clock operator owns timing at `/scorekeeping/games/[gameId]/clock`. The scorer still owns period and game transitions. The operator uses the open layout below, with scorer connection details beneath its utility footer.
 
 The workspace changes with width:
 - From 1024px: three columns, home roster | action pad (20–23rem) | away roster. The pad sticks 64px from the top so it stays beside long benches.
@@ -391,6 +395,9 @@ Pills appear only for status and identity: the sync pill, badges, and the team d
 
 ## Components
 
+### Clock workspace
+The scorer retains shared `ClockPanel` cards, an intrinsic responsive grid and a top-edge sentinel for compact controls after scrolling. The operator instead uses `clock-operator.module.css`: a full-width workspace capped at 120rem on warm off-white (charcoal in dark mode), a score/period strip, and open game/shot displays divided by a hairline. The game reading has priority, scaling up to 22rem; the shot reading uses burnt orange and scales up to 14rem. The stopwatch wordmark links back to Games. The header shows a status dot and a settings gear, with shot correction and scorer connection details in its shadcn Popover. A shadcn Button `xl` size uses scoped font tokens; semantic theme tokens style the operator without changing the scorer or other button sizes. Shadcn Separators divide the header, clocks and footer. Short landscape viewports reduce clock scale to keep controls in reach. Tabular readings scale with their container without countdown animation. Below the clocks, a shared bar offers Start both clocks / Pause both clocks, Game clock only, and the Space shortcut. The footer exposes sound, scoreboard visibility and Review clocks. Review reuses the guarded venue-correction dialog; a compact recovery Alert remains above the clocks, with its full reason available from either Review clocks trigger. The footer trigger remains available during recovery. Shot corrections stay in the header settings gear. Phones stack the clocks and place resets beside the shot reading when space permits; narrower or enlarged-text layouts stack again. Interactive DOM order matches visual order, utility labels wrap, shot actions remain at least 48px and shared actions 64px. The shot component supplies presentation slots so both layouts retain the same actions, sound and correction logic.
+
 ### Buttons
 Quiet, compact and solid: shadcn base-vega buttons that press down 1px when clicked.
 - **Shape:** gently rounded (rounded.md on app pages, rounded.desk-md on the console).
@@ -402,7 +409,8 @@ Quiet, compact and solid: shadcn base-vega buttons that press down 1px when clic
 
 ### Chips
 - **Play chips** (play history): 64px wide labels in 11px/600, rounded.desk-md, tinted by play type: scores emerald-100 with emerald-800 text, stats sky-100 with sky-800, turnovers amber-100 with amber-800, fouls red-100 with red-700. Dark theme uses the 500 hue at 15% under 300 text. Undone plays fall back to Mist with gray text and a strikethrough.
-- **Sync pill:** fully rounded, 12px/600 with a 14px icon. Emerald-50 with emerald-800 text when synced (dark: emerald-900 at 40% with emerald-200), Mist with gray text while syncing or offline.
+- **Sync pill:** fully rounded, 12px/600. Emerald-50 with emerald-800 text for **Server confirmed** (dark: emerald-900 at 40% with emerald-200), amber-50 with amber-800 text for saving, interrupted or offline (dark: amber-950 with amber-200). Confirmation requires a successful server reading within 15 seconds and an empty queue. Last synced age appears beneath; **Clocks running locally** explains an unconfirmed local countdown. Announce status changes, not every elapsed second.
+- **Clock recovery:** a persistent **Check the clocks** alert precedes controls after rejected changes, takeover with unsent clocks, or detected suspension/time changes. **Review clocks** opens a compact dialog with both readings, paused tenths corrections for the current holder, and **Clocks match venue** after a fresh confirmation and empty queue. Review/apply/confirm buttons have at least 44px targets. Applying corrections does not silently dismiss the notice.
 - **Badges** (app pages): 20px pills in 12px/500. Besides shadcn's variants the app defines season states (draft amber-300 on slate-950, active emerald-700 on white, completed slate-600 on white) and a sky tint for scheduled games.
 
 ### Cards / Containers

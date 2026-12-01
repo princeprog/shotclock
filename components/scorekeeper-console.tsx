@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CloudOffIcon, LoaderCircleIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ListOrderedIcon, PauseIcon, PencilIcon, PlayIcon, TimerIcon, Undo2Icon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon, LinkIcon, ListOrderedIcon, PauseIcon, PencilIcon, PlayIcon, TimerIcon, Undo2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
 import { FinalBoxScore } from '@/components/final-box-score'
@@ -20,17 +20,21 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import { leagueRequest } from '@/lib/league-client'
-import { clockRemaining, clockServerOffset, clockServerTimestamp, describePlay, deviceId, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, SCORER_MOVED, withPending, type LivePlay, type LiveState, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
+import { Toaster } from '@/components/ui/sonner'
+import { liveRequest } from '@/lib/live-request'
+import { LiveConnectionStatus } from '@/components/live-connection-status'
+import { ClockRecoveryNotice } from '@/components/clock-recovery-notice'
+import { clockRemaining, describePlay, deviceId, formatClock, fouledOut, periodLabel, withPending, type LivePlay, type LiveState, type LiveTable, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
+import { useLiveTime } from '@/lib/use-live-time'
+import { useClockActions } from '@/lib/use-clock-actions'
+import { ClockPanel } from '@/components/clock-panel'
+import clockStyles from './clock-panel.module.css'
+import { useHeartbeat, useLiveOutbox } from '@/lib/use-live-outbox'
+import { handleGameClockShortcut, parseGameClock } from '@/lib/clock-controls'
+import { ClockNudges } from '@/components/clock-nudges'
 
 const noSubscription = () => () => {}
-const subscribeOnline = (callback: () => void) => {
-  window.addEventListener('online', callback)
-  window.addEventListener('offline', callback)
-  return () => { window.removeEventListener('online', callback); window.removeEventListener('offline', callback) }
-}
 type Side = 'home' | 'away'
 type Tone = 'score' | 'stat' | 'turnover' | 'foul'
 const sideAccent: Record<Side, string> = { home: 'bg-[#E67145]', away: 'bg-slate-500' }
@@ -60,38 +64,40 @@ function Console({ gameId }: { gameId: string }) {
   const path = `games/${gameId}/live`
   const key = ['league', path]
   const [device] = useState(() => deviceId())
-  const [outbox, setOutbox] = useState<OutboxItem[]>(() => readOutbox(gameId))
   const [selected, setSelected] = useState<PlayerSelection>(null)
   const [freshPlayId, setFreshPlayId] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | 'clock' | null>(null)
-  const [now, setNow] = useState(() => Date.now())
-  const [retry, setRetry] = useState(0)
-  const [syncProblem, setSyncProblem] = useState('')
   const [boxOpen, setBoxOpen] = useState(false)
   const [compact, setCompact] = useState(false)
   const clockStripRef = useRef<HTMLDivElement>(null)
-  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true)
-  const inFlight = useRef(0)
-  const retryDelay = useRef(3000)
-  // A poll that started before a play was saved must not replace the newer state the play returned.
-  const live = useQuery({ queryKey: key, retry: false, refetchInterval: 5000, queryFn: async () => {
-    const fresh = await leagueRequest<LiveState>(path, client)
-    const previous = client.getQueryData<LiveState>(key)
-    if (previous && previous.status === fresh.status && fresh.version < previous.version) throw new Error('Received an older game state')
-    return fresh
-  } })
+  // A poll that started before a play was saved must not replace the newer state the play returned. With a clock
+  // operator the clocks change on another device, so the console polls every second instead of every five.
+  const live = useQuery({ queryKey: key, retry: false, refetchInterval: (query) => query.state.data?.table?.mode === 'split' ? 1000 : 5000, refetchOnMount: 'always', refetchOnReconnect: 'always', refetchOnWindowFocus: 'always',
+    queryFn: () => liveRequest(path, client) })
   const saved = live.data
-  const view = saved ? withPending(saved, outbox) : null
   const isScorer = saved?.status === 'live' && saved.scorer?.deviceId === device
-  const queueBlocked = syncProblem.startsWith('Clock control changed')
-  const serverOffset = clockServerOffset(saved?.clock ?? null, live.dataUpdatedAt)
-  const lastClock = [...outbox].reverse().find((item) => item.type === 'clock')
-  const clockReadAt = lastClock?.type === 'clock' ? Date.parse(lastClock.at) - serverOffset : live.dataUpdatedAt
-  const remaining = view ? clockRemaining(view.clock, clockReadAt, now) : 0
+  const split = saved?.table?.mode === 'split'
+  // On a one-person table the scorer also runs both clocks. On a two-person table the clock operator does.
+  const runsClocks = isScorer && !split
+  const { outbox, setOutbox, online, syncProblem, inFlight, recovery, clearRecovery, reportRecovery } = useLiveOutbox({ gameId, role: 'scorer', device, client, enabled: isScorer, state: saved })
+  useHeartbeat(gameId, client, device, isScorer && split && online)
+  const view = saved ? withPending(saved, outbox) : null
+  const sourceRef = useRef({ view, holder: runsClocks })
+  useEffect(() => { sourceRef.current = { view, holder: runsClocks } })
+  const time = useLiveTime(saved, () => {
+    if (saved?.status === 'live') reportRecovery('This device resumed or its time changed. Clock estimates may be out of date. Wait for a fresh server reading, then compare both clocks with the venue clock.')
+    void live.refetch()
+  }, (serverNow) => {
+    const source = sourceRef.current
+    const clock = source.view?.clock
+    if (!source.holder || !clock?.running || clockRemaining(clock, Date.parse(clock.serverTime), serverNow) > 0) return
+    sourceRef.current = { ...source, view: { ...source.view!, clock: { ...clock, running: false } } }
+    setOutbox((items) => [...items, { type: 'clock', running: false, remainingMs: 0,
+      at: new Date(Date.parse(clock.serverTime) + clock.remainingMs).toISOString(), epoch: source.view?.table?.clockEpoch }])
+  }, !!view?.clock?.running || !!view?.shotClock?.running)
+  const remaining = view?.clock ? clockRemaining(view.clock, Date.parse(view.clock.serverTime), time.now) : 0
   const running = !!view?.clock?.running && remaining > 0
-  const clockRef = useRef({ running, remaining })
-  const epochRef = useRef(saved?.shotClock?.scorerEpoch)
-  const offsetRef = useRef(serverOffset)
+  const act = useClockActions(saved, device, setOutbox, time.timestamp)
 
   useEffect(() => {
     // The compact bar appears once the clock strip scrolls away, so both clocks stay in reach.
@@ -107,73 +113,9 @@ function Console({ gameId }: { gameId: string }) {
     const timer = window.setTimeout(() => setFreshPlayId(null), 1400)
     return () => window.clearTimeout(timer)
   }, [freshPlayId])
-  useEffect(() => { saveOutbox(gameId, outbox) }, [gameId, outbox])
-  useEffect(() => { clockRef.current = { running, remaining }; epochRef.current = saved?.shotClock?.scorerEpoch; offsetRef.current = serverOffset })
-
-  useEffect(() => {
-    if (!isScorer || !online || outbox.length || saved?.shotClock?.mode !== 'dual') return
-    const epoch = saved.shotClock.epoch
-    const send = () => { void leagueRequest(`${path}/shot-clock/heartbeat`, client, 'POST', { deviceId: device, epoch }).catch(() => {}) }
-    send()
-    const timer = window.setInterval(send, 5000)
-    return () => window.clearInterval(timer)
-  }, [isScorer, online, outbox.length, saved?.shotClock?.mode, saved?.shotClock?.epoch, path, client, device])
-
-  // The clock ticks locally. When it reaches zero it stops itself, like a shot clock horn.
-  useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(() => {
-      setNow(Date.now())
-      if (isScorer && !queueBlocked && clockRef.current.running && clockRef.current.remaining <= 100) {
-        clockRef.current = { running: false, remaining: 0 }
-        setOutbox((current) => [...current, { type: 'clock', running: false, remainingMs: 0, at: clockServerTimestamp(offsetRef.current), epoch: epochRef.current }])
-      }
-    }, 100)
-    return () => window.clearInterval(timer)
-  }, [running, isScorer, queueBlocked])
-
-  // Sends the queue in order. Network failures retry with a growing delay; a rejected play is dropped and reported.
-  useEffect(() => {
-    if (!isScorer || !online || !outbox.length || inFlight.current) return
-    const batch = nextBatch(outbox)!
-    inFlight.current = batch.items.length
-    let timer = 0
-    const send = async () => {
-      const first = batch.items[0]
-      try {
-        const result = first.type === 'play'
-          ? await leagueRequest<LiveState>(`${path}/events`, client, 'POST', { deviceId: device, epoch: first.epoch, events: batch.items.map((item) => item.type === 'play' ? item.play : null) })
-          : first.type === 'void'
-            ? await leagueRequest<LiveState>(`${path}/events/${first.eventId}/void`, client, 'POST', { deviceId: device, epoch: first.epoch })
-            : first.type === 'shot-clock'
-              ? await leagueRequest<LiveState>(`${path}/shot-clock`, client, 'POST', { deviceId: device, commandId: first.commandId, epoch: first.epoch, running: first.running, remainingMs: first.remainingMs, visible: first.visible, at: first.at })
-            : await leagueRequest<LiveState>(`${path}/clock`, client, 'POST', { deviceId: device, epoch: first.epoch, running: first.running, remainingMs: first.remainingMs, at: first.at })
-        client.setQueryData(['league', path], result)
-        setOutbox((current) => current.slice(batch.items.length))
-        setSyncProblem('')
-        retryDelay.current = 3000
-      } catch (error) {
-        const message = error instanceof Error ? error.message : ''
-        if (message === SCORER_MOVED) { void client.invalidateQueries({ queryKey: ['league', path] }); return }
-        if (/shot-clock control changed/i.test(message)) { setSyncProblem('Clock control changed. These unsent changes need review before scoring can continue.'); void client.invalidateQueries({ queryKey: ['league', path] }); return }
-        if (error instanceof TypeError || /unavailable|too many/i.test(message)) {
-          setSyncProblem('Couldn’t reach Shotclock. Retrying…')
-          timer = window.setTimeout(() => setRetry((value) => value + 1), retryDelay.current)
-          retryDelay.current = Math.min(retryDelay.current * 2, 30000)
-          return
-        }
-        setOutbox((current) => current.slice(batch.items.length))
-        toast.error(`A change couldn’t be saved: ${message || 'please try again.'}`)
-      } finally {
-        inFlight.current = 0
-      }
-    }
-    void send()
-    return () => window.clearTimeout(timer)
-  }, [outbox, online, isScorer, retry, client, device, path])
 
   const direct = useMutation({
-    mutationFn: ({ action, body }: { action: 'start' | 'claim' | 'period' | 'finish'; body: object }) => leagueRequest<LiveState>(`${path}/${action}`, client, 'POST', { deviceId: device, epoch: saved?.shotClock?.scorerEpoch, ...body }),
+    mutationFn: ({ action, body }: { action: 'start' | 'claim' | 'period' | 'finish'; body: object }) => liveRequest(`${path}/${action}`, client, 'POST', { deviceId: device, ...body }),
     onSuccess: (result, { action }) => {
       client.setQueryData(key, result)
       setDialog(null)
@@ -182,17 +124,23 @@ function Console({ gameId }: { gameId: string }) {
     },
     onError: (error) => toast.error(error.message),
   })
-  const clockMode = useMutation({
-    mutationFn: (mode: 'single' | 'dual') => leagueRequest<LiveState>(`${path}/shot-clock/mode`, client, 'POST', { deviceId: device, mode, epoch: saved?.shotClock?.epoch }),
-    onSuccess: (result) => client.setQueryData(key, result),
+  const tableMode = useMutation({
+    mutationFn: (mode: LiveTable['mode']) => liveRequest(`${path}/table`, client, 'POST', { deviceId: device, mode }),
+    onSuccess: (result, mode) => {
+      client.setQueryData(key, result)
+      toast.success(mode === 'split' ? 'Send the clock link to your clock operator.' : 'This device runs the clocks again.')
+    },
     onError: (error) => toast.error(error.message),
   })
 
-  function enqueue(item: OutboxItem) { setOutbox((current) => [...current, { ...item, epoch: item.epoch ?? epochRef.current }]) }
+  function enqueue(item: OutboxItem) { setOutbox((current) => [...current, item]) }
   function record(kind: PlayKind, points?: number, teamId?: string) {
     if (!view) return
     const team = teamId ?? selected?.teamId
     if (!team) return
+    // A fouled-out player gets no more plays; the pad is disabled, and this guards against a stale tap.
+    const player = kind === 'timeout' ? undefined : [...view.home.players, ...view.away.players].find((item) => item.rosterId === selected?.rosterId)
+    if (player && fouledOut(player)) return
     // The player stays selected, so several plays in a row for the same player need one tap each.
     const id = crypto.randomUUID()
     setFreshPlayId(id)
@@ -204,23 +152,12 @@ function Console({ gameId }: { gameId: string }) {
     if (index >= inFlight.current && index !== -1) setOutbox((current) => current.filter((item) => !(item.type === 'play' && item.play.id === play.id)))
     else enqueue({ type: 'void', eventId: play.id })
   }
-  function setClock(nextRunning: boolean, remainingMs = Math.round(remaining)) {
-    const at = clockServerTimestamp(serverOffset)
-    enqueue({ type: 'clock', running: nextRunning, remainingMs, at })
-    setNow(Date.parse(at) - serverOffset)
-  }
-
   useEffect(() => {
-    if (!isScorer || queueBlocked || boxOpen || dialog !== null) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.code !== 'Space' || (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'BUTTON', 'A', 'SUMMARY'].includes(event.target.tagName))) return
-      event.preventDefault()
-      const current = clockRef.current
-      setOutbox((items) => [...items, { type: 'clock', running: !current.running, remainingMs: Math.round(current.remaining), at: clockServerTimestamp(offsetRef.current), epoch: epochRef.current }])
-    }
+    if (!runsClocks || boxOpen || dialog !== null) return
+    const onKey = (event: KeyboardEvent) => handleGameClockShortcut(event, () => act({ type: 'game-toggle' }))
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isScorer, queueBlocked, boxOpen, dialog])
+  }, [runsClocks, boxOpen, dialog, act])
 
   if (live.isError && !saved) return <main className="mx-auto w-full max-w-3xl p-6"><Alert variant="destructive"><AlertTitle>Couldn’t load this game</AlertTitle><AlertDescription><p>{live.error.message}</p><div className="mt-3 flex gap-2"><Button variant="outline" size="sm" onClick={() => void live.refetch()}>Try again</Button><Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/scorekeeping" />}>Back to games</Button></div></AlertDescription></Alert></main>
   if (!view || !saved) return <ConsoleSkeleton />
@@ -230,13 +167,19 @@ function Console({ gameId }: { gameId: string }) {
   const tied = view.home.score === view.away.score
   const busy = direct.isPending || outbox.length > 0 || !online
   const isLive = view.status === 'live'
-  const canRecord = isScorer && !queueBlocked
-  const syncLabel = !online ? `Offline · ${outbox.length} waiting` : syncProblem ? 'Sync interrupted' : outbox.length ? `Syncing ${outbox.length}` : 'Synced'
+  const canRecord = isScorer
+
   const context = [view.leagueName, view.divisionName, view.venueName].filter(Boolean).join(' · ')
   const shot = view.shotClock
-  const shotMs = shot ? clockRemaining(shot, Date.parse(shot.serverTime) - serverOffset, now) : 0
-  const changeShot = (change: { running: boolean; remainingMs: number; visible: boolean }) => {
-    if (shot) enqueue({ type: 'shot-clock', commandId: crypto.randomUUID(), epoch: shot.epoch, ...change, at: clockServerTimestamp(serverOffset) })
+  const shotMs = shot ? clockRemaining(shot, Date.parse(shot.serverTime), time.now) : 0
+  const shotNeedsReset = !!shot && shotMs <= 0
+  function reconcileClocks(gameMs: number, possessionMs: number | null) {
+    if (!runsClocks || running) return
+    const at = time.timestamp()
+    setOutbox((items) => [...items,
+      { type: 'clock', running: false, remainingMs: gameMs, at, epoch: saved?.table?.clockEpoch },
+      ...(shot && possessionMs !== null ? [{ type: 'shot-clock' as const, commandId: crypto.randomUUID(), running: false, remainingMs: possessionMs, visible: shot.visible, at, epoch: saved?.table?.clockEpoch }] : []),
+    ])
   }
   const periodName = view.period <= view.format.periodCount && [2, 4].includes(view.format.periodCount)
     ? `${['1st', '2nd', '3rd', '4th'][view.period - 1]} ${view.format.periodCount === 2 ? 'half' : 'quarter'}`
@@ -245,7 +188,7 @@ function Console({ gameId }: { gameId: string }) {
   return <main className={styles.desk}>
     <header className="border-b bg-card">
       <div className="mx-auto flex min-h-16 max-w-[88rem] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
-        <nav aria-label="Scorekeeping navigation" className="flex items-center gap-2.5">
+        <nav aria-label="Scorekeeping navigation" className="flex w-full items-center gap-2.5 sm:w-auto">
           <ShotclockLogo /><ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           <Link href="/scorekeeping" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground">Games</Link>
           <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -254,18 +197,22 @@ function Console({ gameId }: { gameId: string }) {
           <h1 className="text-base leading-tight font-semibold tracking-tight break-words">{view.home.name} vs {view.away.name}</h1>
           <p className="hidden text-sm text-muted-foreground md:block">{context}</p>
         </div>
-        {isScorer && <span role="status" className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold', online && !outbox.length && !syncProblem ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'bg-muted text-muted-foreground')}>
-          {!online ? <CloudOffIcon aria-hidden="true" className="size-3.5" /> : outbox.length && !syncProblem ? <LoaderCircleIcon aria-hidden="true" className="size-3.5 animate-spin" /> : !syncProblem && <CheckIcon aria-hidden="true" className="size-3.5" />}{syncLabel}
-        </span>}
+        <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem || time.awaitingResume}
+          receivedAt={saved.timing?.receivedAt} runningLocally={runsClocks && running} />
         {isLive && <Button variant="outline" className="min-h-11 px-3" onClick={() => setBoxOpen(true)}><ListOrderedIcon aria-hidden="true" data-icon="inline-start" />Box score</Button>}
       </div>
     </header>
     <div className="mx-auto flex w-full max-w-[88rem] flex-col gap-4 px-3 py-4 sm:px-6 lg:gap-5 lg:px-8 lg:py-5">
-    {syncProblem && online && <div role="alert" className="text-sm text-amber-700 dark:text-amber-300"><p>{syncProblem}</p>{queueBlocked && <><p>{outbox.length} unsent changes are still on this device. Review the game before continuing.</p><div className="mt-2 flex flex-wrap gap-2">{isScorer && saved.shotClock?.scorerEpoch && outbox.some((item) => item.type === 'play') && <Button variant="outline" size="sm" onClick={() => { setOutbox((items) => items.filter((item) => item.type === 'play').map((item) => ({ ...item, epoch: saved.shotClock!.scorerEpoch }))); setSyncProblem('') }}>Resend unsent plays; discard clock and undo changes</Button>}<Button variant="outline" size="sm" onClick={() => { setOutbox([]); setSyncProblem(''); void live.refetch() }}>Discard all unsent changes</Button></div></>}</div>}
+    {recovery && <ClockRecoveryNotice recovery={recovery} gameMs={remaining} shotMs={shot ? shotMs : null} running={running} canAdjust={runsClocks}
+      online={online} failed={live.isError || !!syncProblem || time.awaitingResume} receivedAt={saved.timing?.receivedAt}
+      pending={outbox.length > 0} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000}
+      onPause={() => act({ type: 'game-pause' })} onApply={reconcileClocks} onConfirm={clearRecovery} />}
+
+    {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
 
     {view.status === 'scheduled' && <GameSetup view={view} pending={direct.isPending} onStart={(format) => direct.mutate({ action: 'start', body: format })} />}
 
-    {view.status === 'live' && !isScorer && <Alert><TimerIcon /><AlertTitle>{view.scorer ? `${view.scorer.name ?? 'Someone'} is scoring this game on another device` : 'No device is scoring this game'}</AlertTitle><AlertDescription><p>Take over to record plays here. The other device will stop saving plays.{outbox.length ? ` ${outbox.length} unsaved ${outbox.length === 1 ? 'change' : 'changes'} on this device ${view.shotClock ? 'will need review after you take over.' : 'will be sent after you take over.'}` : ''}</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" onClick={() => setDialog('claim')}>Take over scoring</Button>{outbox.length > 0 && <Button size="sm" variant="ghost" onClick={() => setOutbox([])}>Discard unsaved changes</Button>}</div></AlertDescription></Alert>}
+    {view.status === 'live' && !isScorer && <Alert><TimerIcon /><AlertTitle>{view.scorer ? `${view.scorer.name ?? 'Someone'} is scoring this game on another device` : 'No device is scoring this game'}</AlertTitle><AlertDescription><p>Take over to record plays here. The other device will stop saving plays.{outbox.length ? ` ${outbox.length} unsaved ${outbox.length === 1 ? 'change' : 'changes'} on this device will be sent after you take over.` : ''}</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" onClick={() => setDialog('claim')}>Take over scoring</Button>{view.table?.mode === 'split' && <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/scorekeeping/games/${gameId}/clock`} />}>Run the clocks instead</Button>}{outbox.length > 0 && <Button size="sm" variant="ghost" onClick={() => setOutbox([])}>Discard unsaved changes</Button>}</div></AlertDescription></Alert>}
 
     {isLive && compact && <div className="fixed inset-x-0 top-0 z-30 border-b bg-card px-3 py-1.5 text-card-foreground shadow-sm sm:px-6 lg:px-8" aria-label="Compact scoreboard">
       <div className="mx-auto flex max-w-[88rem] flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
@@ -275,49 +222,51 @@ function Console({ gameId }: { gameId: string }) {
           <span className="text-xl">{view.away.score}</span><span className="truncate">{view.away.name}</span><span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--away)" />
         </p>
         <p className="font-semibold tabular-nums"><span className="font-normal text-muted-foreground">{label}</span> {deskClock(remaining)}</p>
-        {isScorer && <Button className="min-h-11" onClick={() => setClock(!running)} disabled={queueBlocked || (!running && remaining === 0)}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}<span className="sr-only sm:not-sr-only">{running ? 'Pause game clock' : 'Start game clock'}</span></Button>}
-        {shot?.mode === 'single' && <div className="flex flex-wrap items-center gap-2">
+        {runsClocks && <Button className="min-h-11" onClick={() => act({ type: running ? 'game-pause' : 'game-start' })} disabled={!running && (remaining <= 0 || shotNeedsReset)}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}<span className="sr-only sm:not-sr-only">{running ? 'Pause game clock' : 'Start game clock'}</span></Button>}
+        {runsClocks && shot && <Button variant="outline" className="min-h-11" disabled={running || remaining <= 0} onClick={() => act({ type: 'game-only' })}>Start game only</Button>}
+        {runsClocks && shotNeedsReset && !running && <p className="w-full text-xs text-amber-700 dark:text-amber-300">Reset the shot clock to start both, or choose Start game only.</p>}
+        {shot && <div className="flex flex-wrap items-center gap-2">
           <p className="font-semibold tabular-nums"><span className="font-normal text-muted-foreground">Shot<span className="hidden sm:inline"> clock</span></span> {Math.ceil(shotMs / 1000)}</p>
-          {isScorer && <>
-            <Button variant="outline" className="min-h-11" disabled={!canRecord || (!shot.running && (!running || shotMs <= 0))} onClick={() => changeShot({ running: !shot.running, remainingMs: shotMs, visible: shot.visible })}>{shot.running ? 'Pause' : 'Start'}</Button>
-            <Button variant="outline" className="min-h-11" disabled={!canRecord} onClick={() => changeShot({ running: shot.running, remainingMs: shot.fullSeconds * 1000, visible: shot.visible })}>Reset {shot.fullSeconds}s</Button>
-            <Button variant="outline" className="min-h-11" disabled={!canRecord} onClick={() => changeShot({ running: shot.running, remainingMs: shot.shortSeconds * 1000, visible: shot.visible })}>Reset {shot.shortSeconds}s</Button>
+          {runsClocks && <>
+            <Button variant="outline" className="min-h-11" aria-label={shot.running && shotMs > 0 ? 'Pause shot clock' : 'Start shot clock'} disabled={!runsClocks || !running || shotMs <= 0} onClick={() => act({ type: 'shot-toggle' })}>{shot.running && shotMs > 0 ? 'Pause' : 'Start'}</Button>
+            <Button variant="outline" className="min-h-11" disabled={!runsClocks} onClick={() => act({ type: 'shot-reset', preset: 'full' })}>Reset {shot.fullSeconds}s</Button>
+            <Button variant="outline" className="min-h-11" disabled={!runsClocks} onClick={() => act({ type: 'shot-reset', preset: 'short' })}>Reset {shot.shortSeconds}s</Button>
           </>}
         </div>}
         <Button variant="outline" className="hidden min-h-11 sm:inline-flex lg:ml-auto" onClick={() => setBoxOpen(true)}>Box score</Button>
       </div>
     </div>}
     {isLive && <>
-      <section aria-label="Scoreboard">
-        <GameFlowBoard view={view}>
-          <div ref={clockStripRef} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t bg-muted/40 px-4 py-3 sm:px-6 lg:px-8">
-            <section aria-label="Game clock controls" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div>
-                <p className="flex min-h-6 items-center gap-1 text-sm text-muted-foreground">Game clock · {periodName}
-                  {isScorer && <Button variant="ghost" size="icon-xs" aria-label="Adjust game clock" disabled={running || queueBlocked} onClick={() => setDialog('clock')}><PencilIcon /></Button>}
-                </p>
-                <strong className={cn('text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl', remaining === 0 && 'text-destructive')}>{deskClock(remaining)}</strong>
-              </div>
-              {isScorer && <Button className="min-h-11 px-4 font-semibold" onClick={() => setClock(!running)} disabled={queueBlocked || (!running && remaining === 0)}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}</Button>}
-            </section>
-            {shot && <Separator orientation="vertical" className="hidden lg:block" />}
-            {shot?.mode === 'single' && <ShotClockControls inline remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible}
-              fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds} disabled={!canRecord} onChange={changeShot} />}
-            {shot?.mode === 'dual' && <section aria-label="Shot clock" className="min-w-0">
-              <p className="min-h-6 text-sm text-muted-foreground">Shot clock · {shot.operator?.name ?? 'No operator yet'}</p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <strong className="text-3xl leading-tight font-bold tracking-tight tabular-nums lg:text-4xl">{shot.visible ? Math.ceil(shotMs / 1000) : 'Hidden'}</strong>
-                <Link className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4" href={`/scorekeeping/games/${gameId}/shot-clock`}>Open shot-clock screen</Link>
-              </div>
-            </section>}
-            {isScorer && <div className="flex flex-col items-start gap-1 lg:ml-auto lg:items-end">
-              {!regulationDone || tied
-                ? <Button variant="outline" className="min-h-11" disabled={running || busy} onClick={() => setDialog('period')}>{regulationDone ? 'Start overtime' : `End ${label}`}</Button>
-                : <Button variant="outline" className="min-h-11" disabled={running || busy} onClick={() => setDialog('finish')}>End game</Button>}
-              {(running || busy) && <span className="text-xs text-muted-foreground">{running ? 'Pause the clock first' : !online ? 'Reconnect first' : 'Saving changes…'}</span>}
-            </div>}
-          </div>
-        </GameFlowBoard>
+      <section aria-label="Scoreboard" className="flex flex-col gap-4">
+        <GameFlowBoard view={view} />
+        <div className="relative">
+        <div ref={clockStripRef} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px" />
+        <div className={clockStyles.workspace}>
+          <ClockPanel label="Game clock" compact reading={deskClock(remaining)} tone={remaining <= 0 ? 'danger' : 'normal'}
+            status={remaining <= 0 ? 'Period over' : running ? 'Running' : 'Stopped'}
+            settings={<div className="flex items-center gap-2"><span className="text-xs text-muted-foreground">{periodName}</span>
+              {runsClocks && <Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Adjust game clock" disabled={running} onClick={() => setDialog('clock')}><PencilIcon /></Button>}</div>}
+            footer={runsClocks ? <>
+              {shot && <Button variant="ghost" className="min-h-11 px-0" disabled={running || remaining <= 0} onClick={() => act({ type: 'game-only' })}>Start game only</Button>}
+              <span className="hidden items-center gap-1.5 md:inline-flex"><kbd className="rounded border px-1.5 py-0.5 font-sans">Space</kbd> Start / pause</span>
+            </> : undefined}>
+            {runsClocks && <Button data-clock-action="compact" className="w-full font-semibold" onClick={() => act({ type: running ? 'game-pause' : 'game-start' })} disabled={!running && (remaining <= 0 || shotNeedsReset)}>{running ? <PauseIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{running ? 'Pause game clock' : 'Start game clock'}</Button>}
+          </ClockPanel>
+          {shot && runsClocks && <ShotClockControls inline remainingMs={shotMs} running={shot.running} gameRunning={running} visible={shot.visible}
+            fullSeconds={shot.fullSeconds} shortSeconds={shot.shortSeconds} disabled={!runsClocks} onAction={act} />}
+          {shot && !runsClocks && <ClockPanel label="Shot clock" compact reading={Math.ceil(shotMs / 1000)} tone={shotMs <= 0 ? 'danger' : 'normal'}
+            status={shotMs <= 0 ? 'At zero' : shot.running ? 'Running' : 'Stopped'} footer={!shot.visible ? 'Hidden on scoreboard' : undefined} />}
+        </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1">
+          {split && view.table ? <ClockCrew gameId={gameId} table={view.table} /> : runsClocks && <p className="max-w-xl text-xs text-muted-foreground">{shotNeedsReset ? 'Reset the shot clock to start both, or choose Start game only.' : shot ? 'Start runs both clocks. Pause stops both. Current times are preserved.' : 'Space starts or pauses the game clock.'}</p>}
+          {isScorer && <div className="ml-auto flex flex-wrap items-center gap-3">
+            {(running || busy) && <span className="text-xs text-muted-foreground">{running ? (split ? 'Waiting for the clock to stop' : 'Pause the clock first') : !online ? 'Reconnect first' : 'Saving changes…'}</span>}
+            {!regulationDone || tied
+              ? <Button variant="outline" className="min-h-11" disabled={running || busy} onClick={() => setDialog('period')}>{regulationDone ? 'Start overtime' : `End ${label}`}</Button>
+              : <Button variant="outline" className="min-h-11" disabled={running || busy} onClick={() => setDialog('finish')}>End game</Button>}
+          </div>}
+        </div>
       </section>
       <ScoringWorkspace view={view} selected={selected} disabled={!canRecord} readOnly={!isScorer} canUndo={canRecord} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record} onUndo={undo}
         onTimeout={isScorer ? (teamId) => record('timeout', undefined, teamId) : undefined} />
@@ -326,9 +275,9 @@ function Console({ gameId }: { gameId: string }) {
           Play history and settings<ChevronDownIcon data-icon="inline-end" className="transition-transform group-data-[panel-open]/history:rotate-180" />
         </CollapsibleTrigger>
         <CollapsibleContent className="grid gap-4 border-t p-4">
-          {isScorer && shot && <div className="flex flex-wrap items-center gap-3">
-            <p className="text-sm text-muted-foreground">{shot.mode === 'single' ? 'This device runs the shot clock.' : 'A second device runs the shot clock.'}</p>
-            <Button variant="outline" disabled={busy || clockMode.isPending} onClick={() => clockMode.mutate(shot.mode === 'single' ? 'dual' : 'single')}>{shot.mode === 'single' ? 'Use a second operator' : 'Control on this device'}</Button>
+          {isScorer && <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-muted-foreground">{split ? 'A clock operator runs the clocks on another device.' : 'This device runs the clocks.'}</p>
+            <Button variant="outline" disabled={busy || tableMode.isPending} onClick={() => tableMode.mutate(split ? 'solo' : 'split')}>{split ? 'Take back the clocks' : 'Use a clock operator'}</Button>
           </div>}
           <RecentPlays view={view} canUndo={canRecord} onUndo={undo} />
         </CollapsibleContent>
@@ -343,9 +292,11 @@ function Console({ gameId }: { gameId: string }) {
         {dialog === 'period' && <Confirm title={regulationDone ? 'Start overtime?' : `End ${label}?`} body={regulationDone ? `The score is tied, so the game goes to overtime with a ${view.format.overtimeMinutes}-minute clock.` : `The clock resets for ${periodLabel(view.period + 1, view.format.periodCount)} and team fouls start again.`} action={regulationDone ? 'Start overtime' : 'End period'} pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'period', body: {} })} onCancel={() => setDialog(null)} />}
         {dialog === 'finish' && <Confirm title="End the game?" body={`Final score: ${view.home.name} ${view.home.score}, ${view.away.name} ${view.away.score}. The result and player stats are saved and standings update.`} action="End game" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'finish', body: {} })} onCancel={() => setDialog(null)} />}
         {dialog === 'claim' && <Confirm title="Take over scoring?" body="This device becomes the only one that can record plays. The other device stops saving plays immediately." action="Take over" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'claim', body: {} })} onCancel={() => setDialog(null)} />}
-        {dialog === 'clock' && <ClockForm remaining={remaining} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000} onSave={(ms) => { setClock(false, ms); setDialog(null) }} onCancel={() => setDialog(null)} />}
+        {dialog === 'clock' && <ClockForm remaining={remaining} max={(view.period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000} onSave={(ms) => { act({ type: 'game-set', remainingMs: ms }); setDialog(null) }} onCancel={() => setDialog(null)} />}
       </DialogContent>
     </Dialog>
+    {/* The console renders outside the app shell, so it mounts its own toasts for saves and sync problems. */}
+    <Toaster />
   </main>
 }
 
@@ -379,6 +330,30 @@ function RecentPlays({ view, canUndo, onUndo }: { view: LiveState; canUndo: bool
   </Card>
 }
 
+// Who runs the clocks on a two-person table, and the link that opens the clock screen on their device.
+function ClockCrew({ gameId, table }: { gameId: string; table: LiveTable }) {
+  const operator = table.clockOperator
+  async function copyLink() {
+    const url = new URL(`/scorekeeping/games/${gameId}/clock`, window.location.origin).toString()
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success('Clock link copied')
+    } catch {
+      toast.error(`Couldn’t copy the link. Open ${url} on the clock device.`)
+    }
+  }
+  return <section aria-label="Clock operator" className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="min-w-0">
+      <p className="min-h-6 text-sm text-muted-foreground">Clock operator</p>
+      {operator
+        ? <p role="status" className="flex items-center gap-2 font-semibold"><span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', operator.connected ? 'bg-emerald-500' : 'bg-amber-500')} />
+          <span className="truncate">{operator.name ?? 'Another device'}</span><span className="font-normal text-muted-foreground">{operator.connected ? 'Connected' : 'Not responding'}</span></p>
+        : <p role="status" className="font-semibold">Waiting for a clock operator</p>}
+    </div>
+    {(!operator || !operator.connected) && <Button type="button" variant="outline" className="min-h-11" onClick={() => void copyLink()}><LinkIcon data-icon="inline-start" />Copy clock link</Button>}
+  </section>
+}
+
 function Confirm({ title, body, action, pending, onConfirm, onCancel }: { title: string; body: string; action: string; pending: boolean; onConfirm: () => void; onCancel: () => void }) {
   return <>
     <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{body}</DialogDescription></DialogHeader>
@@ -386,19 +361,25 @@ function Confirm({ title, body, action, pending, onConfirm, onCancel }: { title:
   </>
 }
 
-function ClockForm({ remaining, max, onSave, onCancel }: { remaining: number; max: number; onSave: (ms: number) => void; onCancel: () => void }) {
+export function ClockForm({ remaining, max, onSave, onCancel }: { remaining: number; max: number; onSave: (ms: number) => void; onCancel: () => void }) {
   const [minutes, setMinutes] = useState(String(Math.floor(remaining / 60000)))
-  const [seconds, setSeconds] = useState(String(Math.floor((remaining % 60000) / 1000)))
-  const total = (Number(minutes) || 0) * 60000 + (Number(seconds) || 0) * 1000
-  const invalid = total > max || Number(seconds) > 59
-  function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (!invalid) onSave(total) }
+  const [seconds, setSeconds] = useState((Math.floor((remaining % 60000) / 100) / 10).toFixed(1))
+  const total = parseGameClock(minutes, seconds, max)
+  const invalid = total === null
+  function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (total !== null) onSave(total) }
+  function adjust(ms: number) {
+    setMinutes(String(Math.floor(ms / 60000)))
+    setSeconds(((ms % 60000) / 1000).toFixed(1))
+  }
   return <form onSubmit={submit} className="flex flex-col gap-4">
     <DialogHeader><DialogTitle>Adjust the clock</DialogTitle><DialogDescription>Match the official clock. The period is {formatClock(max)} long.</DialogDescription></DialogHeader>
     <div className="grid grid-cols-2 gap-3">
-      <Field><FieldLabel htmlFor="clock-minutes">Minutes</FieldLabel><Input id="clock-minutes" type="number" inputMode="numeric" min={0} max={30} value={minutes} onChange={(event) => setMinutes(event.target.value)} autoFocus /></Field>
-      <Field><FieldLabel htmlFor="clock-seconds">Seconds</FieldLabel><Input id="clock-seconds" type="number" inputMode="numeric" min={0} max={59} value={seconds} onChange={(event) => setSeconds(event.target.value)} /></Field>
+      <Field><FieldLabel htmlFor="clock-minutes">Minutes</FieldLabel><Input id="clock-minutes" type="number" inputMode="numeric" min={0} max={Math.floor(max / 60000)} step={1} required aria-invalid={invalid} value={minutes} onChange={(event) => setMinutes(event.target.value)} autoFocus /></Field>
+      <Field><FieldLabel htmlFor="clock-seconds">Seconds</FieldLabel><Input id="clock-seconds" type="number" inputMode="decimal" min={0} max={59.9} step={0.1} required aria-invalid={invalid} value={seconds} onChange={(event) => setSeconds(event.target.value)} /></Field>
     </div>
-    {invalid && <p role="alert" className="text-sm text-destructive">Enter a time up to {formatClock(max)}.</p>}
+    <ClockNudges value={total} max={max} onChange={adjust} />
+    {invalid && <p role="alert" className="text-sm text-destructive">Enter a time from zero to {formatClock(max)}, with seconds from 0 to 59.9.</p>}
     <DialogFooter><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button><Button type="submit" disabled={invalid}>Set clock</Button></DialogFooter>
   </form>
 }
+

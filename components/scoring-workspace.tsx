@@ -6,7 +6,7 @@ import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { describePlay, formatClock, periodLabel, type LivePlay, type LivePlayer, type LiveState, type LiveTeam, type PlayKind } from '@/lib/live-scoring'
+import { describePlay, FOUL_LIMIT, formatClock, fouledOut, periodLabel, type LivePlay, type LivePlayer, type LiveState, type LiveTeam, type PlayKind } from '@/lib/live-scoring'
 import styles from './scorekeeper-console.module.css'
 
 export type PlayerSelection = { teamId: string; rosterId: string } | null
@@ -63,7 +63,7 @@ function LineScore({ view }: { view: LiveState }) {
   </figure>
 }
 
-export function GameFlowBoard({ view, children }: { view: LiveState; children: ReactNode }) {
+export function GameFlowBoard({ view, children }: { view: LiveState; children?: ReactNode }) {
   return <Card className="gap-0 rounded-xl border py-0 shadow-xs ring-0">
     <div className="grid grid-cols-2 items-center gap-x-6 gap-y-4 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,20rem)_minmax(0,1fr)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,26rem)_minmax(0,1fr)] lg:gap-x-10 lg:px-8">
       <TeamScore team={view.home} side="home" />
@@ -80,6 +80,13 @@ function PlayButtons({ disabled, idle = false, onPlay }: { disabled: boolean; id
     {scores.map((points) => <Button key={points} variant={idle ? 'outline' : 'default'} disabled={disabled} onClick={() => onPlay('points', points)} className="mb-1 h-14 text-2xl font-semibold">+{points}</Button>)}
     {statistics.map(([kind, name]) => <Button key={kind} variant="outline" disabled={disabled} onClick={() => onPlay(kind)} className="h-12 px-1">{name}</Button>)}
   </div>
+}
+
+// Shown in place of a working pad once the selected player has fouled out.
+function FouledOutNote() {
+  return <p role="status" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+    <span className="font-semibold">Fouled out.</span> {FOUL_LIMIT} personal fouls, so no more plays can be recorded for this player. Undo a foul if it was a mistake.
+  </p>
 }
 
 // The most recent play, with Undo. A fresh play arrives with a brief orange wash, the confirmation the scorekeeper looks for.
@@ -124,6 +131,7 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
       </TableHeader>
       <TableBody>{team.players.map((player: LivePlayer) => {
         const active = selected !== null && selected.teamId === team.seasonTeamId && selected.rosterId === player.rosterId
+        const out = fouledOut(player)
         function select() {
           if (!disabled && team.seasonTeamId) onSelect(active ? null : { teamId: team.seasonTeamId, rosterId: player.rosterId })
         }
@@ -134,12 +142,12 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
             <TableCell className="py-0"><Button variant="ghost" disabled={disabled} onClick={select} aria-label={`Select ${player.name}`} aria-pressed={active}
               className="h-auto min-h-11 max-w-full justify-start px-0 text-left text-base font-medium whitespace-normal after:absolute after:inset-0 hover:bg-transparent focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset aria-pressed:font-semibold"><span className="break-words">{player.name}</span></Button></TableCell>
             <TableCell className="text-center font-semibold tabular-nums">{player.points}</TableCell>
-            <TableCell className={cn('pr-4 text-center tabular-nums', player.fouls >= 5 ? 'font-bold text-destructive' : player.fouls === 4 && 'font-semibold text-amber-700 dark:text-amber-400')}>
-              {player.fouls}{player.fouls >= 5 && <span className="block text-xs">Out</span>}
+            <TableCell className={cn('pr-4 text-center tabular-nums', out ? 'font-bold text-destructive' : player.fouls === FOUL_LIMIT - 1 && 'font-semibold text-amber-700 dark:text-amber-400')}>
+              {player.fouls}{out && <span className="block text-xs">Out</span>}
             </TableCell>
           </TableRow>
           {active && !disabled && <TableRow className="bg-accent/40 hover:bg-accent/40 lg:hidden">
-            <TableCell colSpan={5} className="p-3 whitespace-normal"><div role="group" aria-label={`Record play for ${player.name}`} className="grid gap-3"><PlayButtons disabled={false} onPlay={onPlay} />{receipt}</div></TableCell>
+            <TableCell colSpan={5} className="p-3 whitespace-normal"><div role="group" aria-label={`Record play for ${player.name}`} className="grid gap-3">{out && <FouledOutNote />}<PlayButtons disabled={out} onPlay={onPlay} />{receipt}</div></TableCell>
           </TableRow>}
         </Fragment>
       })}</TableBody>
@@ -161,7 +169,8 @@ function ActionPad({ player, team, side, disabled, readOnly, receipt, onPlay, on
           : <p className="flex-1 font-medium">{readOnly ? 'Take over scoring to record plays on this device.' : 'Select a player in either roster.'}</p>}
         {player && <Button variant="ghost" className="min-h-11" onClick={onClear}>Clear</Button>}
       </div>
-      {!readOnly && <PlayButtons disabled={disabled || !player} idle={!player} onPlay={onPlay} />}
+      {!readOnly && player && fouledOut(player) && <FouledOutNote />}
+      {!readOnly && <PlayButtons disabled={disabled || !player || fouledOut(player)} idle={!player} onPlay={onPlay} />}
       {receipt}
     </CardContent>
   </Card>

@@ -1,0 +1,103 @@
+.workspace {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+
+.panel {
+  container-type: inline-size;
+  display: flex;
+  min-inline-size: 0;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.header {
+  display: flex;
+  min-block-size: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.display {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-block: 0;
+}
+
+.reading {
+  font-size: clamp(3.5rem, 1rem + 16cqi, 6rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.actions {
+  margin-block-start: auto;
+}
+
+.shotActions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.shotActions > button {
+  min-inline-size: 0;
+  white-space: normal;
+}
+
+@container (inline-size < 16rem) {
+  .shotActions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .shotActions > button:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.footer {
+  display: flex;
+  min-block-size: 4rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.compact {
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.compact .reading {
+  font-size: clamp(2.5rem, 1.5rem + 6cqi, 3.5rem);
+}
+
+.compact .display {
+  padding-block: 0 0.5rem;
+}
+
+@media (min-width: 40rem) {
+  .panel:not(.compact) {
+    gap: 1rem;
+    padding: 1.25rem;
+  }
+
+  .panel:not(.compact) .display {
+    padding-block: 0.5rem 1rem;
+  }
+}

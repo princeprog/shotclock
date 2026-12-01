@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { CheckIcon, ChevronDownIcon, MinusIcon, PlayIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, MinusIcon, PlayIcon, PlusIcon, TriangleAlertIcon, UserIcon, UsersIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { sideColor, type Side } from '@/components/scoring-workspace'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -14,12 +14,13 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGr
 import { Separator } from '@/components/ui/separator'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { formatGameDateTime } from '@/lib/league-time'
-import type { LiveState, LiveTeam } from '@/lib/live-scoring'
+import type { LiveState, LiveTable, LiveTeam } from '@/lib/live-scoring'
 import { stageLabel } from '@/lib/season-overview'
 import styles from './game-setup.module.css'
 
-export type StartFormat = LiveState['format'] & { shotClockEnabled: boolean; shotClockFullSeconds: number; shotClockShortSeconds: number }
+export type StartFormat = LiveState['format'] & { shotClockEnabled: boolean; shotClockFullSeconds: number; shotClockShortSeconds: number; tableMode: LiveTable['mode'] }
 const sides = ['home', 'away'] as const
 const panelClass = 'gap-0 rounded-xl border py-0 shadow-xs ring-0'
 
@@ -113,17 +114,19 @@ function RosterGroup({ team, side }: { team: LiveTeam; side: Side }) {
 function GameFormat({ view, pending, onStart }: { view: LiveState; pending: boolean; onStart: (format: StartFormat) => void }) {
   const [format, setFormat] = useState(view.format)
   const [shotClock, setShotClock] = useState({ enabled: false, full: 24, short: 14 })
+  const [crew, setCrew] = useState<LiveTable['mode']>('solo')
   const unit = periodUnit(format.periodCount)
   const summary = [
     `${format.periodCount} × ${format.periodMinutes} min ${unit}`,
     `${format.overtimeMinutes} min overtime`,
     `Bonus at ${format.bonusFouls}`,
     shotClock.enabled && `Shot clock ${shotClock.full}/${shotClock.short}`,
+    crew === 'split' ? 'Two-person table' : 'One-person table',
   ].filter(Boolean).join(' · ')
   const setFormatValue = (name: keyof LiveState['format']) => (value: number) => setFormat((current) => ({ ...current, [name]: value }))
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    onStart({ ...format, shotClockEnabled: shotClock.enabled, shotClockFullSeconds: shotClock.full, shotClockShortSeconds: shotClock.short })
+    onStart({ ...format, shotClockEnabled: shotClock.enabled, shotClockFullSeconds: shotClock.full, shotClockShortSeconds: shotClock.short, tableMode: crew })
   }
   return <Card className={panelClass}>
     <form onSubmit={submit}>
@@ -152,6 +155,18 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
             <Stepper id="format-shot-short" label="Short reset" unit="s" value={shotClock.short} min={1} max={120} disabled={!shotClock.enabled} onChange={(short) => setShotClock((current) => ({ ...current, short }))} />
           </div>
         </div>
+        <Separator />
+        <Field className="gap-2">
+          <FieldLabel id="format-crew-label">Table crew</FieldLabel>
+          <ToggleGroup variant="outline" aria-labelledby="format-crew-label" aria-describedby="format-crew-description" className="grid w-full grid-cols-1 sm:grid-cols-2"
+            value={[crew]} onValueChange={(values) => { if (values[0] === 'solo' || values[0] === 'split') setCrew(values[0]) }}>
+            <ToggleGroupItem value="solo" className="h-auto min-h-11 justify-start px-3"><UserIcon data-icon="inline-start" />One person</ToggleGroupItem>
+            <ToggleGroupItem value="split" className="h-auto min-h-11 justify-start px-3"><UsersIcon data-icon="inline-start" />Two people: clock and stats</ToggleGroupItem>
+          </ToggleGroup>
+          <FieldDescription id="format-crew-description">{crew === 'split'
+            ? 'A clock operator runs the game clock and shot clock on a second device. You record plays here.'
+            : 'You run the clocks and record plays on this device.'}</FieldDescription>
+        </Field>
       </CardContent>
       <CardFooter className="flex-col items-stretch gap-3 border-t py-4 sm:flex-row sm:items-center sm:justify-between [.border-t]:pt-4">
         <p className="text-sm text-muted-foreground tabular-nums">{summary}</p>
