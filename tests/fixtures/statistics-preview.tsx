@@ -74,6 +74,9 @@ function install() {
     }
     if (method === 'POST' && path.endsWith('/period')) {
       control.state.period++
+      control.state.home = { ...control.state.home, teamFouls: 0, inBonus: false }
+      control.state.away = { ...control.state.away, teamFouls: 0, inBonus: false }
+      control.state.periodScores.push({ period: control.state.period, home: 0, away: 0 })
       control.state.version++
       persist()
     }
