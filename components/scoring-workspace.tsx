@@ -1,9 +1,11 @@
 'use client'
 
-import { Fragment, useId, useState, type ReactNode } from 'react'
+import { useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { CheckIcon, HistoryIcon, TimerIcon, Undo2Icon, UserRoundIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { PlayerStatControls } from '@/components/player-stat-controls'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -118,9 +120,9 @@ function PlayReceipt({ view, canUndo, freshPlayId, onUndo }: { view: LiveState; 
   </div>
 }
 
-function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay, onTimeout, onParticipation }: {
-  team: LiveTeam; side: Side; selected: PlayerSelection; disabled: boolean; receipt: ReactNode
-  onSelect: (value: PlayerSelection) => void; onPlay: RecordPlay; onTimeout?: (teamId: string) => void; onParticipation: (rosterId: string, status: Participation) => void
+function RosterPanel({ team, side, selected, disabled, onSelect, onTimeout }: {
+  team: LiveTeam; side: Side; selected: PlayerSelection; disabled: boolean
+  onSelect: (value: PlayerSelection) => void; onTimeout?: (teamId: string) => void
 }) {
   const [query, setQuery] = useState('')
   const searchId = useId()
@@ -138,6 +140,7 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
       <Input id={searchId} name={`roster-${side}`} type="search" placeholder="Find player or jersey…" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
         className="min-h-12" value={query} onChange={(event) => { setQuery(event.target.value); onSelect(null) }} />
     </Field></search>
+    <div role="region" aria-label={`${team.name} players`} tabIndex={0} className={styles.rosterScroll}>
     {players.length ? <Table className="table-fixed text-base">
       <TableCaption className="sr-only">{team.name} roster</TableCaption>
       <TableHeader className="[&_th]:h-9 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
@@ -149,8 +152,7 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
         function select() {
           if (!disabled && team.seasonTeamId) onSelect(active ? null : { teamId: team.seasonTeamId, rosterId: player.rosterId })
         }
-        return <Fragment key={player.rosterId}>
-          <TableRow data-state={active ? 'selected' : undefined} className={cn('relative h-16 data-[state=selected]:bg-accent', !disabled && 'cursor-pointer')}>
+        return <TableRow key={player.rosterId} data-state={active ? 'selected' : undefined} className={cn('relative h-16 data-[state=selected]:bg-accent', !disabled && 'cursor-pointer')}>
             <TableCell className="pl-3">{active && <CheckIcon aria-hidden="true" className="size-5 text-orange-700 dark:text-orange-400" />}</TableCell>
             <TableCell className="font-medium tabular-nums"><span className={styles.jersey}>{player.jersey ?? '–'}</span></TableCell>
             <TableCell className="py-0"><Button variant="ghost" disabled={disabled} onClick={select} aria-label={`Select ${player.name}, number ${player.jersey ?? "unassigned"}, ${team.name}`} aria-pressed={active}
@@ -160,12 +162,10 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
               {player.fouls}{out && <span className="block text-xs">Out</span>}
             </TableCell>
           </TableRow>
-          {active && !disabled && <TableRow className="bg-accent/40 hover:bg-accent/40 lg:hidden">
-            <TableCell colSpan={5} className="p-3 whitespace-normal"><div role="group" aria-label={`Record play for ${player.name}`} className="grid gap-3"><p className="text-sm font-semibold">#{player.jersey ?? '–'} {player.name} · {team.name}</p><PlayerStatControls player={player} disabled={disabled} onParticipation={onParticipation} />{out && <FouledOutNote />}<PlayButtons disabled={out || player.participation === 'dnp'} onPlay={onPlay} />{receipt}</div></TableCell>
-          </TableRow>}
-        </Fragment>
+
       })}</TableBody>
     </Table> : <p className="px-4 py-8 text-center text-muted-foreground">{team.players.length ? 'No players match your search.' : 'No players on this roster.'}</p>}
+    </div>
   </Card>
 }
 
@@ -191,14 +191,48 @@ function ActionPad({ player, team, side, disabled, readOnly, receipt, onPlay, on
   </Card>
 }
 
+const mobileQuery = '(max-width: 1023px)'
+const subscribeMobile = (callback: () => void) => {
+  const media = window.matchMedia(mobileQuery)
+  media.addEventListener('change', callback)
+  return () => media.removeEventListener('change', callback)
+}
+const mobileSnapshot = () => window.matchMedia(mobileQuery).matches
+
 export function ScoringWorkspace({ view, selected, disabled, readOnly, canUndo, freshPlayId, onSelect, onPlay, onUndo, onTimeout, onParticipation }: {
   view: LiveState; selected: PlayerSelection; disabled: boolean; readOnly: boolean; canUndo: boolean; freshPlayId: string | null
   onSelect: (value: PlayerSelection) => void; onPlay: RecordPlay; onUndo: (play: LivePlay) => void; onTimeout?: (teamId: string) => void; onParticipation: (rosterId: string, status: Participation) => void
 }) {
+  const mobile = useSyncExternalStore(subscribeMobile, mobileSnapshot, () => false)
+  const [mobileSide, setMobileSide] = useState<Side>('home')
   const team = selected?.teamId === view.home.seasonTeamId ? view.home : selected?.teamId === view.away.seasonTeamId ? view.away : null
   const player = team?.players.find((item) => item.rosterId === selected?.rosterId) ?? null
   const receipt = <PlayReceipt view={view} canUndo={canUndo} freshPlayId={freshPlayId} onUndo={onUndo} />
-  const roster = (side: Side) => <RosterPanel team={view[side]} side={side} selected={selected} disabled={disabled} receipt={receipt} onSelect={onSelect} onPlay={onPlay} onTimeout={onTimeout} onParticipation={onParticipation} />
+  const roster = (side: Side) => <RosterPanel team={view[side]} side={side} selected={selected} disabled={disabled} onSelect={onSelect} onTimeout={onTimeout} />
+  if (mobile) return <div className="grid min-w-0 gap-3">
+    <Tabs value={mobileSide} onValueChange={(value) => { if (value === 'home' || value === 'away') { setMobileSide(value); onSelect(null) } }}>
+      <TabsList aria-label="Team roster" className="grid w-full grid-cols-2 group-data-horizontal/tabs:h-auto">
+        {(['home', 'away'] as const).map((side) => <TabsTrigger key={side} value={side} className="min-h-12 min-w-0 whitespace-normal"><span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="min-w-0 break-words">{view[side].name}</span><span className="ml-1 tabular-nums">{view[side].score}</span></TabsTrigger>)}
+      </TabsList>
+      {(['home', 'away'] as const).map((side) => <TabsContent key={side} value={side} keepMounted className="data-[hidden]:hidden">{roster(side)}</TabsContent>)}
+    </Tabs>
+    {receipt}
+    <Dialog open={!!player && !readOnly} onOpenChange={(open) => { if (!open) onSelect(null) }}>
+      <DialogContent className={cn(styles.mobilePad, 'flex max-h-[92dvh] flex-col gap-3 overflow-y-auto p-4')}>
+        {player && team && <>
+          <DialogHeader className="shrink-0 pr-8">
+            <DialogTitle className="text-lg leading-tight">#{player.jersey ?? '–'} {player.name}</DialogTitle>
+            <DialogDescription>{team.name} · {periodLabel(view.period, view.format.periodCount)} · {view.home.score}–{view.away.score}</DialogDescription>
+          </DialogHeader>
+          <PlayerStatControls player={player} disabled={disabled} onParticipation={onParticipation} />
+          {fouledOut(player) && <FouledOutNote />}
+          <PlayButtons disabled={disabled || fouledOut(player) || player.participation === 'dnp'} onPlay={onPlay} />
+          {receipt}
+          <Button variant="secondary" className="min-h-11 w-full shrink-0" onClick={() => onSelect(null)}>Choose another player</Button>
+        </>}
+      </DialogContent>
+    </Dialog>
+  </div>
   return <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)_minmax(0,1fr)] lg:gap-5">
     {roster('home')}
     <ActionPad player={player} team={team} side={team === view.away ? 'away' : 'home'} disabled={disabled} readOnly={readOnly} receipt={receipt} onPlay={onPlay} onClear={() => onSelect(null)} onParticipation={onParticipation} />
