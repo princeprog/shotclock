@@ -13,3 +13,5 @@ Regression scenarios covered by automated tests include participation, correctio
 Reset only synthetic keys `shotclock:test:stats-server` and `shotclock:live-outbox:statistics-fixture`. Never clear real game queues or the device ID.
 
 Quarter-review checks (2026-12-03): reviewed the 1280px dialog and 390px layout; Back to scoring receives initial focus; going offline while open disables confirmation; reconnecting and confirming sends one period request, advances Q1 to Q2, preserves the score and resets team fouls. Unit tests cover regulation, final results, ties, repeated overtime, halves and custom periods.
+
+Tracker redesign checks (2026-12-03): inspected the selected-player desktop layout at 1440px and light/mobile layout at 390px. Mobile +2 updated the stored score, the Participation disclosure opened, and DNP remained disabled for a player with existing statistics. No page overflow at 390px. Changed-file lint and 16 scoring/period tests passed.
