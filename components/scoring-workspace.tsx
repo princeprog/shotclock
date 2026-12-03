@@ -35,11 +35,16 @@ function TeamScore({ team, side, threshold }: { team: LiveTeam; side: Side; thre
   const away = side === 'away'
   return <div className={cn('flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4', away ? 'items-end text-right lg:flex-row-reverse' : 'items-start')}>
     <div className="min-w-0">
-      <h2 className={cn('flex flex-wrap items-center gap-2 text-xl leading-tight font-semibold tracking-tight lg:text-2xl', away && 'flex-row-reverse')}>
-        <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', sideColor[side])} />
-        <span aria-label={`${team.teamFouls} team fouls this period`} title="Team fouls this period" className={cn('inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium tracking-normal tabular-nums', team.teamFouls >= threshold ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'bg-muted text-muted-foreground')}><strong className="text-sm">{team.teamFouls}</strong> fouls</span>
-        <span className="break-words">{team.name}</span>
-      </h2>
+      <div className={cn('flex items-start gap-2.5', away && 'flex-row-reverse')}>
+        <span title={`Team fouls this period · opponent bonus at ${threshold}`} className={cn('inline-flex min-w-10 shrink-0 flex-col items-center rounded-md border px-2 py-1', team.teamFouls >= threshold ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'border-border/70 bg-muted/40 text-muted-foreground')}>
+          <span className="sr-only">{team.name}: {team.teamFouls} team fouls this period{team.teamFouls >= threshold ? ', opponent in bonus' : ''}</span>
+          <span aria-hidden="true" className="text-[9px] leading-3 font-semibold tracking-wider">TF</span>
+          <strong aria-hidden="true" className={cn('text-base leading-5 font-semibold tabular-nums', team.teamFouls < threshold && 'text-foreground')}>{team.teamFouls}</strong>
+        </span>
+        <h2 className={cn('flex min-w-0 items-center gap-2 pt-1 text-xl leading-tight font-semibold tracking-tight lg:text-2xl', away && 'flex-row-reverse')}>
+          <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="min-w-0 break-words [overflow-wrap:anywhere]">{team.name}</span>
+        </h2>
+      </div>
       <p className="mt-1 text-sm text-muted-foreground">{away ? 'Away' : 'Home'}{team.inBonus && <span className="ml-2 font-medium text-emerald-700 dark:text-emerald-400">In bonus</span>}</p>
     </div>
     <strong aria-live="polite" className="shrink-0 text-5xl leading-none font-bold tracking-tight tabular-nums lg:text-6xl">{team.score}</strong>
