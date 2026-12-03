@@ -36,8 +36,9 @@ function TeamScore({ team, side, threshold }: { team: LiveTeam; side: Side; thre
   return <div className={cn('flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4', away ? 'items-end text-right lg:flex-row-reverse' : 'items-start')}>
     <div className="min-w-0">
       <h2 className={cn('flex flex-wrap items-center gap-2 text-xl leading-tight font-semibold tracking-tight lg:text-2xl', away && 'flex-row-reverse')}>
-        <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', sideColor[side])} /><span className="break-words">{team.name}</span>
+        <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', sideColor[side])} />
         <span aria-label={`${team.teamFouls} team fouls this period`} title="Team fouls this period" className={cn('inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium tracking-normal tabular-nums', team.teamFouls >= threshold ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'bg-muted text-muted-foreground')}><strong className="text-sm">{team.teamFouls}</strong> fouls</span>
+        <span className="break-words">{team.name}</span>
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">{away ? 'Away' : 'Home'}{team.inBonus && <span className="ml-2 font-medium text-emerald-700 dark:text-emerald-400">In bonus</span>}</p>
     </div>
