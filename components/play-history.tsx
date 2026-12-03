@@ -8,7 +8,6 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { leagueRequest } from '@/lib/league-client'
-import { parseGameClock } from '@/lib/clock-controls'
 import { describePlay, formatClock, periodLabel, type LivePlay, type LiveState, type OutboxItem, type PendingPlay, type PlayCorrectionValue, type PlayKind } from '@/lib/live-scoring'
 
 const kinds: [PlayKind, string][] = [['points', 'Points'], ['rebound', 'Rebound'], ['assist', 'Assist'], ['steal', 'Steal'], ['block', 'Block'], ['turnover', 'Turnover'], ['foul', 'Foul'], ['timeout', 'Timeout']]
@@ -71,17 +70,13 @@ function CorrectionForm({ play, view, disabled, onCancel, onSave }: {
   const [teamId, setTeamId] = useState(play.seasonTeamId ?? '')
   const [rosterId, setRosterId] = useState(play.rosterId ?? '')
   const [kind, setKind] = useState<PlayKind>(play.kind === 'period_end' ? 'points' : play.kind)
-  const [error, setError] = useState('')
   const team = [view.home, view.away].find((side) => side.seasonTeamId === teamId)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (disabled) return
     const data = new FormData(event.currentTarget)
     const period = Number(data.get('period'))
-    const max = (period > view.format.periodCount ? view.format.overtimeMinutes : view.format.periodMinutes) * 60000
-    const ms = parseGameClock(String(data.get('minutes')), String(data.get('seconds')), max)
-    if (ms === null) { setError(`Time must be between zero and ${formatClock(max)}.`); event.currentTarget.querySelector<HTMLInputElement>('[name="minutes"]')?.focus(); return }
-    onSave({ id: play.id, kind, seasonTeamId: teamId, ...(kind !== 'timeout' ? { rosterId } : {}), ...(kind === 'points' ? { points: Number(data.get('points')) } : {}), period, clockMs: ms, recordedAt: new Date().toISOString() }, String(data.get('reason') ?? '').trim())
+    onSave({ id: play.id, kind, seasonTeamId: teamId, ...(kind !== 'timeout' ? { rosterId } : {}), ...(kind === 'points' ? { points: Number(data.get('points')) } : {}), period, clockMs: play.clockMs, recordedAt: new Date().toISOString() }, String(data.get('reason') ?? '').trim())
   }
   const selectClass = 'w-full [&_select]:min-h-12 [&_select]:text-base'
   return <form className="grid gap-4" onSubmit={submit} aria-labelledby={`${id}-title`}>
@@ -96,12 +91,9 @@ function CorrectionForm({ play, view, disabled, onCancel, onSave }: {
       <NativeSelectOption value="" disabled>Choose a player</NativeSelectOption>{team?.players.map((player) => <NativeSelectOption key={player.rosterId} value={player.rosterId} disabled={player.participation === 'dnp'}>#{player.jersey ?? '–'} {player.name}{player.participation === 'dnp' ? ' · DNP' : ''}</NativeSelectOption>)}
     </NativeSelect></Field>}
     {kind === 'points' && <Field><FieldLabel htmlFor={`${id}-points`}>Points</FieldLabel><NativeSelect id={`${id}-points`} name="points" className={selectClass} defaultValue={play.points ?? 2}>{[1, 2, 3].map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}</NativeSelect></Field>}
-    <div className="grid grid-cols-3 gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <Field><FieldLabel htmlFor={`${id}-period`}>Period</FieldLabel><Input id={`${id}-period`} name="period" className="min-h-12" type="number" inputMode="numeric" required min={1} max={view.period} step={1} defaultValue={play.period} /></Field>
-      <Field><FieldLabel htmlFor={`${id}-minutes`}>Minutes</FieldLabel><Input id={`${id}-minutes`} name="minutes" className="min-h-12" type="number" inputMode="numeric" required min={0} max={60} step={1} defaultValue={Math.floor((play.clockMs ?? 0) / 60000)} aria-describedby={error ? `${id}-error` : undefined} aria-invalid={!!error} onChange={() => setError('')} /></Field>
-      <Field><FieldLabel htmlFor={`${id}-seconds`}>Seconds</FieldLabel><Input id={`${id}-seconds`} name="seconds" className="min-h-12" type="number" inputMode="decimal" required min={0} max={59.9} step={0.1} defaultValue={(Math.floor(((play.clockMs ?? 0) % 60000) / 100) / 10).toFixed(1)} onChange={() => setError('')} /></Field>
     </div>
-    {error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{error}</p>}
     <Field><FieldLabel htmlFor={`${id}-reason`}>Reason (optional)</FieldLabel><Input id={`${id}-reason`} name="reason" className="min-h-12" maxLength={240} placeholder="For example, wrong jersey number" /></Field>
     <DialogFooter><Button type="button" className="min-h-12" variant="outline" onClick={onCancel}>Cancel</Button><Button type="submit" className="min-h-12" disabled={disabled}>Save correction</Button></DialogFooter>
   </form>

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightIcon, CalendarDaysIcon, ClipboardListIcon, MapPinIcon, SearchIcon, TimerIcon } from 'lucide-react'
+import { ArrowRightIcon, CalendarDaysIcon, ClipboardListIcon, MapPinIcon, SearchIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -38,7 +38,6 @@ export type ScorekeepingGame = {
   live_away_score: number | null
   period: number | null
   period_count: number | null
-  table_mode?: 'solo' | 'split' | null
 }
 
 const GAME_LIMIT = 50
@@ -92,14 +91,7 @@ function ScoreAction({ game }: { game: ScorekeepingGame }) {
   const score = <Button size="sm" variant={live ? 'default' : 'outline'} nativeButton={false} render={<Link href={`/scorekeeping/games/${game.id}`} aria-label={`${live ? 'Resume scoring' : 'Score'} ${game.home_name} vs ${game.away_name}`} />}>
     {live ? 'Resume' : 'Score'}<span className="hidden sm:inline">{live ? ' scoring' : ' game'}</span><ArrowRightIcon data-icon="inline-end" />
   </Button>
-  if (!live || game.table_mode !== 'split') return score
-  // A two-person table also needs a way in for the clock operator.
-  return <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center">
-    <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/scorekeeping/games/${game.id}/clock`} aria-label={`Run the clocks for ${game.home_name} vs ${game.away_name}`} />}>
-      <TimerIcon data-icon="inline-start" />Run the clocks
-    </Button>
-    {score}
-  </div>
+  return score
 }
 
 // A matchup row. The lead column holds the start time, or the Live badge and period while a game is being scored.

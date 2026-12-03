@@ -23,7 +23,7 @@ type StatKey = (typeof columns)[number]['key']
 const leaderStats = new Set<StatKey>(['points', 'rebounds', 'assists', 'steals', 'blocks'])
 const sides = ['home', 'away'] as const
 
-export function LiveBoxScore({ view, clock, open, onOpenChange }: { view: LiveState; clock: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function LiveBoxScore({ view, open, onOpenChange }: { view: LiveState; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [side, setSide] = useState<Side>('home')
   const waiting = view.plays.filter((play) => play.pending).length
   return <Dialog open={open} onOpenChange={onOpenChange}>
@@ -31,7 +31,7 @@ export function LiveBoxScore({ view, clock, open, onOpenChange }: { view: LiveSt
       <DialogHeader className="gap-1 border-b px-5 pt-5 pr-14 pb-4 sm:px-6">
         <DialogTitle className="text-lg leading-tight font-semibold">Box score</DialogTitle>
         <DialogDescription className="tabular-nums">
-          Live · {periodLabel(view.period, view.format.periodCount)} {clock}
+          Live · {periodLabel(view.period, view.format.periodCount)}
           {waiting > 0 && ` · includes ${waiting} ${waiting === 1 ? 'play' : 'plays'} waiting to sync`}
         </DialogDescription>
       </DialogHeader>

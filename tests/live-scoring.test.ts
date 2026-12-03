@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clockRemaining, clockServerOffset, deviceId, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
+import { deviceId, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
 
 function memoryStorage() {
   const values = new Map<string, string>()
@@ -9,7 +9,7 @@ function memoryStorage() {
 const player = (rosterId: string, name: string) => ({ rosterId, name, jersey: 1, points: 0, rebounds: 0, assists: 0, steals: 0, blocks: 0, turnovers: 0, fouls: 0 })
 const state: LiveState = {
   gameId: 'g', status: 'live', version: 3, stage: 'preliminary', scheduledAt: null, leagueName: 'L', seasonName: 'S', divisionName: 'D', venueName: null, timeZone: null, seasonStatus: 'active',
-  format: { periodCount: 4, periodMinutes: 10, overtimeMinutes: 5, bonusFouls: 2 }, period: 2, clock: { remainingMs: 300000, running: false, serverTime: '2026-11-22T00:00:00.000Z' },
+  format: { periodCount: 4, periodMinutes: 10, overtimeMinutes: 5, bonusFouls: 2 }, period: 2,
   home: { seasonTeamId: 'h', name: 'Home', score: 10, teamFouls: 1, timeouts: 0, inBonus: false, players: [player('h1', 'Ana Cruz')] },
   away: { seasonTeamId: 'a', name: 'Away', score: 8, teamFouls: 0, timeouts: 0, inBonus: false, players: [player('a1', 'Ben Lim')] },
   periodScores: [], finalScore: null, bestPlayer: null, plays: [{ id: 'p1', sequence: 5, kind: 'points', points: 3, seasonTeamId: 'h', rosterId: 'h1', player: 'Ana Cruz', period: 2, clockMs: 310000, voided: false }], scorer: null, live: true,
@@ -47,33 +47,10 @@ test('an in-flight play followed by its undo leaves totals unchanged', () => {
   assert.equal(view.plays.find((item) => item.id === 'q1')?.voided, true)
 })
 
-test('the latest queued clock change wins', () => {
-  const view = withPending(state, [{ type: 'clock', running: true, remainingMs: 280000, at: '2026-11-22T00:00:05.000Z' }])
-  assert.deepEqual(view.clock, { remainingMs: 280000, running: true, serverTime: '2026-11-22T00:00:05.000Z' })
-  assert.equal(clockRemaining(view.clock, 1000, 3500), 277500)
-  assert.equal(clockRemaining({ remainingMs: 1000, running: true, serverTime: '' }, 0, 5000), 0)
-  assert.equal(clockRemaining(state.clock, 0, 99999), 300000)
-})
 
-test('queued shot clock stops at the game clock stop and stays stopped on restart', () => {
-  const current = { ...state, shotClock: { fullSeconds: 24, shortSeconds: 14, remainingMs: 20000, running: true, visible: true, serverTime: '2026-11-22T00:00:00.000Z' } }
-  const view = withPending(current, [
-    { type: 'clock', running: false, remainingMs: 290000, at: '2026-11-22T00:00:03.000Z' },
-    { type: 'clock', running: true, remainingMs: 290000, at: '2026-11-22T00:00:04.000Z' },
-  ])
-  assert.equal(view.shotClock?.remainingMs, 17000)
-  assert.equal(view.shotClock?.running, false)
-})
 
-test('clock readings use the response receipt time even when the device clock is fast', () => {
-  const clock = { remainingMs: 24000, running: true, serverTime: '2026-11-22T00:00:00.000Z' }
-  const received = Date.parse(clock.serverTime) + 5000
-  const offset = clockServerOffset(clock, received)
-  assert.equal(offset, -5000)
-  assert.equal(clockRemaining(clock, Date.parse(clock.serverTime) - offset, received + 1000), 23000)
-})
 
-test('plays are sent together until an undo or clock change', () => {
+test('plays are sent together until an undo', () => {
   const items: OutboxItem[] = [play('1', 'foul', 'h', 'h1'), play('2', 'foul', 'h', 'h1'), { type: 'void', eventId: '1' }, play('3', 'foul', 'h', 'h1')]
   assert.deepEqual(nextBatch(items)?.items.map((item) => item.type), ['play', 'play'])
   assert.deepEqual(nextBatch(items.slice(2))?.items.map((item) => item.type), ['void'])
@@ -81,20 +58,14 @@ test('plays are sent together until an undo or clock change', () => {
   assert.equal(nextBatch(Array.from({ length: 150 }, (_, index) => play(String(index), 'foul', 'h', 'h1')))?.items.length, 100)
 })
 
-test('a clock change between plays splits the batch', () => {
-  const clock: OutboxItem = { type: 'clock', running: false, remainingMs: 1000, at: '2026-11-22T00:00:02.000Z', epoch: 3 }
-  assert.deepEqual(nextBatch([play('1', 'foul', 'h', 'h1'), clock, play('2', 'foul', 'h', 'h1')])?.items.map((item) => item.type), ['play'])
-  assert.deepEqual(nextBatch([clock, play('2', 'foul', 'h', 'h1')])?.items, [clock])
-})
 
 test('the queues and device ID survive a reload', () => {
   const storage = memoryStorage()
   const items = [play('1', 'foul', 'h', 'h1')]
-  saveOutbox('g', items, 'scorer', storage)
-  assert.deepEqual(readOutbox('g', 'scorer', storage), items)
-  assert.deepEqual(readOutbox('g', 'clock', storage), [])
-  saveOutbox('g', [], 'scorer', storage)
-  assert.deepEqual(readOutbox('g', 'scorer', storage), [])
+  saveOutbox('g', items, storage)
+  assert.deepEqual(readOutbox('g', storage), items)
+  saveOutbox('g', [], storage)
+  assert.deepEqual(readOutbox('g', storage), [])
   const id = deviceId(storage, () => '11111111-1111-4111-8111-111111111111')
   assert.equal(deviceId(storage, () => 'other'), id)
 })
@@ -155,4 +126,23 @@ test('undoing an older history entry twice subtracts its totals only once', () =
   const result = withPending({ ...state, plays: [] }, [undo, undo])
   assert.equal(result.home.score, 7)
   assert.equal(result.plays[0].voided, true)
+})
+
+
+test('upgrading a mixed offline queue retires clocks without losing statistics', () => {
+  const storage = memoryStorage()
+  const items = [play('offline', 'points', 'h', 'h1', 2), { type: 'participation', rosterId: 'h1', status: 'played' }, { type: 'void', eventId: 'p1' }]
+  storage.setItem('shotclock:live-outbox:g', JSON.stringify([
+    { type: 'clock', running: true }, items[0], { type: 'shot-clock', running: true }, ...items.slice(1),
+  ]))
+  assert.deepEqual(readOutbox('g', storage), items)
+  saveOutbox('g', readOutbox('g', storage), storage)
+  assert.deepEqual(JSON.parse(storage.getItem('shotclock:live-outbox:g')!), items)
+})
+
+test('statistics recorded without a venue time remain untimed', () => {
+  const item = { type: 'play' as const, play: { id: 'untimed', kind: 'points' as const, points: 2, seasonTeamId: 'h', rosterId: 'h1', period: 2, clockMs: null, recordedAt: '' } }
+  const view = withPending(state, [item])
+  assert.equal(view.home.score, 12)
+  assert.equal(view.plays[0].clockMs, null)
 })
