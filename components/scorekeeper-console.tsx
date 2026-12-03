@@ -122,7 +122,7 @@ function Console({ gameId }: { gameId: string }) {
   return <main className={styles.desk}>
     <header className="border-b bg-card">
       <div className="mx-auto flex min-h-16 max-w-[88rem] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
-        <nav aria-label="Scorekeeping navigation" className="flex w-full items-center gap-2.5 sm:w-auto">
+        <nav aria-label="Scorekeeping navigation" className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
           <ShotclockLogo /><ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           <Link href="/scorekeeping" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground">Games</Link>
           <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -157,18 +157,19 @@ function Console({ gameId }: { gameId: string }) {
     </div>}
     {isLive && <>
       <section ref={scoreboardRef} aria-label="Scoreboard" className="flex flex-col gap-4">
-        <GameFlowBoard view={view} />
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+        <GameFlowBoard view={view}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/20 px-4 py-3 sm:px-6">
           <div><p className="text-xs font-medium text-muted-foreground">Current period</p><p className="text-lg font-semibold">{transition.current}</p></div>
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-xs text-muted-foreground">{busy ? !online ? 'Offline · sync before continuing' : 'Saving changes…' : `Up next: ${transition.next}`}</p>
             {isScorer && <Button className="min-h-11" disabled={busy || live.isError} onClick={openReview}>{transition.button}<ChevronRightIcon data-icon="inline-end" /></Button>}
           </div>
         </div>
+        </GameFlowBoard>
       </section>
       {isScorer && <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-        <p className="text-sm text-muted-foreground">Select a player to record stats or mark participation.</p>
-        <label htmlFor="keep-player" className="flex min-h-12 cursor-pointer items-center gap-3 text-sm"><Switch id="keep-player" checked={keepSelected} onCheckedChange={setKeepSelected} />Keep player selected</label>
+        <h2 className="text-sm font-semibold">Player statistics</h2>
+        <label htmlFor="keep-player" className="flex min-h-12 cursor-pointer items-center gap-3 text-sm"><Switch id="keep-player" checked={keepSelected} onCheckedChange={setKeepSelected} />Keep selection</label>
       </div>}
       <ScoringWorkspace view={view} selected={selected} disabled={!canRecord} readOnly={!isScorer} canUndo={canRecord} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record} onUndo={undo}
         onParticipation={(rosterId, status) => { if (isScorer) enqueue({ type: 'participation', rosterId, status }) }}

@@ -29,22 +29,25 @@
   color: #fafafa;
 }
 
-/* A fresh play arrives with a brief orange wash on its receipt, then settles. */
+/* Receipt feedback is immediate: repeated recording never waits for an animation. */
 .confirm {
-  animation: confirm 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  border-color: var(--home);
+  background-color: color-mix(in oklab, var(--home) 8%, var(--card));
 }
 
-@keyframes confirm {
-  from {
-    background-color: color-mix(in oklab, var(--home) 22%, transparent);
-    border-color: var(--home);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .confirm {
-    animation: none;
-  }
+.roster { container-type: inline-size; }
+.roster[data-side="away"] { --accent: color-mix(in oklab, var(--away) 12%, var(--card)); }
+.jersey { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.5rem; background: var(--muted); color: var(--muted-foreground); }
+.roster [data-state="selected"] .jersey { background: var(--home); color: #18181b; }
+.roster[data-side="away"] [data-state="selected"] .jersey { background: var(--away); color: #18181b; }
+.actionPad { border-top: 3px solid var(--home); }
+.actionPad[data-side="away"] { border-top-color: var(--away); }
+.statPad button { transition: none; }
+.statPad button:active:not(:disabled) { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .statPad button:active:not(:disabled) { transform: none; } }
+@container (width < 22rem) {
+  .roster th:first-child, .roster td:first-child:not([colspan]) { display: none; }
+  .roster th:nth-child(2) { width: 2.75rem; }
 }
 
 @media (pointer: coarse) {
@@ -56,13 +59,4 @@
 
 .desk :is(button, summary, a) {
   scroll-margin-block-start: calc(4rem + env(safe-area-inset-top, 0px));
-}
-
-/* Preserve the larger clock targets when the coarse-pointer minimum applies. */
-.desk [data-clock-action="large"] {
-  min-block-size: 64px;
-}
-
-.desk [data-clock-action="compact"] {
-  min-block-size: 48px;
 }

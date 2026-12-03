@@ -44,24 +44,16 @@ function TeamScore({ team, side }: { team: LiveTeam; side: Side }) {
   </div>
 }
 
-// The line score drawn as paired bars, so the scorekeeper sees how each period went while entering plays.
+// Compact period totals leave the working area available for statistics.
 function LineScore({ view }: { view: LiveState }) {
   const lines = view.periodScores
-  const most = Math.max(1, ...lines.map((line) => Math.max(line.home, line.away)))
-  const summary = lines.map((line) => `${periodLabel(line.period, view.format.periodCount)} ${view.home.name} ${line.home}, ${view.away.name} ${line.away}`).join('; ')
-  return <figure role="img" aria-label={`Line score. ${summary}`} className="flex h-28 items-end justify-center gap-2 sm:gap-3 lg:gap-4">
-    {lines.map((line) => {
-      const played = line.period <= view.period
-      return <div key={line.period} className={cn('flex h-full min-w-9 flex-1 basis-14 flex-col items-center gap-1 rounded-md px-1 pt-1 sm:max-w-16', line.period === view.period && 'bg-muted/70')}>
-        <div className="flex w-full flex-1 items-end justify-center gap-1 border-b">
-          {(['home', 'away'] as const).map((side) => <span key={side} className={cn('w-1/3 max-w-5 rounded-t-sm motion-safe:transition-[height] motion-safe:duration-500 motion-safe:ease-out', sideColor[side])}
-            style={{ height: played ? `max(3px, ${(line[side] / most) * 100}%)` : 0 }} />)}
-        </div>
-        <span className={cn('text-xs tabular-nums', line.period === view.period ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{periodLabel(line.period, view.format.periodCount)}</span>
-        <span className="text-xs text-muted-foreground tabular-nums">{played ? `${line.home}–${line.away}` : '–'}</span>
-      </div>
-    })}
-  </figure>
+  return <div role="region" aria-label="Score by period" tabIndex={0} className="max-w-full overflow-x-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <table className="w-full text-center text-xs tabular-nums">
+      <caption className="sr-only">Score by period</caption>
+      <thead><tr><th scope="col" className="p-2 text-left font-medium text-muted-foreground">Team</th>{lines.map((line) => <th key={line.period} scope="col" className={cn('min-w-9 p-2 font-medium', line.period === view.period ? 'bg-muted text-foreground' : 'text-muted-foreground')}>{periodLabel(line.period, view.format.periodCount)}</th>)}</tr></thead>
+      <tbody>{(['home', 'away'] as const).map((side) => <tr key={side}><th scope="row" className="max-w-24 truncate p-2 text-left font-medium" title={view[side].name}>{view[side].name}</th>{lines.map((line) => <td key={line.period} className={cn('p-2', line.period === view.period && 'bg-muted font-semibold')}>{line.period <= view.period ? line[side] : '–'}</td>)}</tr>)}</tbody>
+    </table>
+  </div>
 }
 
 export function GameFlowBoard({ view, children }: { view: LiveState; children?: ReactNode }) {
@@ -71,7 +63,7 @@ export function GameFlowBoard({ view, children }: { view: LiveState; children?: 
       <div className="col-span-2 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LineScore view={view} /></div>
       <div className="col-start-2 row-start-1 sm:col-start-3"><TeamScore team={view.away} side="away" /></div>
     </div>
-    <div className="grid gap-3 border-t px-4 py-3 sm:grid-cols-2 sm:px-6 lg:px-8">
+    <div className="grid grid-cols-2 gap-3 border-t px-4 py-3 sm:px-6 lg:px-8">
       {(['home', 'away'] as const).map((side) => <TeamFouls key={side} team={view[side]} side={side} threshold={view.format.bonusFouls} period={periodLabel(view.period, view.format.periodCount)} />)}
     </div>
     {children}
@@ -80,7 +72,7 @@ export function GameFlowBoard({ view, children }: { view: LiveState; children?: 
 
 function TeamFouls({ team, side, threshold, period }: { team: LiveTeam; side: Side; threshold: number; period: string }) {
   const penalty = team.teamFouls >= threshold
-  return <div className="min-w-0 rounded-lg border bg-muted/20 px-3 py-2.5">
+  return <div className="min-w-0 rounded-lg bg-muted/35 px-3 py-2.5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="flex min-w-0 items-center gap-2 text-sm font-medium"><span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="break-words">{team.name}</span></p>
       {team.inBonus && <span className="rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">In bonus</span>}
@@ -95,9 +87,15 @@ function TeamFouls({ team, side, threshold, period }: { team: LiveTeam; side: Si
 
 // Until a player is selected the score buttons stay outlined, so the resting pad does not shout.
 function PlayButtons({ disabled, idle = false, onPlay }: { disabled: boolean; idle?: boolean; onPlay: RecordPlay }) {
-  return <div className="grid grid-cols-3 gap-2">
-    {scores.map((points) => <Button key={points} variant={idle ? 'outline' : 'default'} disabled={disabled} onClick={() => onPlay('points', points)} className="mb-1 h-14 text-2xl font-semibold">+{points}</Button>)}
-    {statistics.map(([kind, name]) => <Button key={kind} variant="outline" disabled={disabled} onClick={() => onPlay(kind)} className="h-12 px-1">{name}</Button>)}
+  return <div className={styles.statPad}>
+    <p className="mb-2 text-xs font-medium text-muted-foreground">Add points</p>
+    <div className="grid grid-cols-3 gap-2">
+      {scores.map((points) => <Button key={points} variant={idle ? 'outline' : 'default'} disabled={disabled} onClick={() => onPlay('points', points)} className="h-auto min-h-20 flex-col gap-1 py-3"><span className="text-3xl leading-none font-semibold tabular-nums">+{points}</span><span className="text-[11px] font-normal opacity-75">{points === 1 ? 'Free throw' : `${points}-point shot`}</span></Button>)}
+    </div>
+    <p className="mb-2 mt-5 text-xs font-medium text-muted-foreground">Record statistic</p>
+    <div className="grid grid-cols-2 gap-2">
+      {statistics.map(([kind, name]) => <Button key={kind} variant="outline" disabled={disabled} onClick={() => onPlay(kind)} className="h-12 justify-between px-3 font-medium"><span>{name}</span><span aria-hidden="true" className="text-muted-foreground">+</span></Button>)}
+    </div>
   </div>
 }
 
@@ -139,22 +137,22 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
   const searchId = useId()
   const needle = query.trim().replace(/^#/, '').toLocaleLowerCase()
   const players = team.players.filter((player) => !needle || player.name.toLocaleLowerCase().includes(needle) || String(player.jersey ?? '') === needle)
-  return <Card className={panelClass}>
+  return <Card className={cn(panelClass, styles.roster)} data-side={side}>
     <CardHeader className="border-b py-3 [.border-b]:pb-3">
       <CardTitle><h3 className="flex items-center gap-2 text-lg leading-tight font-semibold"><span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', sideColor[side])} />{team.name}</h3></CardTitle>
-      <CardDescription>{side === 'home' ? 'Home' : 'Away'} · {team.timeouts} {team.timeouts === 1 ? 'timeout' : 'timeouts'} used</CardDescription>
+      <CardDescription>{team.players.length} players · {team.timeouts} {team.timeouts === 1 ? 'timeout' : 'timeouts'} used</CardDescription>
       {onTimeout && team.seasonTeamId && <CardAction className="self-center">
         <Button variant="outline" className="min-h-11" disabled={disabled} aria-label={`Timeout for ${team.name}`} onClick={() => onTimeout(team.seasonTeamId!)}><TimerIcon data-icon="inline-start" />Timeout</Button>
       </CardAction>}
     </CardHeader>
-    <search className="border-b px-4 py-3"><Field className="gap-1.5"><FieldLabel htmlFor={searchId} className="text-xs">Search {team.name} roster</FieldLabel>
-      <Input id={searchId} name={`roster-${side}`} type="search" placeholder="Name or jersey number" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+    <search className="border-b px-4 py-3"><Field className="gap-1.5"><FieldLabel htmlFor={searchId} className="sr-only">Search {team.name} roster</FieldLabel>
+      <Input id={searchId} name={`roster-${side}`} type="search" placeholder="Find player or jersey…" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
         className="min-h-12" value={query} onChange={(event) => { setQuery(event.target.value); onSelect(null) }} />
     </Field></search>
     {players.length ? <Table className="table-fixed text-base">
       <TableCaption className="sr-only">{team.name} roster</TableCaption>
       <TableHeader className="[&_th]:h-9 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
-        <TableRow className="hover:bg-transparent"><TableHead scope="col" className="w-8"><span className="sr-only">Selected</span></TableHead><TableHead scope="col" className="w-12">No.</TableHead><TableHead scope="col">Player</TableHead><TableHead scope="col" className="w-14 text-center">PTS</TableHead><TableHead scope="col" className="w-14 pr-4 text-center">PF</TableHead></TableRow>
+        <TableRow className="hover:bg-transparent"><TableHead scope="col" className="w-8"><span className="sr-only">Selected</span></TableHead><TableHead scope="col" className="w-12">No.</TableHead><TableHead scope="col">Player</TableHead><TableHead scope="col" className="w-11 text-center">PTS</TableHead><TableHead scope="col" className="w-11 pr-3 text-center">PF</TableHead></TableRow>
       </TableHeader>
       <TableBody>{players.map((player: LivePlayer) => {
         const active = selected !== null && selected.teamId === team.seasonTeamId && selected.rosterId === player.rosterId
@@ -163,9 +161,9 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
           if (!disabled && team.seasonTeamId) onSelect(active ? null : { teamId: team.seasonTeamId, rosterId: player.rosterId })
         }
         return <Fragment key={player.rosterId}>
-          <TableRow data-state={active ? 'selected' : undefined} className={cn('relative h-12 data-[state=selected]:bg-accent', !disabled && 'cursor-pointer')}>
+          <TableRow data-state={active ? 'selected' : undefined} className={cn('relative h-16 data-[state=selected]:bg-accent', !disabled && 'cursor-pointer')}>
             <TableCell className="pl-3">{active && <CheckIcon aria-hidden="true" className="size-5 text-orange-700 dark:text-orange-400" />}</TableCell>
-            <TableCell className="font-medium text-muted-foreground tabular-nums">{player.jersey ?? '–'}</TableCell>
+            <TableCell className="font-medium tabular-nums"><span className={styles.jersey}>{player.jersey ?? '–'}</span></TableCell>
             <TableCell className="py-0"><Button variant="ghost" disabled={disabled} onClick={select} aria-label={`Select ${player.name}, number ${player.jersey ?? "unassigned"}, ${team.name}`} aria-pressed={active}
               className="h-auto min-h-11 max-w-full justify-start px-0 text-left text-base font-medium whitespace-normal after:absolute after:inset-0 hover:bg-transparent focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset aria-pressed:font-semibold"><span className="break-words">{player.name}<span className="block text-xs font-normal text-muted-foreground">{player.participation === 'dnp' ? 'DNP' : player.participation === 'played' ? 'Played' : 'Not marked'}</span></span></Button></TableCell>
             <TableCell className="text-center font-semibold tabular-nums">{player.points}</TableCell>
@@ -185,8 +183,8 @@ function RosterPanel({ team, side, selected, disabled, receipt, onSelect, onPlay
 function ActionPad({ player, team, side, disabled, readOnly, receipt, onPlay, onClear, onParticipation }: {
   player: LivePlayer | null; team: LiveTeam | null; side: Side; disabled: boolean; readOnly: boolean; receipt: ReactNode; onPlay: RecordPlay; onClear: () => void; onParticipation: (rosterId: string, status: Participation) => void
 }) {
-  return <Card className={cn(panelClass, 'hidden self-start lg:sticky lg:top-16 lg:flex')}>
-    <CardHeader className="border-b py-3 [.border-b]:pb-3"><CardTitle><h3 className="text-lg leading-tight font-semibold">Record play</h3></CardTitle></CardHeader>
+  return <Card className={cn(panelClass, 'hidden self-start lg:sticky lg:top-20 lg:flex', styles.actionPad)} data-side={side}>
+    <CardHeader className="border-b py-3 [.border-b]:pb-3"><CardTitle><h3 className="text-lg leading-tight font-semibold">Record statistics</h3></CardTitle></CardHeader>
     <CardContent className="gap-4 py-4">
       <div aria-live="polite" className="flex min-h-14 items-center gap-3">
         <span aria-hidden="true" className={cn('grid size-14 shrink-0 place-items-center rounded-lg text-xl font-bold tabular-nums', player ? [sideColor[side], 'text-white'] : 'bg-muted text-muted-foreground')}>
@@ -194,7 +192,7 @@ function ActionPad({ player, team, side, disabled, readOnly, receipt, onPlay, on
         </span>
         {player && team ? <div className="min-w-0 flex-1"><p className="text-xl leading-tight font-semibold break-words">{player.name}</p><p className="mt-1 text-sm text-muted-foreground">{team.name}</p></div>
           : <p className="flex-1 font-medium">{readOnly ? 'Take over scoring to record plays on this device.' : 'Select a player in either roster.'}</p>}
-        {player && <Button variant="ghost" className="min-h-11" onClick={onClear}>Clear</Button>}
+        {player && <Button variant="ghost" className="min-h-11 text-xs" onClick={onClear}>Change</Button>}
       </div>
       {player && <PlayerStatControls player={player} disabled={disabled} onParticipation={onParticipation} />}
       {!readOnly && player && fouledOut(player) && <FouledOutNote />}
@@ -212,7 +210,7 @@ export function ScoringWorkspace({ view, selected, disabled, readOnly, canUndo, 
   const player = team?.players.find((item) => item.rosterId === selected?.rosterId) ?? null
   const receipt = <PlayReceipt view={view} canUndo={canUndo} freshPlayId={freshPlayId} onUndo={onUndo} />
   const roster = (side: Side) => <RosterPanel team={view[side]} side={side} selected={selected} disabled={disabled} receipt={receipt} onSelect={onSelect} onPlay={onPlay} onTimeout={onTimeout} onParticipation={onParticipation} />
-  return <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,23rem)_minmax(0,1fr)] lg:gap-5">
+  return <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)_minmax(0,1fr)] lg:gap-5">
     {roster('home')}
     <ActionPad player={player} team={team} side={team === view.away ? 'away' : 'home'} disabled={disabled} readOnly={readOnly} receipt={receipt} onPlay={onPlay} onClear={() => onSelect(null)} onParticipation={onParticipation} />
     {roster('away')}
