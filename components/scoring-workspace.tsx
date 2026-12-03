@@ -38,9 +38,7 @@ function TeamScore({ team, side }: { team: LiveTeam; side: Side }) {
       <h2 className={cn('flex items-center gap-2 text-xl leading-tight font-semibold tracking-tight lg:text-2xl', away && 'flex-row-reverse')}>
         <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', sideColor[side])} /><span className="break-words">{team.name}</span>
       </h2>
-      <p className="mt-1 text-sm text-muted-foreground">{away ? 'Away' : 'Home'} · {team.teamFouls} {team.teamFouls === 1 ? 'foul' : 'fouls'}
-        {team.inBonus && <strong className="ml-1.5 font-semibold text-amber-700 dark:text-amber-400">Bonus</strong>}
-      </p>
+      <p className="mt-1 text-sm text-muted-foreground">{away ? 'Away' : 'Home'}</p>
     </div>
     <strong aria-live="polite" className="shrink-0 text-5xl leading-none font-bold tracking-tight tabular-nums lg:text-6xl">{team.score}</strong>
   </div>
@@ -73,8 +71,26 @@ export function GameFlowBoard({ view, children }: { view: LiveState; children?: 
       <div className="col-span-2 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LineScore view={view} /></div>
       <div className="col-start-2 row-start-1 sm:col-start-3"><TeamScore team={view.away} side="away" /></div>
     </div>
+    <div className="grid gap-3 border-t px-4 py-3 sm:grid-cols-2 sm:px-6 lg:px-8">
+      {(['home', 'away'] as const).map((side) => <TeamFouls key={side} team={view[side]} side={side} threshold={view.format.bonusFouls} period={periodLabel(view.period, view.format.periodCount)} />)}
+    </div>
     {children}
   </Card>
+}
+
+function TeamFouls({ team, side, threshold, period }: { team: LiveTeam; side: Side; threshold: number; period: string }) {
+  const penalty = team.teamFouls >= threshold
+  return <div className="min-w-0 rounded-lg border bg-muted/20 px-3 py-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="flex min-w-0 items-center gap-2 text-sm font-medium"><span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="break-words">{team.name}</span></p>
+      {team.inBonus && <span className="rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">In bonus</span>}
+    </div>
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+      <p className="text-xs text-muted-foreground">Team fouls · {period} <strong className={cn('ml-2 text-lg font-semibold tabular-nums', penalty ? 'text-amber-700 dark:text-amber-400' : 'text-foreground')}>{team.teamFouls}</strong></p>
+      <div aria-hidden="true" className="flex flex-wrap gap-1">{Array.from({ length: threshold }, (_, index) => <span key={index} className={cn('h-2 w-4 rounded-sm', index < team.teamFouls ? penalty ? 'bg-amber-500' : sideColor[side] : 'bg-muted-foreground/15')} />)}</div>
+    </div>
+    <p className="mt-1 text-xs text-muted-foreground">{penalty ? 'Opponent in bonus' : `${threshold - team.teamFouls} to opponent bonus`}</p>
+  </div>
 }
 
 // Until a player is selected the score buttons stay outlined, so the resting pad does not shout.

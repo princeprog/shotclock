@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDownIcon, ChevronRightIcon, ListOrderedIcon, ClipboardListIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { PeriodReview } from '@/components/period-review'
+import { periodTransition } from '@/lib/period-review'
 import { PlayHistory } from '@/components/play-history'
 import { Switch } from '@/components/ui/switch'
 import { FinalBoxScore } from '@/components/final-box-score'
@@ -44,6 +46,7 @@ function Console({ gameId }: { gameId: string }) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [freshPlayId, setFreshPlayId] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | null>(null)
+  const [reviewedPeriod, setReviewedPeriod] = useState<number | null>(null)
   const [boxOpen, setBoxOpen] = useState(false)
   const [compact, setCompact] = useState(false)
   const scoreboardRef = useRef<HTMLDivElement>(null)
@@ -75,6 +78,7 @@ function Console({ gameId }: { gameId: string }) {
       client.setQueryData(key, result)
       setDialog(null)
       if (action === 'finish') toast.success('Final score saved.')
+      if (action === 'period') { setSelected(null); toast.success(`${periodTransition(result.period, result.format.periodCount, result.home.score, result.away.score).current} started. Team fouls reset.`) }
       if (action === 'claim') toast.success('You’re scoring this game now.')
     },
     onError: (error) => toast.error(error.message),
@@ -102,11 +106,17 @@ function Console({ gameId }: { gameId: string }) {
   if (!view || !saved) return <ConsoleSkeleton />
 
   const label = periodLabel(view.period, view.format.periodCount)
-  const regulationDone = view.period >= view.format.periodCount
-  const tied = view.home.score === view.away.score
+  const transition = periodTransition(view.period, view.format.periodCount, view.home.score, view.away.score)
   const busy = direct.isPending || outbox.length > 0 || !online
   const isLive = view.status === 'live'
-  const canRecord = isScorer
+  const canRecord = isScorer && !direct.isPending
+  const reviewBlocked = !isScorer ? 'Scoring moved to another device. Close this review and take over to continue.'
+    : reviewedPeriod !== view.period ? 'The period changed. Close this review and check the current scoreboard.'
+    : !online ? 'Reconnect before ending the period.'
+    : outbox.length ? `Saving ${outbox.length} changes. Wait for all statistics to sync.`
+    : live.isError ? 'Refresh the game before continuing.' : null
+  function openReview() { setReviewedPeriod(view!.period); setDialog(transition.action) }
+
 
   const context = [view.leagueName, view.divisionName, view.venueName].filter(Boolean).join(' · ')
   return <main className={styles.desk}>
@@ -141,20 +151,19 @@ function Console({ gameId }: { gameId: string }) {
           <span className="text-xl">{view.away.score}</span><span className="truncate">{view.away.name}</span><span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--away)" />
         </p>
         <p className="text-sm text-muted-foreground">{label}</p>
+        {isScorer && <Button variant="outline" className="min-h-11" disabled={busy || live.isError} onClick={openReview}>{transition.button}</Button>}
         <Button variant="outline" className="hidden min-h-11 sm:inline-flex lg:ml-auto" onClick={() => setBoxOpen(true)}>Box score</Button>
       </div>
     </div>}
     {isLive && <>
       <section ref={scoreboardRef} aria-label="Scoreboard" className="flex flex-col gap-4">
         <GameFlowBoard view={view} />
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-          <p className="text-sm text-muted-foreground">{label} · Record player statistics and manage periods.</p>
-          {isScorer && <div className="ml-auto flex flex-wrap items-center gap-3">
-            {busy && <span className="text-xs text-muted-foreground">{!online ? 'Reconnect first' : 'Saving changes…'}</span>}
-            {!regulationDone || tied
-              ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => setDialog('period')}>{regulationDone ? 'Start overtime' : `End ${label}`}</Button>
-              : <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => setDialog('finish')}>End game</Button>}
-          </div>}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+          <div><p className="text-xs font-medium text-muted-foreground">Current period</p><p className="text-lg font-semibold">{transition.current}</p></div>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs text-muted-foreground">{busy ? !online ? 'Offline · sync before continuing' : 'Saving changes…' : `Up next: ${transition.next}`}</p>
+            {isScorer && <Button className="min-h-11" disabled={busy || live.isError} onClick={openReview}>{transition.button}<ChevronRightIcon data-icon="inline-end" /></Button>}
+          </div>
         </div>
       </section>
       {isScorer && <div className="flex flex-wrap items-center justify-between gap-3 px-1">
@@ -184,9 +193,9 @@ function Console({ gameId }: { gameId: string }) {
 
     <LiveBoxScore view={view} open={boxOpen && view.status === 'live'} onOpenChange={setBoxOpen} />
     <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !direct.isPending) setDialog(null) }}>
-      <DialogContent className="sm:max-w-md">
-        {dialog === 'period' && <Confirm title={regulationDone ? 'Start overtime?' : `End ${label}?`} body={regulationDone ? 'The score is tied. Start the next overtime period to continue recording statistics.' : `Continue to ${periodLabel(view.period + 1, view.format.periodCount)}. Team fouls start again.`} action={regulationDone ? 'Start overtime' : 'End period'} pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'period', body: {} })} onCancel={() => setDialog(null)} />}
-        {dialog === 'finish' && <Confirm title="End the game?" body={`Final score: ${view.home.name} ${view.home.score}, ${view.away.name} ${view.away.score}. The result and player stats are saved and standings update. Only players marked Played count as appearances; DNP and Not marked are excluded.`} action="End game" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'finish', body: {} })} onCancel={() => setDialog(null)} />}
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        {(dialog === 'period' || dialog === 'finish') && <PeriodReview view={view} pending={direct.isPending} blocked={reviewBlocked}
+          onCancel={() => setDialog(null)} onConfirm={() => { if (!reviewBlocked && !busy) direct.mutate({ action: transition.action, body: {} }) }} />}
         {dialog === 'claim' && <Confirm title="Take over scoring?" body="This device becomes the only one that can record plays. The other device stops saving plays immediately." action="Take over" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'claim', body: {} })} onCancel={() => setDialog(null)} />}
       </DialogContent>
     </Dialog>
