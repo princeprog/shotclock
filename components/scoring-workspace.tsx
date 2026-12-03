@@ -74,11 +74,11 @@ function TeamFouls({ team, side, threshold, period }: { team: LiveTeam; side: Si
   const penalty = team.teamFouls >= threshold
   return <div className="min-w-0 rounded-lg bg-muted/35 px-3 py-2.5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="flex min-w-0 items-center gap-2 text-sm font-medium"><span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="break-words">{team.name}</span></p>
+      <p className="flex min-w-0 items-center gap-2 text-sm font-medium"><span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="break-words">{team.name}</span><strong aria-label={`${team.teamFouls} team fouls`} className={cn('shrink-0 text-lg font-semibold tabular-nums', penalty ? 'text-amber-700 dark:text-amber-400' : 'text-foreground')}>{team.teamFouls}</strong></p>
       {team.inBonus && <span className="rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">In bonus</span>}
     </div>
     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs text-muted-foreground">Team fouls · {period} <strong className={cn('ml-2 text-lg font-semibold tabular-nums', penalty ? 'text-amber-700 dark:text-amber-400' : 'text-foreground')}>{team.teamFouls}</strong></p>
+      <p className="text-xs text-muted-foreground">Team fouls · {period}</p>
       <div aria-hidden="true" className="flex flex-wrap gap-1">{Array.from({ length: threshold }, (_, index) => <span key={index} className={cn('h-2 w-4 rounded-sm', index < team.teamFouls ? penalty ? 'bg-amber-500' : sideColor[side] : 'bg-muted-foreground/15')} />)}</div>
     </div>
     <p className="mt-1 text-xs text-muted-foreground">{penalty ? 'Opponent in bonus' : `${threshold - team.teamFouls} to opponent bonus`}</p>
