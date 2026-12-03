@@ -1,14 +1,13 @@
-# Player statistics browser checks
+# Statistics-only browser checks
 
-Temporarily mount `tests/fixtures/clock-recovery-preview.tsx` from `app/clock-preview/page.tsx`; do not ship that route. The fixture blocks unrelated league requests and stores only synthetic game data. API integrity is tested separately against disposable PostgreSQL with `node scripts/test-live-stats.cjs`.
+Temporarily mount `tests/fixtures/statistics-preview.tsx` from `app/stats-preview/page.tsx`; never ship that route. The fixture intercepts game requests and blocks other league requests. API integrity is tested separately with `node scripts/test-live-stats.cjs` against disposable PostgreSQL.
 
-Verified on 2026-12-02:
+Verified 2026-12-03:
+- Desktop: selected a player and recorded +2; scoreboard/player totals updated with clockMs null and no clock controls.
+- 390px and 320px at normal text size: no horizontal page overflow.
+- Offline +3 persisted in the queue; reconnect synced it once, yielding 5 points from two plays and an empty queue.
+- Existing limitation: 320px with 200% root font overflows navigation and roster headers/tables; the statistics layout at this extreme needs a separate accessibility pass.
 
-- 1440px desktop: selecting a player shows seven statistics, jersey and team; marking DNP disables recording; Played permits recording and preserves zero-stat appearances.
-- Correct a home two-point basket into an away three-point basket for another player. Scores/player totals update together, the original entry is retained in expandable correction history, and changing teams clears the old player choice.
-- 390px phone: all statistics and participation actions appear inline, selection clears after a stat when Keep player selected is off, with no horizontal page overflow.
-- Jersey search finds the matching player and clears selection. Offline recording persists in the outbox and syncs once on reconnect.
-- 320px phone: correction dialog fits without page overflow, receives keyboard focus, and Escape dismisses it.
-- Known pre-existing limitation found during exploration: at 320px with the root font enlarged to 200%, the scorer's compact clock bar and clock header overflow. Normal 320px and 390px layouts pass. Clock layout changes are outside this statistics batch.
+Regression scenarios covered by automated tests include participation, corrections, undo, period advancement, legacy running/split games, null timestamps and migration of mixed offline queues.
 
-Reset only fixture keys when repeating: `shotclock:test:clock-server`, `shotclock:live-outbox:clock-recovery-fixture`, and `shotclock:clock-recovery:scorer:clock-recovery-fixture`. Never clear real game queues or the device ID.
+Reset only synthetic keys `shotclock:test:stats-server` and `shotclock:live-outbox:statistics-fixture`. Never clear real game queues or the device ID.

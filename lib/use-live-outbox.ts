@@ -73,10 +73,10 @@ export function useLiveOutbox({ gameId, device, client, enabled }: {
           if (message === SCORER_MOVED) void client.invalidateQueries({ queryKey: ['league', path] })
           return
         }
-          setOutbox((current) => withoutSentItems(current, batch.items))
-          void client.invalidateQueries({ queryKey: ['league', path] })
-          void client.invalidateQueries({ queryKey: ['league', `${path}/events`] })
-          toast.error(`A change couldn’t be saved: ${message || 'please try again.'}`)
+        setOutbox((current) => withoutSentItems(current, batch.items))
+        void client.invalidateQueries({ queryKey: ['league', path] })
+        void client.invalidateQueries({ queryKey: ['league', `${path}/events`] })
+        toast.error(`A change couldn’t be saved: ${message || 'please try again.'}`)
       } finally {
         inFlight.current = 0
         if (mounted.current) setAttempt((value) => value + 1)
@@ -87,4 +87,3 @@ export function useLiveOutbox({ gameId, device, client, enabled }: {
 
   return { outbox, setOutbox, online, syncProblem: outbox.length ? syncProblem : '', inFlight }
 }
-
