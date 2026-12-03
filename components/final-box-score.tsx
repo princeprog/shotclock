@@ -9,7 +9,7 @@ import { periodLabel, type LivePlayer, type LiveState, type LiveTeam } from '@/l
 import { stageLabel } from '@/lib/season-overview'
 import styles from './final-box-score.module.css'
 
-type StatKey = Exclude<keyof LivePlayer, 'rosterId' | 'name' | 'jersey'>
+type StatKey = Exclude<keyof LivePlayer, 'rosterId' | 'name' | 'jersey' | 'participation'>
 const sides = ['home', 'away'] as const
 const panelClass = cn('gap-4 rounded-xl border py-5 shadow-xs ring-0', styles.rise)
 const bestStats = [['points', 'PTS', 'Points'], ['rebounds', 'REB', 'Rebounds'], ['assists', 'AST', 'Assists'], ['steals', 'STL', 'Steals'], ['blocks', 'BLK', 'Blocks']] as const

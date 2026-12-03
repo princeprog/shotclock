@@ -23,7 +23,7 @@ type StatKey = (typeof columns)[number]['key']
 const leaderStats = new Set<StatKey>(['points', 'rebounds', 'assists', 'steals', 'blocks'])
 const sides = ['home', 'away'] as const
 
-export function LiveBoxScore({ view, clock, open, onOpenChange }: { view: LiveState; clock: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function LiveBoxScore({ view, open, onOpenChange }: { view: LiveState; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [side, setSide] = useState<Side>('home')
   const waiting = view.plays.filter((play) => play.pending).length
   return <Dialog open={open} onOpenChange={onOpenChange}>
@@ -31,7 +31,7 @@ export function LiveBoxScore({ view, clock, open, onOpenChange }: { view: LiveSt
       <DialogHeader className="gap-1 border-b px-5 pt-5 pr-14 pb-4 sm:px-6">
         <DialogTitle className="text-lg leading-tight font-semibold">Box score</DialogTitle>
         <DialogDescription className="tabular-nums">
-          Live · {periodLabel(view.period, view.format.periodCount)} {clock}
+          Live · {periodLabel(view.period, view.format.periodCount)}
           {waiting > 0 && ` · includes ${waiting} ${waiting === 1 ? 'play' : 'plays'} waiting to sync`}
         </DialogDescription>
       </DialogHeader>
@@ -101,12 +101,12 @@ export function PlayerTable({ team, bestRosterId, className }: { team: LiveTeam;
         {columns.map(({ key, label, title }) => <TableHead key={key} scope="col" className={cn('h-9 w-14 text-right text-xs font-semibold last:pr-4', key === 'points' ? 'text-foreground' : 'text-muted-foreground')}><abbr title={title} className="no-underline">{label}</abbr></TableHead>)}
       </TableRow></TableHeader>
       <TableBody>{team.players.map((player) => {
-        const recorded = columns.some(({ key }) => player[key] > 0)
+        const recorded = player.participation === 'played' || columns.some(({ key }) => player[key] > 0)
         return <TableRow key={player.rosterId} className="h-11 hover:bg-transparent">
           <TableHead scope="row" className="sticky left-0 z-[5] bg-popover pl-4 font-normal">
             <span className="flex items-center gap-3">
               <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{player.jersey ?? '–'}</span>
-              <span className={recorded ? 'font-medium text-foreground' : 'text-muted-foreground'}>{player.name}</span>
+              <span className={recorded ? 'font-medium text-foreground' : 'text-muted-foreground'}>{player.name}<span className="block text-xs font-normal text-muted-foreground">{player.participation === 'dnp' ? 'DNP' : recorded ? 'Played' : 'Not marked'}</span></span>
               {player.rosterId === bestRosterId && <><AwardIcon aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /><span className="sr-only">Best player</span></>}
             </span>
           </TableHead>
