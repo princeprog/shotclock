@@ -24,13 +24,13 @@ async function request(method, path, body, headers = {}) {
   return route[method](value, { params: Promise.resolve({ path: path.split('?')[0].split('/') }) })
 }
 
-test('clock and table routes are allowlisted and retain mutation checks', async () => {
-  for (const suffix of ['shot-clock', 'clock', 'clock/claim', 'table', 'heartbeat']) {
+test('scoring routes retain mutation checks and retired clock and table routes stay blocked', async () => {
+  for (const suffix of ['start', 'claim', 'events', 'participation', 'period', 'finish', 'reopen', `events/${id}/void`, `events/${id}/correct`]) {
     const path = `games/${id}/live/${suffix}`
     assert.equal((await request('POST', path, '{}')).status, 200)
     assert.equal((await request('POST', path, '{}', { origin: 'https://evil.test' })).status, 403)
   }
-  for (const suffix of ['shot-clock/mode', 'shot-clock/claim', 'clock/other']) assert.equal((await request('POST', `games/${id}/live/${suffix}`, '{}')).status, 404)
+  for (const suffix of ['shot-clock', 'clock', 'clock/claim', 'table', 'heartbeat', 'shot-clock/mode', 'shot-clock/claim', 'clock/other']) assert.equal((await request('POST', `games/${id}/live/${suffix}`, '{}')).status, 404)
 })
 
 test('schedule routes and game deletion are allowlisted while other routes remain blocked', async () => {
