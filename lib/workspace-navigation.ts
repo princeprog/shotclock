@@ -1,4 +1,4 @@
-export const sectionTitles = {
+const sectionTitles = {
   leagues: 'Leagues',
   seasons: 'Seasons',
   divisions: 'Divisions',
