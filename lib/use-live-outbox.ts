@@ -5,7 +5,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { liveRequest } from '@/lib/live-request'
 import { nextBatch, readOutbox, saveOutbox, SCORER_MOVED, type OutboxItem } from '@/lib/live-scoring'
-import { withoutSentItems, retryableLiveError } from '@/lib/live-outbox'
+import { liveAccessDenied, withoutSentItems, retryableLiveError } from '@/lib/live-outbox'
 
 const subscribeOnline = (callback: () => void) => {
   window.addEventListener('online', callback)
@@ -31,6 +31,7 @@ export function useLiveOutbox({ gameId, device, client, enabled }: {
   const [attempt, setAttempt] = useState(0)
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const [syncProblem, setSyncProblem] = useState('')
+  const [accessDenied, setAccessDenied] = useState(false)
   const inFlight = useRef(0)
   const retryDelay = useRef(3000)
   const mounted = useRef(true)
@@ -44,7 +45,10 @@ export function useLiveOutbox({ gameId, device, client, enabled }: {
   }, [retryAt])
 
   useEffect(() => {
-    if (!enabled || !online || !outbox.length || inFlight.current || retryAt !== null) return
+    if (accessDenied || !enabled || !online || !outbox.length || inFlight.current || retryAt !== null) return
+    // A denial or sign-out can evict the snapshot between render and this effect.
+    const snapshot = client.getQueryState(['league', path])
+    if (snapshot?.status !== 'success' || snapshot.fetchStatus !== 'idle') return
     const batch = nextBatch(outbox)!
     inFlight.current = batch.items.length
     const send = async () => {
@@ -65,6 +69,12 @@ export function useLiveOutbox({ gameId, device, client, enabled }: {
         retryDelay.current = 3000
       } catch (error) {
         if (!mounted.current) return
+        if (liveAccessDenied(error)) {
+          // Leave the persisted queue untouched. Reopening the game requires a fresh read.
+          setAccessDenied(true)
+          setSyncProblem('Access changed. Unsent changes remain on this device.')
+          return
+        }
         const message = error instanceof Error ? error.message : ''
         if (retryableLiveError(error) || message === SCORER_MOVED) {
           setSyncProblem(message === SCORER_MOVED ? 'Scoring moved to another device. Your unsent plays are retained.' : 'Couldn’t reach Shotclock. Changes are saved on this device. Retrying…')
@@ -83,7 +93,7 @@ export function useLiveOutbox({ gameId, device, client, enabled }: {
       }
     }
     void send()
-  }, [outbox, online, enabled, retryAt, attempt, client, device, path, setOutbox])
+  }, [outbox, online, accessDenied, enabled, retryAt, attempt, client, device, path, setOutbox])
 
   return { outbox, setOutbox, online, syncProblem: outbox.length ? syncProblem : '', inFlight }
 }

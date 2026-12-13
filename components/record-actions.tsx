@@ -55,7 +55,7 @@ export function useArchiveAction() {
 
 
 type ActiveSeason = { id: string; name: string; league_name?: string }
-type GuardedArchive = { kind: 'league' | 'organization'; name: string; path: string; undoPath: string; message: string; activeSeasonsPath: string }
+type GuardedArchive = { kind: 'league'; name: string; path: string; undoPath: string; message: string; activeSeasonsPath: string }
 
 // Archives straight away unless active seasons would go with it; then a confirmation names them first.
 export function useGuardedArchive() {
@@ -83,7 +83,7 @@ export function useGuardedArchive() {
     <DialogContent showCloseButton={!archive.isPending} className="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>Archive {target?.name} mid-season?</DialogTitle>
-        <DialogDescription>{target?.kind === 'organization' ? 'This organization has' : 'This league has'} {many ? 'active seasons' : 'an active season'}. Archiving takes {many ? 'them' : 'it'} out of your workspace and off the public website, and {many ? 'their' : 'its'} unplayed games won’t be played.</DialogDescription>
+        <DialogDescription>This league has {many ? 'active seasons' : 'an active season'}. Archiving takes {many ? 'them' : 'it'} out of your workspace and off the public website, and {many ? 'their' : 'its'} unplayed games won’t be played.</DialogDescription>
       </DialogHeader>
       <ul aria-label="Active seasons" className="flex flex-col divide-y rounded-lg border">
         {confirm?.seasons.map((season) => <li key={season.id} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
@@ -92,7 +92,7 @@ export function useGuardedArchive() {
           <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Active</span>
         </li>)}
       </ul>
-      <p className="text-sm text-muted-foreground">You can restore {target?.kind === 'organization' ? 'it' : 'the league'} later from Archived.</p>
+      <p className="text-sm text-muted-foreground">You can restore the league later from Archived.</p>
       {archive.isError && <p role="alert" className="text-sm text-destructive">{archive.error.message}</p>}
       <DialogFooter>
         <Button type="button" variant="outline" disabled={archive.isPending} onClick={close}>Cancel</Button>

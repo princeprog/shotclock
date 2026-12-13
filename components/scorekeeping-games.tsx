@@ -1,5 +1,6 @@
 'use client'
 
+import { AccessLink } from '@/components/app-providers'
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -154,13 +155,14 @@ function EmptyState({ title, description, action }: { title: string; description
   </EmptyHeader>{action && <EmptyContent>{action}</EmptyContent>}</Empty></CardContent></Card>
 }
 
-export function ScorekeepingGames() {
+export function ScorekeepingGames({ accessChanged = false }: { accessChanged?: boolean }) {
   const client = useQueryClient()
-  const data = useQuery({ queryKey: ['league', 'scorekeeping/games'], queryFn: () => leagueRequest<{ leagues: League[]; games: ScorekeepingGame[] }>('scorekeeping/games', client), retry: false, refetchInterval: 30_000 })
+  const data = useQuery({ queryKey: ['league', 'scorekeeping/games'], queryFn: () => leagueRequest<{ leagues: League[]; games: ScorekeepingGame[]; suspendedCount: number }>('scorekeeping/games', client), retry: false, refetchInterval: 30_000 })
   const [search, setSearch] = useState('')
   const [division, setDivision] = useState('')
-  const leagues = data.data?.leagues ?? []
-  const games = data.data?.games ?? []
+  const current = data.isFetchedAfterMount && data.isSuccess ? data.data : undefined
+  const leagues = current?.leagues ?? []
+  const games = current?.games ?? []
   const owns = leagues.some((league) => league.role === 'owner')
   const showLeague = leagues.length > 1
   const query = search.trim().toLocaleLowerCase()
@@ -182,15 +184,17 @@ export function ScorekeepingGames() {
         <p className="text-sm text-muted-foreground">Pick a game to open the live scoring console.</p>
         {leagues.length > 0 && <ul aria-label="Your leagues" className="flex flex-wrap gap-1.5">{leagues.map((league) => <li key={league.id}><Badge variant="outline" className="font-normal">{league.name}<span className="text-muted-foreground">· {league.role === 'owner' ? 'Owner' : 'Scorekeeper'}</span></Badge></li>)}</ul>}
       </div>
-      {owns && <Button variant="outline" nativeButton={false} render={<Link href="/organizations" />}>Manage leagues<ArrowRightIcon data-icon="inline-end" /></Button>}
+      {(owns || (current && !leagues.length && (accessChanged || !!current.suspendedCount))) && <Button variant="outline" nativeButton={false} render={<Link href="/organizations" />}>{owns ? 'Manage leagues' : 'Organizations'}<ArrowRightIcon data-icon="inline-end" /></Button>}
     </div>
 
-    {data.isPending ? <div role="status" aria-label="Loading games" className="flex flex-col gap-4"><Skeleton className="h-20 w-full rounded-xl" /><Skeleton className="h-9 w-full" /><Skeleton className="h-64 w-full rounded-xl" /></div>
+    {accessChanged && <Alert><AlertTitle>Game access changed</AlertTitle><AlertDescription>Sync stopped. Unsent changes remain on this device. Reopen the game after access is restored.</AlertDescription></Alert>}
+    {!!current?.suspendedCount && <Alert><AlertTitle>Organization access restricted</AlertTitle><AlertDescription>Scorekeeping is suspended for {leagues.length ? 'some of your leagues' : 'your leagues'}. <AccessLink support /></AlertDescription></Alert>}
+    {data.isPending || !data.isFetchedAfterMount ? <div role="status" aria-label="Loading games" className="flex flex-col gap-4"><Skeleton className="h-20 w-full rounded-xl" /><Skeleton className="h-9 w-full" /><Skeleton className="h-64 w-full rounded-xl" /></div>
       : data.isError ? <Alert variant="destructive"><AlertTitle>Couldn’t load your games</AlertTitle><AlertDescription><p>{data.error.message}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void data.refetch()}>Try again</Button></AlertDescription></Alert>
-      : !leagues.length ? <Card><CardContent><Empty className="px-4 py-10 sm:py-14"><EmptyHeader>
+      : !leagues.length && current?.suspendedCount ? null : !leagues.length ? <Card><CardContent><Empty className="px-4 py-10 sm:py-14"><EmptyHeader>
         <EmptyMedia variant="icon"><ClipboardListIcon aria-hidden="true" /></EmptyMedia>
         <EmptyTitle><h2>You don’t keep score for any league yet</h2></EmptyTitle>
-        <EmptyDescription>Ask a league owner to invite you. The invitation email has a link that adds the league here.</EmptyDescription>
+        <EmptyDescription>Ask a league owner to invite you. You can also <Link className="underline" href="/organizations">check your organization access</Link>.</EmptyDescription>
       </EmptyHeader></Empty></CardContent></Card>
       : !games.length ? <EmptyState title="No upcoming games" description="Games appear here once an active season has a schedule." action={owns ? <Button nativeButton={false} render={<Link href="/organizations" />}>Manage leagues</Button> : undefined} />
       : <>

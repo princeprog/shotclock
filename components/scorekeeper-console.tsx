@@ -21,6 +21,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
+import { liveAccessDenied } from '@/lib/live-outbox'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
 import { deviceId, fouledOut, periodLabel, withPending, type LivePlay, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
@@ -29,7 +30,7 @@ import { useLiveOutbox } from '@/lib/use-live-outbox'
 const noSubscription = () => () => {}
 export function ScorekeeperConsole({ gameId }: { gameId: string }) {
   const hydrated = useSyncExternalStore(noSubscription, () => true, () => false)
-  return hydrated ? <Console gameId={gameId} /> : <ConsoleSkeleton />
+  return hydrated ? <Console key={gameId} gameId={gameId} /> : <ConsoleSkeleton />
 }
 
 function ConsoleSkeleton() {
@@ -52,9 +53,10 @@ function Console({ gameId }: { gameId: string }) {
   const scoreboardRef = useRef<HTMLDivElement>(null)
   const live = useQuery({ queryKey: key, retry: false, refetchInterval: 5000, refetchOnMount: 'always', refetchOnReconnect: 'always', refetchOnWindowFocus: 'always',
     queryFn: () => liveRequest(path, client) })
-  const saved = live.data
+  // Never replay the outbox based on a previous visit's cached device assignment.
+  const saved = live.isFetchedAfterMount && !liveAccessDenied(live.error) ? live.data : undefined
   const isScorer = saved?.status === 'live' && saved.scorer?.deviceId === device
-  const { outbox, setOutbox, online, syncProblem, inFlight } = useLiveOutbox({ gameId, device, client, enabled: isScorer })
+  const { outbox, setOutbox, online, syncProblem, inFlight } = useLiveOutbox({ gameId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
   const view = saved ? withPending(saved, outbox) : null
 
   useEffect(() => {

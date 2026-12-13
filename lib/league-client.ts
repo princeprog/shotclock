@@ -1,9 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { checkSession } from '@/lib/client-session'
+import { withSession } from '@/lib/client-session'
+import { clearOrganizationSelection, type Organization } from '@/lib/organization-selection'
+import { liveAccessDenied } from '@/lib/live-outbox'
 import { applyLeagueMutation } from '@/lib/league-cache'
 
 export class LeagueRequestError extends Error {
-  constructor(message: string, public status: number) { super(message); this.name = 'LeagueRequestError' }
+  constructor(message: string, public status: number, public code?: string) { super(message); this.name = 'LeagueRequestError' }
 }
 
 export async function leagueRequest<T>(path: string, client: QueryClient, method = 'GET', body?: unknown, options?: { signal?: AbortSignal; onResponse?: () => void }): Promise<T> {
@@ -12,23 +14,40 @@ export async function leagueRequest<T>(path: string, client: QueryClient, method
     headers: method === 'GET' ? undefined : { 'Content-Type': 'application/json', 'X-Requested-With': 'Shotclock' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  let response = await send()
-  if (response.status === 401) {
-    if (!navigator.locks) { window.location.assign('/login'); throw new Error('Please sign in again.') }
-    const restored = await navigator.locks.request('shotclock-refresh', async () => {
-      const status = await checkSession(client)
-      if (status === 200) return true
-      if (status !== 401) throw new Error('The service is unavailable. Please try again.')
-      const refresh = await fetch('/api/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'Shotclock' }, body: '{}' })
-      if (refresh.status === 401) return false
-      if (!refresh.ok) throw new Error('The service is unavailable. Please try again.')
-      return true
-    })
-    if (!restored) { window.location.assign('/login'); throw new Error('Please sign in again.') }
-    response = await send()
+  const response = await withSession(client, send)
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = new LeagueRequestError(typeof data?.error === 'string' ? data.error : 'Unable to complete your request.', response.status, data?.code)
+    const live = !path.endsWith('/reopen') && /^games\/[^/]+\/live(?:\/|$)/.test(path)
+    if (response.status !== 401 && live && liveAccessDenied(error)) {
+      // Drop snapshots and history, never the durable outbox. A new page must verify access.
+      client.clear()
+      window.location.replace('/scorekeeping?access=changed')
+    } else if (response.status === 403 && error.code === 'ORGANIZATION_SUSPENDED' && path !== 'organizations' && path !== 'scorekeeping/games') {
+      clearOrganizationSelection()
+      client.clear()
+      window.location.replace('/organizations')
+    } else if (response.status === 404 && path !== 'organizations') {
+      // Transferred organizations can look like any other missing resource.
+      void client.invalidateQueries({ queryKey: ['league', 'organizations'] })
+    }
+    throw error
   }
-  const data: unknown = await response.json().catch(() => ({}))
-  if (!response.ok) throw new LeagueRequestError(typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string' ? data.error : 'Unable to complete your request.', response.status)
+  if (path === 'organizations' && method === 'GET') {
+    const previous = client.getQueryData<Organization[]>(['league', path])
+    const active = new Set((data as Organization[]).filter((item) => item.suspended_at == null).map((item) => item.id))
+    if (previous?.some((item) => item.suspended_at == null && !active.has(item.id))) {
+      client.removeQueries({ type: 'inactive', predicate: ({ queryKey }) => queryKey[0] !== 'auth' })
+    }
+  }
+  if (path === 'scorekeeping/games' && method === 'GET') {
+    // The game list is limited. Compare league memberships to detect revoked assignments.
+    const previous = client.getQueryData<{ leagues: { id: string }[] }>(['league', path])
+    const allowed = new Set((data.leagues as { id: string }[]).map((league) => league.id))
+    if (previous?.leagues.some((league) => !allowed.has(league.id))) {
+      client.removeQueries({ type: 'inactive', queryKey: ['league'], predicate: ({ queryKey }) => /^games\/[^/]+\/live/.test(String(queryKey[1])) })
+    }
+  }
   options?.onResponse?.()
   if (method !== 'GET') await applyLeagueMutation(client, path, method, body, data)
   return data as T

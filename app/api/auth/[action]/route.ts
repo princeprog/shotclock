@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ACCESS_COOKIE, REFRESH_COOKIE, apiFetch, appOrigin } from '@/lib/auth-server'
 import { isTrustedMutation, trustedClientHeaders } from '@/lib/auth-security'
 
-const actions = new Set(['login', 'register', 'verify-email', 'resend-verification', 'forgot-password', 'reset-password', 'refresh', 'logout', 'change-password', 'change-email', 'confirm-email-change', 'sign-out-others'])
+const actions = new Set(['login', 'verify-email', 'resend-verification', 'forgot-password', 'reset-password', 'refresh', 'logout', 'change-password', 'change-email', 'confirm-email-change', 'sign-out-others'])
 // Account actions act on the signed-in user, so they need the session and show the API's own validation messages.
 const accountActions = new Set(['change-password', 'change-email', 'sign-out-others', 'me'])
 const messageActions = new Set([...accountActions, 'confirm-email-change'])

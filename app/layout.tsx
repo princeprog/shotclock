@@ -33,7 +33,7 @@ export default async function RootLayout({
       <body
         className="antialiased"
       >
-        <AppProviders><ThemeProvider nonce={nonce}>{children}</ThemeProvider></AppProviders>
+        <AppProviders accessEmail={process.env.ACCESS_REQUEST_EMAIL?.trim()}><ThemeProvider nonce={nonce}>{children}</ThemeProvider></AppProviders>
       </body>
     </html>
   );

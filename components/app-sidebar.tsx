@@ -58,11 +58,11 @@ export function AppSidebar({ user, ...props }: React.ComponentProps<typeof Sideb
         <Separator className="mb-1 bg-sidebar-border" />
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" tooltip="Switch organization" className="h-14 group-data-[collapsible=icon]:justify-center" render={<Link href="/organizations" aria-label={organization ? `Switch organization, current organization ${organization.name}` : 'Choose organization'} />}>
+            <SidebarMenuButton size="lg" tooltip="Manage organizations" className="h-14 group-data-[collapsible=icon]:justify-center" render={<Link href="/organizations?manage=1" aria-label={organization ? `Manage organizations, current organization ${organization.name}` : 'Choose organization'} />}>
               <Avatar className="rounded-lg"><AvatarFallback className="rounded-lg"><Building2Icon aria-hidden="true" /></AvatarFallback></Avatar>
               <span className="grid min-w-0 flex-1 gap-0.5 overflow-hidden text-left whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none group-data-[collapsible=icon]:opacity-0">
                 <span className="truncate font-medium" title={organization?.name}>{organizations.isLoading ? 'Loading organization…' : organizations.isError ? 'Organization unavailable' : organization?.name ?? 'Choose organization'}</span>
-                <span className="truncate text-xs text-muted-foreground">{organization ? 'Switch organization' : 'Choose organization'}</span>
+                <span className="truncate text-xs text-muted-foreground">{organization ? 'Manage organizations' : 'Choose organization'}</span>
               </span>
               <ArrowLeftRightIcon aria-hidden="true" className="text-muted-foreground group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>

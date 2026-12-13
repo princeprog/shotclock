@@ -1,0 +1,156 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import vm from 'node:vm'
+import ts from 'typescript'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { QueryObserver } from '@tanstack/react-query'
+import { makeQueryClient } from '../lib/query-client.ts'
+import * as session from '../lib/client-session.ts'
+import * as outbox from '../lib/live-outbox.ts'
+import * as scoring from '../lib/live-scoring.ts'
+import * as selection from '../lib/organization-selection.ts'
+
+const require = createRequire(import.meta.url)
+
+// Run client boundaries with isolated browser state and a synthetic API.
+function load(path, mocks, globals = {}) {
+  const source = readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
+  const { outputText } = ts.transpileModule(source, { compilerOptions, fileName: path })
+  const exports = {}
+  vm.runInNewContext(outputText, { exports, require: (name) => mocks[name] ?? require(name), ...globals })
+  return exports
+}
+
+test('retired registration sends visitors to invitation instructions', async () => {
+  const page = load('app/[auth-page]/page.tsx', {
+    'next/navigation': { redirect: (url) => { throw new Error(url) } },
+    '@/components/auth-layout': {}, '@/components/login-form': {},
+  })
+  await assert.rejects(page.default({ params: Promise.resolve({ 'auth-page': 'register' }) }), { message: '/login?inviteOnly=1' })
+})
+
+test('request access links use only a configured mailbox and otherwise give invitation instructions', () => {
+  const { AppProviders, AccessLink } = load('components/app-providers.tsx', {
+    '@/lib/client-session': session, '@/lib/league-cache': {}, '@/lib/query-client': { makeQueryClient },
+    '@/lib/store': { makeStore: () => ({ getState: () => ({}), subscribe: () => () => {} }) },
+  })
+  const render = (accessEmail) => renderToStaticMarkup(createElement(AppProviders, { accessEmail }, createElement(AccessLink)))
+  for (const address of [undefined, '', 'invalid?bcc=other@example.org']) {
+    assert.doesNotMatch(render(address), /mailto:/)
+    assert.match(render(address), /invitation/)
+  }
+  assert.match(render('help@example.org'), /mailto:help@example.org\?subject=Shotclock%20access%20request/)
+})
+
+test('focus and restored sessions recheck only active access queries', async () => {
+  const client = makeQueryClient()
+  const calls = []
+  const paths = ['organizations', 'scorekeeping/games', 'games/a/live', 'games/a/live/events', 'leagues/b/seasons']
+  const cleanup = paths.map((path) => {
+    const queryKey = ['league', path]
+    client.setQueryData(queryKey, {})
+    return new QueryObserver(client, { queryKey, queryFn: async () => { calls.push(path); return {} }, refetchOnMount: false }).subscribe(() => {})
+  })
+  await session.recheckAccess(client)
+  assert.deepEqual(calls, paths.slice(0, 3))
+  cleanup.forEach((unsubscribe) => unsubscribe())
+  client.clear()
+})
+
+test('a denied live write clears stale data and redirects without acknowledging queued work', async () => {
+  for (const status of [403, 404]) {
+    const client = makeQueryClient()
+    const redirects = []
+    const gameId = 'game'
+    const path = 'games/game/live'
+    const values = new Map()
+    const storage = { getItem: (key) => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) }
+    const queued = [{ type: 'void', eventId: 'one' }, { type: 'void', eventId: 'two' }]
+    scoring.saveOutbox(gameId, queued, storage)
+    const { leagueRequest } = load('lib/league-client.ts', {
+      '@/lib/client-session': session, '@/lib/league-cache': {}, '@/lib/live-outbox': outbox, '@/lib/organization-selection': selection,
+    }, {
+      window: { location: { replace: (url) => redirects.push(url) } },
+      fetch: async () => Response.json(status === 403 ? { code: 'ORGANIZATION_SUSPENDED' } : {}, { status }),
+    })
+    const states = []
+    const { useLiveOutbox: runOutbox } = load('lib/use-live-outbox.ts', {
+      react: {
+        useSyncExternalStore: () => true,
+        useState: (value) => [typeof value === 'function' ? value() : value, (next) => states.push(next)],
+        useEffect: (effect) => effect(), useCallback: (fn) => fn, useRef: (current) => ({ current }),
+      },
+      sonner: { toast: { error: assert.fail } },
+      '@/lib/live-request': { liveRequest: leagueRequest },
+      '@/lib/live-scoring': { ...scoring, readOutbox: () => scoring.readOutbox(gameId, storage), saveOutbox: assert.fail },
+      '@/lib/live-outbox': outbox,
+    })
+    client.setQueryData(['league', path], { version: 1 })
+    client.setQueryData(['league', path + '/events'], [])
+    runOutbox({ gameId, device: 'device', client, enabled: true })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(redirects, ['/scorekeeping?access=changed'])
+    assert.equal(client.getQueryCache().getAll().length, 0)
+    assert.ok(states.includes(true))
+    assert.deepEqual(scoring.readOutbox(gameId, storage), queued)
+  }
+})
+
+test('an authenticated invitation can retry once after refresh and never retries a refusal', async () => {
+  const paths = []
+  const { withSession } = load('lib/client-session.ts', {}, {
+    navigator: { locks: { request: async (key, run) => { assert.equal(key, 'shotclock-refresh'); return run() } } },
+    fetch: async (path) => {
+      paths.push(path)
+      return new Response('{}', { status: path === '/api/auth/me' ? 401 : 200 })
+    },
+  })
+  const client = makeQueryClient()
+  let attempts = 0
+  const result = await withSession(client, async () => Response.json({}, { status: ++attempts === 1 ? 401 : 200 }))
+  assert.equal(attempts, 2)
+  assert.equal(result.status, 200)
+  assert.equal((await withSession(client, async () => Response.json({}, { status: 403 }))).status, 403)
+  assert.deepEqual(paths, ['/api/auth/me', '/api/auth/refresh'])
+  client.clear()
+})
+
+test('the invitation screen binds account creation to the invited email and gates existing accounts', () => {
+  let data = { type: 'onboarding', email: 'invited@example.org', organizationName: 'Club', status: 'pending', accountExists: false }
+  const { InvitationAccept } = load('components/invitation-accept.tsx', {
+    react: { ...require('react'), useSyncExternalStore: () => true },
+    'next/link': { default: 'a' }, 'next/navigation': { useRouter: () => ({}) },
+    '@tanstack/react-query': { useQuery: () => ({ isSuccess: true, data }), useQueryClient: () => ({}) },
+    '@/components/app-providers': { AccessLink: () => null },
+    '@/components/ui/alert': { Alert: 'div', AlertTitle: 'h2', AlertDescription: 'p' },
+    '@/components/ui/button': { Button: ({ children }) => createElement('button', {}, children) },
+    '@/components/ui/field': { Field: 'div', FieldDescription: 'p', FieldLabel: 'label' },
+    '@/components/ui/input': { Input: 'input' }, '@/components/ui/skeleton': {},
+    '@/components/session-actions': { useSignOut: () => ({}) },
+    '@/lib/client-session': session, '@/lib/league-cache': {}, '@/lib/organization-selection': selection,
+    '@/lib/pending-invitation': {}, '@/lib/session-freshness': {}, '@/lib/ui-slice': {},
+    '@/lib/store-hooks': { useAppDispatch: () => () => {} },
+  }, { URLSearchParams, window: { location: { hash: '#token=example' } } })
+  const render = (signedInEmail = null) => renderToStaticMarkup(createElement(InvitationAccept, { signedInEmail, restoring: false }))
+  const signup = render()
+  assert.match(signup, /Set up Club/)
+  assert.match(signup, /readOnly=""/i)
+  assert.match(signup, /autocomplete="new-password"/i)
+  assert.doesNotMatch(signup, /name="email"|#token=/)
+  data = { ...data, type: 'transfer', accountExists: true }
+  assert.match(render(), /Sign in to accept/)
+  assert.match(render('wrong@example.org'), /Sign out and continue/)
+  assert.doesNotMatch(render('wrong@example.org'), /Accept invitation/)
+  assert.match(render(data.email), /Take ownership of Club/)
+  assert.match(render(data.email), /Accept invitation/)
+  data = { ...data, type: 'scorekeeper', leagueName: 'League' }
+  assert.match(render(data.email), /Keep score for League/)
+  for (const status of ['suspended', 'accepted', 'revoked', 'expired']) {
+    data = { ...data, status }
+    assert.doesNotMatch(render(data.email), /Accept invitation|Create account and accept/)
+  }
+})

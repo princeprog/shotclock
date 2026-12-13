@@ -5,6 +5,11 @@ export function withoutSentItems(current: OutboxItem[], sent: OutboxItem[]) {
   return current.filter((item) => !sent.includes(item))
 }
 
+// Access failures are neither transient retries nor rejected plays to discard.
+export function liveAccessDenied(error: unknown) {
+  return !!error && typeof error === 'object' && 'status' in error && [401, 403, 404].includes(Number(error.status))
+}
+
 export function retryableLiveError(error: unknown) {
   const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 0
   return error instanceof TypeError || (error instanceof Error &&

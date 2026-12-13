@@ -5,7 +5,7 @@ import { ShotclockLogo } from '@/components/shotclock-logo'
 import { sessionState } from '@/lib/auth-server'
 
 // Scorekeepers land here; owners can open it too. It lists the games they can score.
-export default async function ScorekeepingPage() {
+export default async function ScorekeepingPage({ searchParams }: { searchParams: Promise<{ access?: string }> }) {
   const session = await sessionState()
   if (session.state === 'anonymous') redirect('/login')
   if (session.state === 'restore') return <RestoreSession />
@@ -21,7 +21,7 @@ export default async function ScorekeepingPage() {
           </div>
         </div>
       </header>
-      <ScorekeepingGames />
+      <ScorekeepingGames accessChanged={(await searchParams).access === 'changed'} />
     </div>
   )
 }

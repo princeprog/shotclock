@@ -6,13 +6,12 @@ import { usePathname, useRouter } from 'next/navigation'
 import { leagueRequest } from '@/lib/league-client'
 import { allowWorkspaceChange } from '@/lib/schedule-navigation-guard'
 import { organizationPickerUrl, shouldChooseOrganization } from '@/lib/organization-navigation'
-import { readOrganizationSelection, resolveSelectedOrganization, subscribeOrganizationSelection } from '@/lib/organization-selection'
+import { clearOrganizationSelection, type Organization, readOrganizationSelection, resolveSelectedOrganization, subscribeOrganizationSelection } from '@/lib/organization-selection'
 import { isLeavingWorkspace } from '@/lib/session-freshness'
 import { useAppDispatch, useAppSelector } from '@/lib/store-hooks'
-import { selectDivision, selectLeague, selectSeason } from '@/lib/ui-slice'
+import { selectOrganization, selectDivision, selectLeague, selectSeason } from '@/lib/ui-slice'
 import { parseWorkspaceSelection, readWorkspaceSelection, resolveWorkspaceDivision, resolveWorkspaceLeague, resolveWorkspaceSeason, saveWorkspaceSelection, subscribeWorkspaceSelection } from '@/lib/workspace-selection'
 
-type Organization = { id: string; name: string }
 type League = { id: string; name: string; location: string | null; time_zone?: string | null }
 type Season = { id: string; name: string; status: 'draft' | 'active' | 'completed'; start_date: string | null; end_date: string | null }
 type Division = { id: string; season_id: string; name: string; min_age: number | null; max_age: number | null }
@@ -25,14 +24,22 @@ function useWorkspaceValue() {
   const ui = useAppSelector((state) => state.ui)
   const storedOrganization = useSyncExternalStore(subscribeOrganizationSelection, readOrganizationSelection, () => '')
   const organizations = useQuery({ queryKey: ['league', 'organizations'], queryFn: () => leagueRequest<Organization[]>('organizations', client), retry: false })
-  const organization = resolveSelectedOrganization(organizations.data ?? [], ui.organizationId, storedOrganization)
+  const organization = organizations.isFetchedAfterMount && organizations.isSuccess
+    ? resolveSelectedOrganization(organizations.data, ui.organizationId, storedOrganization) : undefined
   const organizationId = organization?.id ?? ''
   useEffect(() => {
-    if (!shouldChooseOrganization(organizations.status, organizations.fetchStatus, !!organization)) return
-    if (!pathname.startsWith('/manage/') || isLeavingWorkspace()) return
+    if (!organizations.isFetchedAfterMount || !shouldChooseOrganization(organizations.status, organizations.fetchStatus, !!organization)) return
+    if (isLeavingWorkspace() || pathname === '/account') return
+    if (ui.organizationId || storedOrganization) {
+      clearOrganizationSelection()
+      dispatch(selectOrganization(''))
+      client.clear()
+      window.location.replace('/organizations')
+      return
+    }
     const { search, hash } = window.location
     router.replace(organizationPickerUrl(`${pathname}${search}${hash}`))
-  }, [organization, organizations.fetchStatus, organizations.status, pathname, router])
+  }, [organization, organizations.isFetchedAfterMount, organizations.fetchStatus, organizations.status, pathname, router, client, dispatch, ui.organizationId, storedOrganization])
   const getSnapshot = useCallback(() => readWorkspaceSelection(organizationId), [organizationId])
   const raw = useSyncExternalStore(subscribeWorkspaceSelection, getSnapshot, () => '')
   const saved = useMemo(() => parseWorkspaceSelection(raw), [raw])
@@ -94,6 +101,7 @@ function useWorkspaceValue() {
 const WorkspaceContext = createContext<ReturnType<typeof useWorkspaceValue> | null>(null)
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const value = useWorkspaceValue()
+  if (!value.organizations.isFetchedAfterMount) return <main role="status" className="p-6 text-sm text-muted-foreground">Checking organization access…</main>
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }
 export function useWorkspace() {
