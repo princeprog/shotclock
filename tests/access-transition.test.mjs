@@ -61,21 +61,26 @@ test('focus and restored sessions recheck only active access queries', async () 
   client.clear()
 })
 
-test('a denied live write clears stale data and redirects without acknowledging queued work', async () => {
+test('only the matching account can replay a shared tablet queue and denied writes preserve it', async () => {
   for (const status of [403, 404]) {
     const client = makeQueryClient()
     const redirects = []
+    const requests = []
     const gameId = 'game'
     const path = 'games/game/live'
     const values = new Map()
     const storage = { getItem: (key) => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) }
     const queued = [{ type: 'void', eventId: 'one' }, { type: 'void', eventId: 'two' }]
-    scoring.saveOutbox(gameId, queued, storage)
+    const userId = 'alice'
+    scoring.saveOutbox(gameId, userId, queued, storage)
     const { leagueRequest } = load('lib/league-client.ts', {
       '@/lib/client-session': session, '@/lib/league-cache': {}, '@/lib/live-outbox': outbox, '@/lib/organization-selection': selection,
     }, {
       window: { location: { replace: (url) => redirects.push(url) } },
-      fetch: async () => Response.json(status === 403 ? { code: 'ORGANIZATION_SUSPENDED' } : {}, { status }),
+      fetch: async (url) => {
+        requests.push(url)
+        return Response.json(status === 403 ? { code: 'ORGANIZATION_SUSPENDED' } : {}, { status })
+      },
     })
     const states = []
     const { useLiveOutbox: runOutbox } = load('lib/use-live-outbox.ts', {
@@ -85,18 +90,30 @@ test('a denied live write clears stale data and redirects without acknowledging 
         useEffect: (effect) => effect(), useCallback: (fn) => fn, useRef: (current) => ({ current }),
       },
       sonner: { toast: { error: assert.fail } },
-      '@/lib/live-request': { liveRequest: leagueRequest },
-      '@/lib/live-scoring': { ...scoring, readOutbox: () => scoring.readOutbox(gameId, storage), saveOutbox: assert.fail },
+      '@/lib/live-request': { liveRequest: (path, client, user, method, body) => leagueRequest(path, client, method, body) },
+      '@/lib/live-scoring': { ...scoring, legacyOutboxCount: (game) => scoring.legacyOutboxCount(game, storage), readOutbox: (game, user) => scoring.readOutbox(game, user, storage), saveOutbox: assert.fail },
       '@/lib/live-outbox': outbox,
     })
-    client.setQueryData(['league', path], { version: 1 })
+    // Bob claims the same device. Neither Alice's queue nor an old game-only queue may replay.
+    storage.setItem('shotclock:live-outbox:game', JSON.stringify(queued))
+    const claimed = { version: 1, gameId, status: 'live', scorer: { userId: 'bob', deviceId: 'device' } }
+    client.setQueryData(['league', path, 'bob'], claimed)
+    const bob = runOutbox({ gameId, userId: 'bob', device: 'device', client, enabled: true })
+    assert.deepEqual(bob.outbox, [])
+    assert.equal(bob.legacyCount, 2)
+    // Even a stale enabled flag cannot send Alice's queue while the snapshot identifies Bob.
+    client.setQueryData(['league', path, userId], claimed)
+    runOutbox({ gameId, userId, device: 'device', client, enabled: true })
+    assert.deepEqual(requests, [])
+    client.setQueryData(['league', path, userId], { ...claimed, scorer: { userId, deviceId: 'device' } })
     client.setQueryData(['league', path + '/events'], [])
-    runOutbox({ gameId, device: 'device', client, enabled: true })
+    runOutbox({ gameId, userId, device: 'device', client, enabled: true })
     await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(requests, ['/api/league/games/game/live/events/one/void'])
     assert.deepEqual(redirects, ['/scorekeeping?access=changed'])
     assert.equal(client.getQueryCache().getAll().length, 0)
     assert.ok(states.includes(true))
-    assert.deepEqual(scoring.readOutbox(gameId, storage), queued)
+    assert.deepEqual(scoring.readOutbox(gameId, userId, storage), queued)
   }
 })
 

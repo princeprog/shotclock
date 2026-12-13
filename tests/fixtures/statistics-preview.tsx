@@ -11,6 +11,7 @@ type Control = {
   state: LiveState; now: () => number; online: (value: boolean) => void; takeover: () => void
 }
 declare global { interface Window { statsTest: Control } }
+const userId = 'test-scorer'
 const gameId = 'statistics-fixture'
 const storageKey = 'shotclock:test:stats-server'
 
@@ -23,7 +24,7 @@ function install() {
     seasonName: 'Test', divisionName: 'Open', venueName: 'Test court', timeZone: 'Asia/Manila', seasonStatus: 'active',
     format: { periodCount: 4, periodMinutes: 10, overtimeMinutes: 5, bonusFouls: 5 }, period: 1,
     home: team('Home'), away: team('Away'), periodScores: [{ period: 1, home: 0, away: 0 }], finalScore: null, bestPlayer: null, plays: [],
-    scorer: { deviceId: deviceId(), name: 'Test scorer' }, live: true,
+    scorer: { userId, deviceId: deviceId(), name: 'Test scorer' }, live: true,
   }
   const control: Control = {
     offline: false, failure: 0, delay: 0, requests: [], state: JSON.parse(localStorage.getItem(storageKey) ?? 'null') ?? initial, now,
@@ -33,6 +34,7 @@ function install() {
       window.dispatchEvent(new Event(value ? 'online' : 'offline'))
     },
     takeover: () => {
+      control.state.scorer = { userId: 'other-scorer', deviceId: deviceId(), name: 'Other scorer' }
       control.state.version++
       persist()
     },
@@ -55,6 +57,11 @@ function install() {
       else options?.signal?.addEventListener('abort', abort, { once: true })
     })
     if (control.failure) return Response.json({ error: 'Simulated server failure' }, { status: control.failure })
+    if (method === 'POST' && path.endsWith('/claim')) {
+      control.state.scorer = { userId, deviceId: deviceId(), name: 'Test scorer' }
+      control.state.version++
+      persist()
+    }
     if (method === 'GET' && path.endsWith('/events')) return Response.json(control.state.plays)
     if (method === 'POST' && /\/(events|participation|correct|void)$/.test(path)) {
       const target = control.state.plays.find((play) => path.includes(play.id))
@@ -89,5 +96,5 @@ export default function StatisticsPreview() {
   const [ready, setReady] = useState(false)
   useEffect(() => { const cleanup = install(); queueMicrotask(() => setReady(true)); return cleanup }, [])
   if (!ready) return <p>Preparing statistics fixture…</p>
-  return <ScorekeeperConsole gameId={gameId} />
+  return <ScorekeeperConsole gameId={gameId} userId={userId} />
 }

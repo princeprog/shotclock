@@ -4,7 +4,7 @@ import type { LiveState } from '@/lib/live-scoring'
 import { acceptLiveReading } from '@/lib/live-timing'
 
 // Client-only receipt metadata travels with the cached snapshot, including mutation responses.
-export async function liveRequest(path: string, client: QueryClient, method = 'GET', body?: unknown): Promise<LiveState> {
+export async function liveRequest(path: string, client: QueryClient, userId: string, method = 'GET', body?: unknown): Promise<LiveState> {
   const sentAt = performance.now()
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 10000)
@@ -13,7 +13,7 @@ export async function liveRequest(path: string, client: QueryClient, method = 'G
     const result = await leagueRequest<LiveState>(path, client, method, body, { signal: controller.signal, onResponse: () => { receivedAt = performance.now() } })
     const fresh = { ...result, timing: { receivedAt, roundTripMs: receivedAt - sentAt } }
     const root = path.match(/^games\/[^/]+\/live/)?.[0] ?? path
-    return acceptLiveReading(client.getQueryData<LiveState>(['league', root]), fresh)
+    return acceptLiveReading(client.getQueryData<LiveState>(['league', root, userId]), fresh)
   } finally {
     clearTimeout(timeout)
   }
