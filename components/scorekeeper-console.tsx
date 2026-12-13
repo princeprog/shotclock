@@ -5,6 +5,11 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDownIcon, ChevronRightIcon, ListOrderedIcon, ClipboardListIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { ClockPanel } from '@/components/clock-console'
+import { VenueDisplays } from '@/components/venue-displays'
+import { useLiveUpdates } from '@/lib/use-venue-clock'
+import { clockKey, clockTime, playTime, readCommands } from '@/lib/clock-queue'
+import { reading } from '@/lib/timers'
 import { PeriodReview } from '@/components/period-review'
 import { periodTransition } from '@/lib/period-review'
 import { PlayHistory } from '@/components/play-history'
@@ -55,6 +60,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     queryFn: () => liveRequest(path, client, userId) })
   // Never replay the outbox based on a previous visit's cached device assignment.
   const saved = live.isFetchedAfterMount && !liveAccessDenied(live.error) ? live.data : undefined
+  useLiveUpdates(gameId,userId,saved?.status==='live')
   const isScorer = isCurrentScorer(saved, gameId, userId, device)
   const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
   const view = saved ? withPending(saved, outbox) : null
@@ -100,7 +106,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     if (kind !== 'timeout' && (!player || fouledOut(player) || player.participation === 'dnp')) return
     const id = crypto.randomUUID()
     setFreshPlayId(id)
-    enqueue({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(kind !== 'timeout' && selected ? { rosterId: selected.rosterId } : {}), period: view.period, clockMs: null, recordedAt: new Date().toISOString() } })
+    enqueue({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(kind !== 'timeout' && selected ? { rosterId: selected.rosterId } : {}), period: view.period, clockMs: playTime(view,userId,device), recordedAt: new Date().toISOString() } })
     if (!keepSelected && kind !== 'timeout') setSelected(null)
   }
   // An unsent play is simply removed from the queue; a sent one is undone on the server.
@@ -122,6 +128,16 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     : !online ? 'Reconnect before ending the period.'
     : outbox.length ? `Saving ${outbox.length} changes. Wait for all statistics to sync.`
     : live.isError ? 'Refresh the game before continuing.' : null
+  function confirmPeriod(){
+    if(!view || busy || reviewBlocked) return
+    const timing=view.timing
+    if(!timing) return direct.mutate({action:transition.action,body:{}})
+    if(readCommands(clockKey(userId,gameId,device)).length) return toast.error('Sync the clock before continuing.')
+    const remaining=reading(timing,clockTime(view))
+    if(remaining.timeout || (remaining.game && timing.game.since!==null)) return toast.error('Pause the clock and end the timeout first.')
+    if(remaining.game && !window.confirm('Time remains on the clock. End this period early?'))return
+    direct.mutate({action:transition.action,body:{revision:timing.revision,early:remaining.game>0}})
+  }
   function openReview() { setReviewedPeriod(view!.period); setDialog(transition.action) }
 
 
@@ -140,10 +156,12 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
         </div>
         <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem}
           receivedAt={saved.receipt?.receivedAt} />
+        {isLive && view.timingAvailable && <VenueDisplays gameId={gameId}/>}
         {isLive && <Button variant="outline" className="min-h-11 px-3" onClick={() => setBoxOpen(true)}><ListOrderedIcon aria-hidden="true" data-icon="inline-start" />Box score</Button>}
       </div>
     </header>
     <div className="mx-auto flex w-full max-w-[88rem] flex-col gap-4 px-3 py-4 sm:px-6 lg:gap-5 lg:px-8 lg:py-5">
+    {isLive && view.timing && <ClockPanel game={view} user={userId} device={device} compact/>}
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
 
     {isScorer && legacyCount > 0 && <Alert>
@@ -211,7 +229,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !direct.isPending) setDialog(null) }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         {(dialog === 'period' || dialog === 'finish') && <PeriodReview view={view} pending={direct.isPending} blocked={reviewBlocked}
-          onCancel={() => setDialog(null)} onConfirm={() => { if (!reviewBlocked && !busy) direct.mutate({ action: transition.action, body: {} }) }} />}
+          onCancel={() => setDialog(null)} onConfirm={confirmPeriod} />}
         {dialog === 'recover' && <Confirm title="Recover these changes as yours?" body="The original account is unknown. Confirm only if you recorded these changes. They will sync to this game under your account." action="Recover and sync" pending={live.isFetching} onConfirm={() => void confirmRecovery()} onCancel={() => setDialog(null)} />}
         {dialog === 'claim' && <Confirm title="Take over scoring?" body="Only your account on this device will be able to record plays. The previous scorer will lose control." action="Take over" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'claim', body: {} })} onCancel={() => setDialog(null)} />}
       </DialogContent>

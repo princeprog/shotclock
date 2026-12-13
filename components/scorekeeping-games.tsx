@@ -1,6 +1,7 @@
 'use client'
 
 import { AccessLink } from '@/components/app-providers'
+import { VenueDisplays } from '@/components/venue-displays'
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -39,6 +40,7 @@ export type ScorekeepingGame = {
   live_away_score: number | null
   period: number | null
   period_count: number | null
+  timing_mode?: 'stats' | 'game' | 'both' | null
 }
 
 const GAME_LIMIT = 50
@@ -108,6 +110,11 @@ function GameRow({ game, showLeague, lead }: { game: ScorekeepingGame; showLeagu
     </div>
     <GameDetails game={game} showLeague={showLeague} className="hidden md:flex md:flex-col md:items-start" />
     <ScoreAction game={game} />
+    {live && <div className="col-span-full mt-3 flex flex-wrap items-center gap-2">
+      <span className="mr-auto text-xs text-muted-foreground">{game.timing_mode==='both'?'Game + shot clock':game.timing_mode==='game'?'Game clock':'Statistics only'}</span>
+      {game.timing_mode && game.timing_mode!=='stats' && <Button size="sm" variant="outline" nativeButton={false} render={<Link href={'/scorekeeping/games/'+game.id+'/clock'}/>}>Clock control</Button>}
+      <VenueDisplays gameId={game.id}/>
+    </div>}
   </li>
 }
 
