@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { usePathname, useRouter } from 'next/navigation'
 import { leagueRequest } from '@/lib/league-client'
@@ -24,6 +24,15 @@ function useWorkspaceValue() {
   const ui = useAppSelector((state) => state.ui)
   const storedOrganization = useSyncExternalStore(subscribeOrganizationSelection, readOrganizationSelection, () => '')
   const organizations = useQuery({ queryKey: ['league', 'organizations'], queryFn: () => leagueRequest<Organization[]>('organizations', client), retry: false })
+  // Mount already checks access. Revalidate later routes without resetting the shell.
+  const previousPath = useRef(pathname)
+  const { refetch } = organizations
+  useEffect(() => {
+    if (previousPath.current === pathname) return
+    previousPath.current = pathname
+    void refetch({ cancelRefetch: false })
+  }, [pathname, refetch])
+
   const organization = organizations.isFetchedAfterMount && organizations.isSuccess
     ? resolveSelectedOrganization(organizations.data, ui.organizationId, storedOrganization) : undefined
   const organizationId = organization?.id ?? ''

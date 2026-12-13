@@ -20,7 +20,8 @@ import type { AuthUser } from "@/lib/auth-server"
 export function AppSidebar({ user, ...props }: React.ComponentProps<typeof Sidebar> & { user: AuthUser }) {
   const pathname = usePathname()
   const { organization, organizations } = useWorkspace()
-  const { isMobile, state } = useSidebar()
+  const { isMobile, state, setOpenMobile } = useSidebar()
+  useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
   const { signOut, pending, error } = useSignOut()
   useEffect(() => { if (error && state === 'collapsed' && !isMobile) toast.error(error) }, [error, state, isMobile])
   const name = user.name?.trim()

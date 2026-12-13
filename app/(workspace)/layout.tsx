@@ -11,7 +11,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { sessionState } from "@/lib/auth-server"
 
-export async function AuthenticatedShell({ children }: { children: ReactNode }) {
+export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
   const session = await sessionState()
   if (session.state === "anonymous") redirect("/login")
   if (session.state === "restore") return <RestoreSession />
