@@ -1,3 +1,5 @@
+import type { Timers } from './timers'
+export type GameTiming = Timers & { serverNow:number;epoch:number;revision:number;changedAt:number;operator:{userId:string;deviceId:string;name:string;seenAt:string|null}|null }
 // Shapes returned by the live scoring API and the device-side queue of changes waiting to be sent.
 export type PlayKind = 'points' | 'rebound' | 'assist' | 'steal' | 'block' | 'turnover' | 'foul' | 'timeout'
 export type Participation = 'played' | 'dnp' | 'unmarked'
@@ -8,7 +10,9 @@ export type LiveTeam = { seasonTeamId: string | null; name: string; score: numbe
 export type LivePlay = { revision?: number; corrections?: PlayCorrection[]; id: string; sequence: number; kind: PlayKind | 'period_end'; points: number | null; seasonTeamId: string | null; rosterId: string | null; player: string | null; period: number; clockMs: number | null; voided: boolean; pending?: boolean }
 export type LiveState = {
   // Browser-only measurements; never sent back to the API or persisted with plays.
-  timing?: { receivedAt: number; roundTripMs: number }
+  timingAvailable?: boolean
+  timing?: GameTiming | null
+  receipt?: { receivedAt: number; roundTripMs: number }
   gameId: string
   status: 'scheduled' | 'live' | 'completed'
   version: number

@@ -4,10 +4,10 @@ import { isTrustedMutation } from '@/lib/auth-security'
 
 const uuid = '[0-9a-fA-F-]{36}'
 const routes: Record<string, RegExp[]> = {
-  GET: [new RegExp(`^(organizations|organizations/${uuid}|organizations/${uuid}/(leagues|seasons|teams|team-seasons|venues|players)|leagues/${uuid}|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}|seasons/${uuid}/(teams|games|standings|dashboard|divisions|schedule/status)|teams/${uuid}|season-teams/${uuid}(/roster)?|games/${uuid}/schedule-history|divisions/${uuid}/schedule/status|leagues/${uuid}/scorekeepers|scorekeeping/games|games/${uuid}/live(/events)?)$`)],
-  POST: [new RegExp(`^(organizations/${uuid}/(leagues|players|players/${uuid}/fork)|(leagues|seasons)/${uuid}/(archive|restore)|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}/(status|teams|games|divisions)|season-teams/${uuid}/roster|games/${uuid}/(score|forfeit)|divisions/${uuid}/(schedule|playoffs)(/preview)?|seasons/${uuid}/schedule(/preview)?|seasons/${uuid}/schedule/(estimate|validate|suggest)|seasons/${uuid}/schedule/calendar|leagues/${uuid}/invitations|games/${uuid}/live/(start|claim|events|participation|period|finish|reopen)|games/${uuid}/live/events/${uuid}/(void|correct))$`)],
+  GET: [new RegExp(`^(organizations|organizations/${uuid}|organizations/${uuid}/(leagues|seasons|teams|team-seasons|venues|players)|leagues/${uuid}|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}|seasons/${uuid}/(teams|games|standings|dashboard|divisions|schedule/status)|teams/${uuid}|season-teams/${uuid}(/roster)?|games/${uuid}/schedule-history|divisions/${uuid}/schedule/status|leagues/${uuid}/scorekeepers|scorekeeping/games|games/${uuid}/live(/(events|displays|stream))?)$`)],
+  POST: [new RegExp(`^(organizations/${uuid}/(leagues|players|players/${uuid}/fork)|(leagues|seasons)/${uuid}/(archive|restore)|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}/(status|teams|games|divisions)|season-teams/${uuid}/roster|games/${uuid}/(score|forfeit)|divisions/${uuid}/(schedule|playoffs)(/preview)?|seasons/${uuid}/schedule(/preview)?|seasons/${uuid}/schedule/(estimate|validate|suggest)|seasons/${uuid}/schedule/calendar|leagues/${uuid}/invitations|games/${uuid}/live/(start|claim|events|participation|period|finish|reopen|displays|clock/(commands|claim|release|heartbeat))|games/${uuid}/live/events/${uuid}/(void|correct))$`)],
   PATCH: [new RegExp(`^((organizations|leagues|seasons|teams|season-teams|rosters|games|venues|divisions|players)/${uuid}|leagues/${uuid}/publication)$`)],
-  DELETE: [new RegExp(`^((divisions|season-teams|rosters|games|teams|venues|leagues|seasons|invitations|league-members)/${uuid}|organizations/${uuid}/players/${uuid})$`)],
+  DELETE: [new RegExp(`^(games/${uuid}/live/displays/${uuid}|(divisions|season-teams|rosters|games|teams|venues|leagues|seasons|invitations|league-members)/${uuid}|organizations/${uuid}/players/${uuid})$`)],
 }
 
 async function readBoundedBody(request: NextRequest, limit: number): Promise<string | null> {
@@ -58,6 +58,14 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
     }
   }
   try {
+    if (route.endsWith('/live/stream')) {
+      const { apiUrl } = await import('@/lib/auth-server')
+      const response = await fetch(apiUrl() + '/league/' + route, {
+        signal: request.signal, cache:'no-store', headers:{ authorization:'Bearer ' + access, accept:'text/event-stream' },
+      })
+      if (!response.ok) return new NextResponse(null,{ status:response.status })
+      return new NextResponse(response.body,{ headers:{'Content-Type':'text/event-stream','Cache-Control':'private, no-store','X-Accel-Buffering':'no'} })
+    }
     const query = request.method === 'GET' && new RegExp(`^(organizations|organizations/${uuid}/leagues|(leagues|organizations)/${uuid}/seasons|organizations/${uuid}/(teams|venues|players)|season-teams/${uuid}/roster|seasons/${uuid}/(games|teams|standings|dashboard))$`).test(route) ? request.nextUrl.search : ''
     const upstream = await apiFetch(`/league/${route}${query}`, { method: request.method, headers: { authorization: `Bearer ${access}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body })
     const data = await upstream.json().catch(() => ({})) as { message?: string | string[]; code?: string }

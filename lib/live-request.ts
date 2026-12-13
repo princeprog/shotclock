@@ -11,7 +11,7 @@ export async function liveRequest(path: string, client: QueryClient, userId: str
   try {
     let receivedAt = sentAt
     const result = await leagueRequest<LiveState>(path, client, method, body, { signal: controller.signal, onResponse: () => { receivedAt = performance.now() } })
-    const fresh = { ...result, timing: { receivedAt, roundTripMs: receivedAt - sentAt } }
+    const fresh = { ...result, receipt: { receivedAt, roundTripMs: receivedAt - sentAt } }
     const root = path.match(/^games\/[^/]+\/live/)?.[0] ?? path
     return acceptLiveReading(client.getQueryData<LiveState>(['league', root, userId]), fresh)
   } finally {

@@ -139,7 +139,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
           <p className="hidden text-sm text-muted-foreground md:block">{context}</p>
         </div>
         <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem}
-          receivedAt={saved.timing?.receivedAt} />
+          receivedAt={saved.receipt?.receivedAt} />
         {isLive && <Button variant="outline" className="min-h-11 px-3" onClick={() => setBoxOpen(true)}><ListOrderedIcon aria-hidden="true" data-icon="inline-start" />Box score</Button>}
       </div>
     </header>
