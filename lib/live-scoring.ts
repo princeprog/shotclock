@@ -1,3 +1,5 @@
+import type { Timers } from './timers'
+export type GameTiming = Timers & { operatorOffline:boolean;serverNow:number;epoch:number;revision:number;changedAt:number;operator:{userId:string;deviceId:string;name:string;seenAt:string|null}|null }
 // Shapes returned by the live scoring API and the device-side queue of changes waiting to be sent.
 export type PlayKind = 'points' | 'rebound' | 'assist' | 'steal' | 'block' | 'turnover' | 'foul' | 'timeout'
 export type Participation = 'played' | 'dnp' | 'unmarked'
@@ -8,7 +10,9 @@ export type LiveTeam = { seasonTeamId: string | null; name: string; score: numbe
 export type LivePlay = { revision?: number; corrections?: PlayCorrection[]; id: string; sequence: number; kind: PlayKind | 'period_end'; points: number | null; seasonTeamId: string | null; rosterId: string | null; player: string | null; period: number; clockMs: number | null; voided: boolean; pending?: boolean }
 export type LiveState = {
   // Browser-only measurements; never sent back to the API or persisted with plays.
-  timing?: { receivedAt: number; roundTripMs: number }
+  timingAvailable?: boolean
+  timing?: GameTiming | null
+  receipt?: { receivedAt: number; roundTripMs: number }
   gameId: string
   status: 'scheduled' | 'live' | 'completed'
   version: number
@@ -28,7 +32,7 @@ export type LiveState = {
   finalScore: { home: number; away: number } | null
   bestPlayer: (LivePlayer & { seasonTeamId: string | null; teamName: string }) | null
   plays: LivePlay[]
-  scorer: { deviceId: string; name: string | null } | null
+  scorer: { userId: string | null; deviceId: string; name: string | null } | null
   live: boolean
 }
 export type PendingPlay = { id: string; kind: PlayKind; points?: number; seasonTeamId: string; rosterId?: string; period: number; clockMs: number | null; recordedAt: string }
@@ -58,20 +62,50 @@ export function deviceId(storage = browserStorage(), create = () => crypto.rando
 }
 
 // Changes wait here, in order, until the API confirms them, so scoring continues while the gym's internet is down.
-// Retain the original statistics key across upgrades. Retired clock commands are ignored.
-const outboxKey = (gameId: string) => `shotclock:live-outbox:${gameId}`
-export function readOutbox(gameId: string, storage = browserStorage()): OutboxItem[] {
+export function isCurrentScorer(state: LiveState | undefined, gameId: string, userId: string, device: string) {
+  return !!userId && !!device && state?.gameId === gameId && state.status === 'live' && state.scorer?.userId === userId && state.scorer.deviceId === device
+}
+
+const legacyKey = (gameId: string) => `shotclock:live-outbox:${gameId}`
+const outboxKey = (gameId: string, userId: string) => `shotclock:live-outbox:${userId}:${gameId}`
+
+function readQueue(key: string, storage?: QueueStorage): OutboxItem[] {
   try {
-    const value: unknown = JSON.parse(storage?.getItem(outboxKey(gameId)) ?? '[]')
+    const value: unknown = JSON.parse(storage?.getItem(key) ?? '[]')
     return Array.isArray(value) ? value.filter((item) => item && ['play', 'void', 'participation', 'correct'].includes(item.type)) as OutboxItem[] : []
   } catch { return [] }
 }
 
-export function saveOutbox(gameId: string, items: OutboxItem[], storage = browserStorage()) {
+export function readOutbox(gameId: string, userId: string, storage = browserStorage()) {
+  return readQueue(outboxKey(gameId, userId), storage)
+}
+
+export function saveOutbox(gameId: string, userId: string, items: OutboxItem[], storage = browserStorage()) {
   try {
-    if (items.length) storage?.setItem(outboxKey(gameId), JSON.stringify(items))
-    else storage?.removeItem(outboxKey(gameId))
+    const key = outboxKey(gameId, userId)
+    if (items.length) storage?.setItem(key, JSON.stringify(items))
+    else storage?.removeItem(key)
   } catch { /* The queue stays in memory for this session. */ }
+}
+
+// Game-only queues have no reliable owner. They stay separate until the scorer explicitly claims them.
+export function legacyOutboxCount(gameId: string, storage = browserStorage()) {
+  return readQueue(legacyKey(gameId), storage).length
+}
+
+export function recoverLegacyOutbox(gameId: string, userId: string, device: string, state: LiveState | undefined, storage = browserStorage()) {
+  if (!storage || !isCurrentScorer(state, gameId, userId, device)) return null
+  const items = readQueue(legacyKey(gameId), storage)
+  const key = outboxKey(gameId, userId)
+  try {
+    if (!items.length || storage.getItem(key) !== null) return null
+    // Never remove the only persisted copy, even if quota or privacy settings block storage.
+    const serialized = JSON.stringify(items)
+    storage.setItem(key, serialized)
+    if (storage.getItem(key) !== serialized) return null
+    storage.removeItem(legacyKey(gameId))
+    return items
+  } catch { return null }
 }
 
 // The next request to send: consecutive plays go together (at most 100); other statistics changes go alone.

@@ -48,6 +48,7 @@ const trusted = { origin: 'http://localhost:3100', 'x-requested-with': 'Shotcloc
 test('gateway enforces origin and keeps rotating credentials in HTTP-only cookies', async () => {
   const { calls, call, close } = await gateway()
   try {
+    assert.equal((await call('POST', 'register', { headers: trusted, body: '{}' })).status, 404)
     const blocked = await call('POST', 'login', { headers: { ...trusted, origin: 'http://evil.example' }, body: '{}' })
     assert.equal(blocked.status, 403)
     assert.equal(calls.length, 0)
@@ -92,3 +93,83 @@ test('account actions forward the session, surface upstream messages and clear c
   } finally { await close() }
 })
 
+function accessGateway(reply) {
+  const calls = []
+  const mocks = {
+    '@/lib/auth-security': load('lib/auth-security.ts'),
+    '@/lib/auth-server': {
+      ACCESS_COOKIE: 'test-session', appOrigin: () => trusted.origin,
+      apiFetch: async (path, options) => {
+        calls.push({ path, authorization: options.headers.authorization, body: options.body && JSON.parse(options.body) })
+        return reply()
+      },
+    },
+  }
+  const invitations = load('app/api/invitations/[action]/route.ts', mocks)
+  const league = load('app/api/league/[...path]/route.ts', mocks)
+  function call(method, path, body, headers = trusted) {
+    const request = new NextRequest(trusted.origin + '/api/' + path, { method, headers, body: JSON.stringify(body) })
+    const [group, ...parts] = path.split('/')
+    const params = Promise.resolve({ action: parts[0], path: parts })
+    return (group === 'league' ? league : invitations)[method](request, { params })
+  }
+  return { calls, call }
+}
+
+const signedIn = { ...trusted, cookie: 'test-session=example' }
+
+test('invitation actions enforce origin, marker, session, JSON and bounded input', async () => {
+  const { calls, call } = accessGateway(() => Response.json({}))
+  for (const action of ['lookup', 'register', 'accept']) {
+    const path = 'invitations/' + action
+    assert.equal((await call('POST', path, {}, { ...signedIn, origin: 'https://elsewhere.test' })).status, 403)
+    assert.equal((await call('POST', path, {}, { ...signedIn, 'x-requested-with': '' })).status, 403)
+    assert.equal((await call('POST', path, {}, { ...signedIn, 'content-type': 'text/plain' })).status, 415)
+    assert.equal((await call('POST', path, { token: 'x'.repeat(8192) }, signedIn)).status, 413)
+    assert.equal((await call('POST', path, { token: null }, signedIn)).status, 400)
+  }
+  assert.equal((await call('POST', 'invitations/register', { token: 'sample' })).status, 400)
+  assert.equal((await call('POST', 'invitations/accept', { token: 'sample' })).status, 401)
+  assert.equal((await call('POST', 'invitations/other', {})).status, 404)
+  assert.equal(calls.length, 0)
+})
+
+test('all invitation types use the invited address and only accept receives a session', async () => {
+  for (const type of ['onboarding', 'transfer', 'scorekeeper']) {
+    const invitation = { type, organizationName: 'Club', email: 'invited@example.org', status: 'pending', accountExists: false }
+    const { calls, call } = accessGateway(() => Response.json({ ...invitation, organizationId: 'one', accessToken: 'must-be-filtered' }))
+    const input = { token: 'sample', password: 'a test password', name: ' Coach ', email: 'other@example.org' }
+    const lookup = await call('POST', 'invitations/lookup', input, signedIn)
+    assert.equal(lookup.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await lookup.json(), invitation)
+    for (const action of ['register', 'accept']) {
+      const result = await call('POST', 'invitations/' + action, input, signedIn)
+      assert.deepEqual(await result.json(), { type, organizationId: 'one' })
+    }
+    assert.deepEqual(calls, [
+      { path: '/invitations/lookup', authorization: undefined, body: { token: 'sample' } },
+      { path: '/invitations/register', authorization: undefined, body: { token: 'sample', name: 'Coach', password: input.password } },
+      { path: '/invitations/accept', authorization: 'Bearer example', body: { token: 'sample' } },
+    ])
+  }
+})
+
+test('organization gateway permits only rename and preserves scoped child writes', async () => {
+  const { call, calls } = accessGateway(() => Response.json({ ok: true }))
+  const org = 'league/organizations/11111111-1111-4111-8111-111111111111'
+  for (const [method, path] of [['POST', 'league/organizations'], ['POST', org + '/archive'], ['POST', org + '/restore'], ['DELETE', org], ['POST', 'league/invitations/accept']]) {
+    assert.equal((await call(method, path, {}, signedIn)).status, 404)
+  }
+  assert.equal((await call('PATCH', org, { name: 'New', suspended_at: null }, signedIn)).status, 400)
+  assert.equal(calls.length, 0)
+  assert.equal((await call('PATCH', org, { name: 'New' }, signedIn)).status, 200)
+  assert.equal((await call('POST', org + '/leagues', { name: 'League' }, signedIn)).status, 200)
+})
+
+test('suspension has a stable code through both gateways without upstream detail', async () => {
+  const { call } = accessGateway(() => Response.json({ code: 'ORGANIZATION_SUSPENDED', message: 'internal detail' }, { status: 403 }))
+  for (const response of [await call('GET', 'league/organizations', undefined, signedIn), await call('POST', 'invitations/accept', { token: 'sample' }, signedIn)]) {
+    assert.equal(response.status, 403)
+    assert.deepEqual(await response.json(), { code: 'ORGANIZATION_SUSPENDED', error: 'Organization access is suspended.' })
+  }
+})

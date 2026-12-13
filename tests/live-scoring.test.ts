@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deviceId, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
+import { deviceId, isCurrentScorer, legacyOutboxCount, recoverLegacyOutbox, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
 
 function memoryStorage() {
   const values = new Map<string, string>()
@@ -62,10 +62,10 @@ test('plays are sent together until an undo', () => {
 test('the queues and device ID survive a reload', () => {
   const storage = memoryStorage()
   const items = [play('1', 'foul', 'h', 'h1')]
-  saveOutbox('g', items, storage)
-  assert.deepEqual(readOutbox('g', storage), items)
-  saveOutbox('g', [], storage)
-  assert.deepEqual(readOutbox('g', storage), [])
+  saveOutbox('g', 'alice', items, storage)
+  assert.deepEqual(readOutbox('g', 'alice', storage), items)
+  saveOutbox('g', 'alice', [], storage)
+  assert.deepEqual(readOutbox('g', 'alice', storage), [])
   const id = deviceId(storage, () => '11111111-1111-4111-8111-111111111111')
   assert.equal(deviceId(storage, () => 'other'), id)
 })
@@ -135,9 +135,17 @@ test('upgrading a mixed offline queue retires clocks without losing statistics',
   storage.setItem('shotclock:live-outbox:g', JSON.stringify([
     { type: 'clock', running: true }, items[0], { type: 'shot-clock', running: true }, ...items.slice(1),
   ]))
-  assert.deepEqual(readOutbox('g', storage), items)
-  saveOutbox('g', readOutbox('g', storage), storage)
-  assert.deepEqual(JSON.parse(storage.getItem('shotclock:live-outbox:g')!), items)
+  assert.equal(legacyOutboxCount('g', storage), 3)
+  assert.deepEqual(readOutbox('g', 'alice', storage), [])
+  const claimed = { ...state, scorer: { userId: 'alice', deviceId: 'tablet', name: null } }
+  assert.equal(recoverLegacyOutbox('g', 'bob', 'tablet', claimed, storage), null)
+  assert.equal(recoverLegacyOutbox('g', 'alice', 'phone', claimed, storage), null)
+  assert.equal(recoverLegacyOutbox('g', 'alice', 'tablet', claimed, { ...storage, setItem: () => { throw Error('quota') } }), null)
+  assert.equal(legacyOutboxCount('g', storage), 3)
+  assert.deepEqual(recoverLegacyOutbox('g', 'alice', 'tablet', claimed, storage), items)
+  assert.equal(storage.getItem('shotclock:live-outbox:g'), null)
+  assert.deepEqual(readOutbox('g', 'alice', storage), items)
+  assert.deepEqual(readOutbox('g', 'bob', storage), [])
 })
 
 test('statistics recorded without a venue time remain untimed', () => {
@@ -145,4 +153,26 @@ test('statistics recorded without a venue time remain untimed', () => {
   const view = withPending(state, [item])
   assert.equal(view.home.score, 12)
   assert.equal(view.plays[0].clockMs, null)
+})
+
+test('a shared tablet requires matching game, account and device and keeps every queue distinct', () => {
+  const storage = memoryStorage()
+  const alice = [play('alice-play', 'points', 'h', 'h1', 2)]
+  const bob = [play('bob-play', 'foul', 'a', 'a1')]
+  const claimed = { ...state, scorer: { userId: 'alice', deviceId: 'tablet', name: null } }
+  assert.equal(isCurrentScorer(claimed, 'g', 'alice', 'tablet'), true)
+  assert.equal(isCurrentScorer(claimed, 'g', 'bob', 'tablet'), false)
+  assert.equal(isCurrentScorer(claimed, 'other', 'alice', 'tablet'), false)
+  assert.equal(isCurrentScorer(claimed, 'g', 'alice', 'other'), false)
+  assert.equal(isCurrentScorer({ ...claimed, scorer: { ...claimed.scorer, userId: null } }, 'g', 'alice', 'tablet'), false)
+  saveOutbox('g', 'alice', alice, storage)
+  assert.deepEqual(readOutbox('g', 'bob', storage), [])
+  assert.deepEqual(readOutbox('other', 'alice', storage), [])
+  saveOutbox('g', 'bob', bob, storage)
+  assert.deepEqual(readOutbox('g', 'bob', storage), bob)
+  saveOutbox('g', 'bob', [], storage)
+  storage.setItem('shotclock:live-outbox:g', JSON.stringify(bob))
+  assert.equal(recoverLegacyOutbox('g', 'alice', 'tablet', claimed, storage), null)
+  assert.equal(legacyOutboxCount('g', storage), 1)
+  assert.deepEqual(readOutbox('g', 'alice', storage), alice)
 })

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { acceptLiveReading } from '../lib/live-timing.ts'
-import { retryableLiveError, withoutSentItems } from '../lib/live-outbox.ts'
+import { liveAccessDenied, retryableLiveError, withoutSentItems } from '../lib/live-outbox.ts'
 
 test('late polls cannot overwrite newer saved statistics', () => {
   const saved = { version: 5, score: 12 }
@@ -18,4 +18,11 @@ test('network and server failures retry; rejected statistics do not', () => {
   assert.equal(retryableLiveError({ status: 503 }), true)
   assert.equal(retryableLiveError({ status: 429 }), true)
   assert.equal(retryableLiveError({ status: 400 }), false)
+})
+
+test('revocation and suspension must pause the queue before retry or discard logic', () => {
+  for (const status of [401, 403, 404]) assert.equal(liveAccessDenied({ status }), true)
+  for (const error of [{ status: 400 }, { status: 409 }, { status: 429 }, new TypeError('Failed to fetch')]) {
+    assert.equal(liveAccessDenied(error), false)
+  }
 })

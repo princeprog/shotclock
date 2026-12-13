@@ -4,10 +4,10 @@ import { isTrustedMutation } from '@/lib/auth-security'
 
 const uuid = '[0-9a-fA-F-]{36}'
 const routes: Record<string, RegExp[]> = {
-  GET: [new RegExp(`^(organizations|organizations/${uuid}|organizations/${uuid}/(leagues|seasons|teams|team-seasons|venues|players)|leagues/${uuid}|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}|seasons/${uuid}/(teams|games|standings|dashboard|divisions|schedule/status)|teams/${uuid}|season-teams/${uuid}(/roster)?|games/${uuid}/schedule-history|divisions/${uuid}/schedule/status|leagues/${uuid}/scorekeepers|scorekeeping/games|games/${uuid}/live(/events)?)$`)],
-  POST: [new RegExp(`^(organizations|organizations/${uuid}/(leagues|players|players/${uuid}/fork|archive|restore)|(leagues|seasons)/${uuid}/(archive|restore)|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}/(status|teams|games|divisions)|season-teams/${uuid}/roster|games/${uuid}/(score|forfeit)|divisions/${uuid}/(schedule|playoffs)(/preview)?|seasons/${uuid}/schedule(/preview)?|seasons/${uuid}/schedule/(estimate|validate|suggest)|seasons/${uuid}/schedule/calendar|leagues/${uuid}/invitations|invitations/accept|games/${uuid}/live/(start|claim|events|participation|period|finish|reopen)|games/${uuid}/live/events/${uuid}/(void|correct))$`)],
+  GET: [new RegExp(`^(organizations|organizations/${uuid}|organizations/${uuid}/(leagues|seasons|teams|team-seasons|venues|players)|leagues/${uuid}|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}|seasons/${uuid}/(teams|games|standings|dashboard|divisions|schedule/status)|teams/${uuid}|season-teams/${uuid}(/roster)?|games/${uuid}/schedule-history|divisions/${uuid}/schedule/status|leagues/${uuid}/scorekeepers|scorekeeping/games|games/${uuid}/live(/(events|displays|stream))?)$`)],
+  POST: [new RegExp(`^(organizations/${uuid}/(leagues|players|players/${uuid}/fork)|(leagues|seasons)/${uuid}/(archive|restore)|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}/(status|teams|games|divisions)|season-teams/${uuid}/roster|games/${uuid}/(score|forfeit)|divisions/${uuid}/(schedule|playoffs)(/preview)?|seasons/${uuid}/schedule(/preview)?|seasons/${uuid}/schedule/(estimate|validate|suggest)|seasons/${uuid}/schedule/calendar|leagues/${uuid}/invitations|games/${uuid}/live/(start|claim|events|participation|period|finish|reopen|displays|clock/(commands|claim|release|heartbeat))|games/${uuid}/live/events/${uuid}/(void|correct))$`)],
   PATCH: [new RegExp(`^((organizations|leagues|seasons|teams|season-teams|rosters|games|venues|divisions|players)/${uuid}|leagues/${uuid}/publication)$`)],
-  DELETE: [new RegExp(`^((divisions|season-teams|rosters|games|teams|venues|organizations|leagues|seasons|invitations|league-members)/${uuid}|organizations/${uuid}/players/${uuid})$`)],
+  DELETE: [new RegExp(`^(games/${uuid}/live/displays/${uuid}|(divisions|season-teams|rosters|games|teams|venues|leagues|seasons|invitations|league-members)/${uuid}|organizations/${uuid}/players/${uuid})$`)],
 }
 
 async function readBoundedBody(request: NextRequest, limit: number): Promise<string | null> {
@@ -34,7 +34,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   if (!access) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
   let body: string | undefined
   if (request.method !== 'GET') {
-    // Deletes normally have no body; the typed-name confirmation for organizations, leagues and seasons is sent as JSON.
+    // Deletes normally have no body; the typed-name confirmation for leagues and seasons is sent as JSON.
     if (request.method !== 'DELETE' || request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
       if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return NextResponse.json({ error: 'Invalid request' }, { status: 415 })
       const saveSchedule = request.method === 'POST' && new RegExp(`^(divisions|seasons)/${uuid}/(schedule|playoffs)(?:/validate)?$`).exec(route)
@@ -47,19 +47,35 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
       if (boundedBody === null) return NextResponse.json({ error: 'Request too large' }, { status: 413 })
       body = request.method === 'DELETE' && !boundedBody ? undefined : boundedBody
       if (body !== undefined) {
-        try { const parsed: unknown = JSON.parse(body); if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error() }
+        try {
+          const parsed: unknown = JSON.parse(body)
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error()
+          if (request.method === 'PATCH' && route.startsWith('organizations/') &&
+            (Object.keys(parsed).length !== 1 || !('name' in parsed) || typeof parsed.name !== 'string')) throw new Error()
+        }
         catch { return NextResponse.json({ error: 'Invalid request' }, { status: 400 }) }
       }
     }
   }
   try {
+    if (route.endsWith('/live/stream')) {
+      const { apiUrl } = await import('@/lib/auth-server')
+      const response = await fetch(apiUrl() + '/league/' + route, {
+        signal: request.signal, cache:'no-store', headers:{ authorization:'Bearer ' + access, accept:'text/event-stream' },
+      })
+      if (!response.ok) return new NextResponse(null,{ status:response.status })
+      return new NextResponse(response.body,{ headers:{'Content-Type':'text/event-stream','Cache-Control':'private, no-store','X-Accel-Buffering':'no'} })
+    }
     const query = request.method === 'GET' && new RegExp(`^(organizations|organizations/${uuid}/leagues|(leagues|organizations)/${uuid}/seasons|organizations/${uuid}/(teams|venues|players)|season-teams/${uuid}/roster|seasons/${uuid}/(games|teams|standings|dashboard))$`).test(route) ? request.nextUrl.search : ''
     const upstream = await apiFetch(`/league/${route}${query}`, { method: request.method, headers: { authorization: `Bearer ${access}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body })
-    const data = await upstream.json().catch(() => ({})) as { message?: string | string[] }
+    const data = await upstream.json().catch(() => ({})) as { message?: string | string[]; code?: string }
     if (!upstream.ok) {
       const status = upstream.status >= 500 ? 503 : upstream.status
+      if (status === 403 && data.code === 'ORGANIZATION_SUSPENDED') {
+        return NextResponse.json({ error: 'Organization access is suspended.', code: data.code }, { status, headers: { 'Cache-Control': 'no-store' } })
+      }
       const message = status === 400 || status === 409 ? (Array.isArray(data.message) ? data.message.join('. ') : data.message) : undefined
-      return NextResponse.json({ error: message || (status === 401 ? 'Not authenticated' : status === 404 ? 'Not found' : 'Service unavailable') }, { status, headers: { 'Cache-Control': 'no-store' } })
+      return NextResponse.json({ error: message || (status === 401 ? 'Not authenticated' : status === 403 ? 'Access denied' : status === 404 ? 'Not found' : 'Service unavailable') }, { status, headers: { 'Cache-Control': 'no-store' } })
     }
     if (upstream.status === 204) return new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
     return NextResponse.json(data, { status: upstream.status, headers: { 'Cache-Control': 'no-store' } })

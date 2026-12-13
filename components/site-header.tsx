@@ -1,8 +1,13 @@
+'use client'
+
+import { usePathname } from "next/navigation"
+import { workspaceTitle } from "@/lib/workspace-navigation"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
 
-export function SiteHeader({ title = "Overview" }: { title?: string }) {
+export function SiteHeader() {
+  const title = workspaceTitle(usePathname())
   return (
     <header className="flex min-h-(--header-height) shrink-0 items-center gap-2 border-b">
       <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-3 px-4 py-2 lg:px-6">

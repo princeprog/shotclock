@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clearOrganizationSelection, readOrganizationSelection, resolveSelectedOrganization, saveOrganizationSelection } from '../lib/organization-selection.ts'
+import { organizationAccess, clearOrganizationSelection, readOrganizationSelection, resolveSelectedOrganization, saveOrganizationSelection } from '../lib/organization-selection.ts'
 
 test('the selected organization survives a page reload and clears at sign-out', () => {
   const values = new Map<string, string>()
@@ -24,4 +24,20 @@ test('only uses the explicitly selected organization when it is still owned', ()
   assert.equal(resolveSelectedOrganization(organizations, 'a', 'b')?.name, 'A')
   assert.equal(resolveSelectedOrganization(organizations, '', ''), undefined)
   assert.equal(resolveSelectedOrganization(organizations, 'missing', 'b'), undefined)
+})
+
+test('only active organizations can be selected, including after suspension and restoration', () => {
+  const first = { id: 'a', name: 'A', suspended_at: null }
+  const second = { id: 'b', name: 'B', suspended_at: '2026-12-01' }
+  const scorekeeper = { leagues: [{ role: 'scorekeeper' }], suspendedCount: 0 }
+  assert.equal(resolveSelectedOrganization([first, second], 'b', 'a'), undefined)
+  assert.equal(resolveSelectedOrganization([first, second], '', 'b'), undefined)
+  assert.deepEqual(organizationAccess([first, second], scorekeeper), { destination: 'enter', active: [first], restricted: true })
+  assert.equal(organizationAccess([first, { ...second, suspended_at: null }]).destination, 'choose')
+  assert.equal(organizationAccess([second], scorekeeper).destination, 'scorekeeping')
+  assert.equal(organizationAccess([], scorekeeper).destination, 'scorekeeping')
+  assert.equal(organizationAccess([second], { leagues: [], suspendedCount: 0 }).destination, 'restricted')
+  assert.equal(organizationAccess([], { leagues: [], suspendedCount: 1 }).destination, 'restricted')
+  assert.equal(organizationAccess([]).destination, 'loading')
+  assert.equal(organizationAccess([], { leagues: [], suspendedCount: 0 }).destination, 'unassigned')
 })

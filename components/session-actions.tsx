@@ -22,7 +22,7 @@ export function RestoreSession() {
     let active = true
     refreshSession(queryClient).then((result) => {
       if (!active) return
-      if (result === 'restored') router.refresh()
+      if (result === 'restored') { queryClient.clear(); router.refresh() }
       else if (result === 'signed-out') router.replace('/login')
       else setError('The service is unavailable. Please try again.')
     }, () => { if (active) setError('The service is unavailable. Please try again.') })
@@ -40,14 +40,14 @@ export function ResumeSession({ children }: { children: ReactNode }) {
     let active = true
     refreshSession(queryClient).then((result) => {
       if (!active) return
-      if (result === 'restored') { router.replace(pathAfterSignIn()); router.refresh() } else setSignIn(true)
+      if (result === 'restored') { queryClient.clear(); router.replace(pathAfterSignIn()); router.refresh() } else setSignIn(true)
     }, () => { if (active) setSignIn(true) })
     return () => { active = false }
   }, [queryClient, router])
   return signIn ? children : <RestoringSession size="inline" />
 }
 
-export function useSignOut() {
+export function useSignOut(destination = '/login') {
   const router = useRouter()
   const queryClient = useQueryClient()
   const dispatch = useAppDispatch()
@@ -64,7 +64,7 @@ export function useSignOut() {
       publishSessionChange()
       dispatch(resetUi())
       clearOrganizationSelection()
-      router.replace('/login')
+      router.replace(destination)
       router.refresh()
     } catch { setError('Could not sign out. Please try again.') }
     finally { setPending(false) }

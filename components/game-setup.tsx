@@ -17,7 +17,7 @@ import type { LiveState, LiveTeam } from '@/lib/live-scoring'
 import { stageLabel } from '@/lib/season-overview'
 import styles from './game-setup.module.css'
 
-export type StartFormat = LiveState['format']
+export type StartFormat = LiveState['format'] & { timingMode?: string; fullSeconds?:number; shortSeconds?:number; timeoutSeconds?:number; controlClock?:boolean }
 const sides = ['home', 'away'] as const
 const panelClass = 'gap-0 rounded-xl border py-0 shadow-xs ring-0'
 
@@ -110,6 +110,11 @@ function RosterGroup({ team, side }: { team: LiveTeam; side: Side }) {
 
 function GameFormat({ view, pending, onStart }: { view: LiveState; pending: boolean; onStart: (format: StartFormat) => void }) {
   const [format, setFormat] = useState(view.format)
+  const [mode, setMode] = useState('stats')
+  const [full,setFull] = useState(24)
+  const [short,setShort] = useState(14)
+  const [seconds,setSeconds] = useState(60)
+  const [solo,setSolo] = useState(false)
   const unit = periodUnit(format.periodCount)
   const summary = [
     `${format.periodCount} × ${format.periodMinutes} min ${unit}`,
@@ -119,7 +124,8 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
   const setFormatValue = (name: keyof LiveState['format']) => (value: number) => setFormat((current) => ({ ...current, [name]: value }))
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    onStart(format)
+    onStart(mode === 'stats' ? format : { ...format, timingMode:mode, timeoutSeconds:seconds, controlClock:solo,
+      ...(mode === 'both' ? { fullSeconds:full, shortSeconds:Math.min(full,short) } : {}) })
   }
   return <Card className={panelClass}>
     <form onSubmit={submit}>
@@ -134,6 +140,25 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
           <Stepper id="format-overtime" label="Overtime minutes" value={format.overtimeMinutes} min={1} max={15} onChange={setFormatValue('overtimeMinutes')} />
           <Stepper id="format-bonus" label="Bonus after team fouls" value={format.bonusFouls} min={1} max={10} description="Team fouls per period" onChange={setFormatValue('bonusFouls')} />
         </FieldGroup>
+        {view.timingAvailable && <fieldset className="mt-5 grid gap-4 border-t pt-3">
+          <legend className="pr-3 text-sm font-semibold">Timing</legend>
+          <div className="flex flex-wrap gap-2">
+            {['Statistics only','Game clock','Game + shot clock'].map((label,i) => {
+              const value = ['stats','game','both'][i]
+              return <Button key={value} type="button" aria-pressed={mode===value} variant={mode===value?'default':'outline'} onClick={()=>setMode(value)}>{label}</Button>
+            })}
+          </div>
+          {mode !== 'stats' && <>
+            <FieldGroup className="grid gap-4 sm:grid-cols-2">
+              {mode==='both' && <>
+                <Stepper id="full-shot" label="Full reset (seconds)" value={full} min={1} max={120} onChange={setFull}/>
+                <Stepper id="short-shot" label="Short reset (seconds)" value={Math.min(full,short)} min={1} max={full} onChange={setShort}/>
+              </>}
+              <Stepper id="timeout-length" label="Timeout (seconds)" value={seconds} min={1} max={600} onChange={setSeconds}/>
+            </FieldGroup>
+            <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-5" checked={solo} onChange={e=>setSolo(e.target.checked)}/>Control clocks on this scoring device</label>
+          </>}
+        </fieldset>}
       </CardContent>
       <CardFooter className="flex-col items-stretch gap-3 border-t py-4 sm:flex-row sm:items-center sm:justify-between [.border-t]:pt-4">
         <p className="text-sm text-muted-foreground tabular-nums">{summary}</p>

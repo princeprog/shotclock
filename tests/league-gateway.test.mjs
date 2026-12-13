@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 const base = process.env.SHOTCLOCK_TEST_WEB_URL
 
 test('league gateway rejects cross-origin and unmarked writes before authentication', { skip: !base }, async () => {
-  const url = `${base}/api/league/organizations`
+  const url = `${base}/api/league/organizations/11111111-1111-4111-8111-111111111111/leagues`
   const body = JSON.stringify({ name: 'Example' })
   const headers = { 'content-type': 'application/json', 'x-requested-with': 'Shotclock' }
   assert.equal((await fetch(url, { method: 'POST', headers: { ...headers, origin: 'http://untrusted.example' }, body })).status, 403)
