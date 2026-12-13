@@ -22,7 +22,7 @@ type Display = {
   expiresAt: string;
 };
 
-export function VenueDisplays({ gameId }: { gameId: string }) {
+export function VenueDisplays({ gameId, published }: { gameId: string; published?:boolean }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [invite, setInvite] = useState<{ id: string; link: string } | null>(
@@ -42,6 +42,7 @@ export function VenueDisplays({ gameId }: { gameId: string }) {
     gcTime: 0,
   });
   async function issue(launch = false) {
+    if(launch && published){window.open(url+'?public=1','_blank','noopener,noreferrer');return}
     const tab = launch ? window.open("about:blank", "_blank") : null;
     if (tab) tab.opener = null;
     setPending(true);

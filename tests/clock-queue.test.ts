@@ -9,6 +9,7 @@ import {
 import { initialTimers, reading } from "../lib/timers.ts";
 const base = {
   ...initialTimers(600000, 60, 24, 14),
+  operatorOffline: false,
   serverNow: 1000,
   epoch: 3,
   revision: 0,

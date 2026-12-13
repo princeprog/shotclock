@@ -1,5 +1,5 @@
 import type { Timers } from './timers'
-export type GameTiming = Timers & { serverNow:number;epoch:number;revision:number;changedAt:number;operator:{userId:string;deviceId:string;name:string;seenAt:string|null}|null }
+export type GameTiming = Timers & { operatorOffline:boolean;serverNow:number;epoch:number;revision:number;changedAt:number;operator:{userId:string;deviceId:string;name:string;seenAt:string|null}|null }
 // Shapes returned by the live scoring API and the device-side queue of changes waiting to be sent.
 export type PlayKind = 'points' | 'rebound' | 'assist' | 'steal' | 'block' | 'turnover' | 'foul' | 'timeout'
 export type Participation = 'played' | 'dnp' | 'unmarked'

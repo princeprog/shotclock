@@ -40,6 +40,9 @@ export type ScorekeepingGame = {
   live_away_score: number | null
   period: number | null
   period_count: number | null
+  published?: boolean
+  displayEnabled?: boolean
+  clockStatus?: string
   timing_mode?: 'stats' | 'game' | 'both' | null
 }
 
@@ -111,9 +114,9 @@ function GameRow({ game, showLeague, lead }: { game: ScorekeepingGame; showLeagu
     <GameDetails game={game} showLeague={showLeague} className="hidden md:flex md:flex-col md:items-start" />
     <ScoreAction game={game} />
     {live && <div className="col-span-full mt-3 flex flex-wrap items-center gap-2">
-      <span className="mr-auto text-xs text-muted-foreground">{game.timing_mode==='both'?'Game + shot clock':game.timing_mode==='game'?'Game clock':'Statistics only'}</span>
+      <span className="mr-auto text-xs text-muted-foreground">{game.timing_mode==='both'?'Game + shot clock':game.timing_mode==='game'?'Game clock':'Statistics only'}{game.timing_mode && game.timing_mode!=='stats' && ' · '+game.clockStatus}</span>
       {game.timing_mode && game.timing_mode!=='stats' && <Button size="sm" variant="outline" nativeButton={false} render={<Link href={'/scorekeeping/games/'+game.id+'/clock'}/>}>Clock control</Button>}
-      <VenueDisplays gameId={game.id}/>
+      {game.displayEnabled && <VenueDisplays gameId={game.id} published={game.published}/>}
     </div>}
   </li>
 }

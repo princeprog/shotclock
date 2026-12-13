@@ -50,7 +50,7 @@ export function playTime(game: LiveState, user: string, device: string) {
   const mine =
     game.timing.operator?.userId === user &&
     game.timing.operator.deviceId === device;
-  if (!mine && performance.now() - game.receipt.receivedAt > 15000) return null;
+  if (!mine && (game.timing.operatorOffline || performance.now() - game.receipt.receivedAt > 15000)) return null;
   try {
     const state = mine
       ? project(game.timing, readCommands(clockKey(user, game.gameId, device)))

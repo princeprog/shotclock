@@ -70,7 +70,7 @@ export function ClockConsole({
           >
             Statistics
           </Button>
-          {game?.status === "live" && <VenueDisplays gameId={gameId} />}
+          {game?.status === "live" && game.timingAvailable && <VenueDisplays gameId={gameId} />}
         </div>
       </header>
       <div className="mx-auto max-w-5xl space-y-4 px-4 pt-5">
@@ -283,7 +283,7 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
     : (state.operator?.name ?? "Clock unclaimed");
   const status = (
     <span className="text-xs font-medium" role="status">
-      {!c.connected
+      {state.operatorOffline && !mine ? "Operator offline · check venue time" : !c.connected
         ? "Offline · local timing"
         : c.pending
           ? c.pending + " pending"
@@ -414,14 +414,14 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
           <div className="text-xs font-semibold tracking-[.18em] uppercase text-slate-300">
             Game clock
           </div>
-          <output
+          <div role="timer"
             className={
               "self-center text-[clamp(4rem,10vw,7rem)] leading-none font-bold tracking-tight tabular-nums " +
               (!current.game ? "text-red-400" : "")
             }
           >
             {clockText(current.game)}
-          </output>
+          </div>
           {play}
           {active && (
             <div className="flex flex-wrap justify-center gap-2 text-foreground">
@@ -444,9 +444,9 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
             <div className={label}>
               Shot clock {!shot.visible && "· hidden"}
             </div>
-            <output className="text-[clamp(4rem,9vw,6rem)] leading-none font-bold text-orange-600 tabular-nums">
+            <div role="timer" className="text-[clamp(4rem,9vw,6rem)] leading-none font-bold text-orange-600 tabular-nums">
               {clockText(current.shot!, true)}
-            </output>
+            </div>
             <div className="grid grid-cols-2 gap-2">{resets}</div>
             {active && (
               <div className="flex flex-wrap justify-center gap-2">

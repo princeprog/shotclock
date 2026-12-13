@@ -189,19 +189,24 @@ export function useVenueClock(game: LiveState, user: string, device: string) {
       });
   }, [commands, blocked, mine, sync, persist, retry]);
 
+  const sounded=useRef(new Set<string>())
   const last = useRef({ epoch: base.epoch, ...current });
   useEffect(() => {
     const before = last.current;
     last.current = { epoch: base.epoch, ...current };
     if (!mine || blocked || !audio.current || before.epoch !== base.epoch)
       return;
-    if (
-      (before.game > 0 && !current.game) ||
-      (before.shot && current.shot === 0) ||
-      (before.timeout && current.timeout === 0)
-    )
-      horn(audio.current);
-  }, [current, mine, blocked, base.epoch]);
+    for(const key of ['game','shot','timeout'] as const){
+      const timer=state[key]
+      if(!before[key] || current[key]!==0 || timer?.since==null) continue
+      const expiry=[base.epoch,key,timer.since+timer.ms].join(':')
+      if(!sounded.current.has(expiry)){
+        sounded.current.add(expiry)
+        horn(audio.current)
+      }
+      break
+    }
+  }, [current, mine, blocked, base.epoch,state]);
   useEffect(
     () => () => {
       void audio.current?.close();
@@ -234,6 +239,7 @@ export function useVenueClock(game: LiveState, user: string, device: string) {
       project(next, [command]);
       persist([...queue.current, command]);
       if (action === "buzz" && audio.current) horn(audio.current);
+      setWarning("");
     } catch (error) {
       setWarning((error as Error).message);
     }
