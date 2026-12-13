@@ -1,9 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftIcon, Volume2Icon, TimerIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  Volume2Icon,
+  TimerIcon,
+  EyeIcon,
+  EyeOffIcon,
+  PauseIcon,
+  PlayIcon,
+  RotateCcwIcon,
+  MegaphoneIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,7 +28,8 @@ import {
 import { VenueDisplays } from "@/components/venue-displays";
 import { deviceId, periodLabel, type LiveState } from "@/lib/live-scoring";
 import { liveRequest } from "@/lib/live-request";
-import { clockText } from "@/lib/clock-queue";
+import styles from "./clock-console.module.css";
+import { clockIndicators, clockText } from "@/lib/clock-queue";
 import { useLiveUpdates, useVenueClock } from "@/lib/use-venue-clock";
 import type { Action } from "@/lib/timers";
 
@@ -52,15 +65,15 @@ export function ClockConsole({
   const game = query.isFetchedAfterMount ? query.data : undefined;
   useLiveUpdates(gameId, userId, game?.status === "live");
   return (
-    <main className="min-h-dvh bg-muted/40 pb-8 text-foreground">
+    <main className="min-h-dvh bg-muted/40 pb-4 text-foreground">
       <header className="border-b bg-card">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 p-4">
+        <div className={styles.navigation}>
           <Link
             className="mr-auto inline-flex min-h-10 items-center gap-2 text-sm font-semibold"
             href="/scorekeeping"
           >
             <ArrowLeftIcon size={18} />
-            Games
+            <span className="max-sm:sr-only">Games</span>
           </Link>
           <Button
             size="sm"
@@ -70,10 +83,12 @@ export function ClockConsole({
           >
             Statistics
           </Button>
-          {game?.status === "live" && game.timingAvailable && <VenueDisplays gameId={gameId} />}
+          {game?.status === "live" && game.timingAvailable && (
+            <VenueDisplays gameId={gameId} />
+          )}
         </div>
       </header>
-      <div className="mx-auto max-w-5xl space-y-4 px-4 pt-5">
+      <div className="mx-auto max-w-5xl space-y-2 px-2 pt-3 sm:px-4">
         {query.isError && (
           <p
             role="alert"
@@ -99,27 +114,6 @@ export function ClockConsole({
               <p className="text-sm text-muted-foreground">
                 {game.leagueName} · {game.divisionName}
               </p>
-            </div>
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 rounded-2xl border bg-card p-4 text-center shadow-xs">
-              {(["home", "away"] as const).map((side) => (
-                <div
-                  key={side}
-                  className={side === "away" ? "col-start-3" : ""}
-                >
-                  <div className="break-words text-sm font-semibold sm:text-xl">
-                    {game[side].name}
-                  </div>
-                  <p className="text-4xl font-bold tabular-nums sm:text-5xl">
-                    {game[side].score}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Fouls {game[side].teamFouls} · TO used {game[side].timeouts}
-                  </p>
-                </div>
-              ))}
-              <strong className="col-start-2 row-start-1 rounded-full bg-muted px-4 py-2">
-                {periodLabel(game.period, game.format.periodCount)}
-              </strong>
             </div>
             <ClockPanel game={game} user={userId} device={device} />
           </>
@@ -150,11 +144,11 @@ function Adjustment({
       open={open}
       onOpenChange={(v) => {
         setOpen(v);
-        if (v) setMs(Math.round(current / 100) * 100);
+        if (v) setMs(Math.ceil(current / 100) * 100);
       }}
     >
-      <DialogTrigger render={<Button variant="outline" disabled={disabled} />}>
-        Adjust {shot ? "shot" : "game"} time
+      <DialogTrigger render={<Button variant="ghost" disabled={disabled} />}>
+        <SlidersHorizontalIcon /> Adjust {shot ? "shot" : "game"} time
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -164,9 +158,10 @@ function Adjustment({
           </DialogDescription>
         </DialogHeader>
         <form
-          className="space-y-5"
+          className="space-y-5 [&_button]:min-h-11"
           onSubmit={(e) => {
             e.preventDefault();
+            if (disabled) return;
             clock.send(shot ? "setShot" : "setGame", ms);
             setOpen(false);
           }}
@@ -186,6 +181,7 @@ function Adjustment({
                   <input
                     required
                     type="number"
+                    inputMode="numeric"
                     min={0}
                     max={max}
                     value={value}
@@ -220,7 +216,9 @@ function Adjustment({
             >
               Cancel
             </Button>
-            <Button disabled={disabled}>Apply time</Button>
+            <Button type="submit" disabled={disabled}>
+              Apply time
+            </Button>
           </div>
         </form>
       </DialogContent>
@@ -234,48 +232,60 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
   const shot = state.shot;
   const timeout = !!current.timeout;
   const active = mine && !c.blocked && !c.busy;
+  const indicators = clockIndicators(state, current);
   const canStart = !timeout && !!current.game;
   const toggle = () => send(running ? "pause" : "start");
+  const onShortcut = useEffectEvent((e: KeyboardEvent) => {
+    if (!active) return;
+    if (
+      e.defaultPrevented ||
+      e.isComposing ||
+      !e.key ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      document.querySelector(
+        '[role="dialog"],[role="alertdialog"],dialog[open]',
+      )
+    )
+      return;
+    if (
+      e.target instanceof Element &&
+      e.target.closest("input,select,textarea,[contenteditable=true]")
+    )
+      return;
+    // Space remains reserved when Start is disabled. It must never fire the last reset.
+    if (e.key === " " && !canStart) {
+      e.preventDefault();
+      return;
+    }
+    const shortcuts: Record<string, Action | undefined> = {
+      " ": running ? "pause" : "start",
+      f: shot ? "full" : undefined,
+      r: shot ? "short" : undefined,
+      s:
+        shot && current.shot
+          ? shot.armed
+            ? "holdShot"
+            : "resumeShot"
+          : undefined,
+      t: timeout ? undefined : "timeout",
+      b: c.sound ? "buzz" : undefined,
+      arrowleft: "home",
+      arrowright: "away",
+    };
+    const action = shortcuts[e.key.toLowerCase()];
+    if (action) {
+      e.preventDefault();
+      if (!e.repeat) send(action);
+    }
+  });
   useEffect(() => {
     if (compact || !active) return;
-    function handle(e: KeyboardEvent) {
-      if (
-        e.defaultPrevented ||
-        e.repeat ||
-        e.isComposing ||
-        !e.key ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        document.querySelector(
-          '[role="dialog"],[role="alertdialog"],dialog[open]',
-        )
-      )
-        return;
-      if (
-        e.target instanceof Element &&
-        e.target.closest("input,select,textarea,[contenteditable=true]")
-      )
-        return;
-      const shortcuts: Record<string, Action | undefined> = {
-        " ": canStart ? (running ? "pause" : "start") : undefined,
-        f: shot ? "full" : undefined,
-        r: shot ? "short" : undefined,
-        s: shot ? (shot.armed ? "holdShot" : "resumeShot") : undefined,
-        t: timeout ? undefined : "timeout",
-        b: c.sound ? "buzz" : undefined,
-        arrowleft: "home",
-        arrowright: "away",
-      };
-      const action = shortcuts[e.key.toLowerCase()];
-      if (action) {
-        e.preventDefault();
-        send(action);
-      }
-    }
+    const handle = (event: KeyboardEvent) => onShortcut(event);
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
-  }, [active, compact, canStart, running, shot, timeout, c.sound, send]);
+  }, [active, compact]);
   const ownership = c.owns
     ? mine
       ? "You control the clocks"
@@ -283,11 +293,13 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
     : (state.operator?.name ?? "Clock unclaimed");
   const status = (
     <span className="text-xs font-medium" role="status">
-      {state.operatorOffline && !mine ? "Operator offline · check venue time" : !c.connected
-        ? "Offline · local timing"
-        : c.pending
-          ? c.pending + " pending"
-          : ownership}
+      {state.operatorOffline && !mine
+        ? "Operator offline · check venue time"
+        : !c.connected
+          ? "Offline · local timing"
+          : c.pending
+            ? c.pending + " pending"
+            : ownership}
     </span>
   );
   const alerts = (
@@ -314,14 +326,24 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
     <Button
       disabled={!active || !canStart}
       className={
-        (compact ? "min-h-11" : "h-16 w-full rounded-xl text-xl") +
-        (running
-          ? " bg-amber-400 text-black hover:bg-amber-300"
-          : " bg-emerald-600 text-white hover:bg-emerald-700")
+        compact
+          ? "min-h-11 " +
+            (running
+              ? "bg-amber-400 text-black hover:bg-amber-300"
+              : "bg-emerald-700 text-white hover:bg-emerald-800")
+          : styles.play
       }
+      data-running={running}
+      aria-keyshortcuts={compact ? undefined : "Space"}
       onClick={toggle}
     >
+      {running ? (
+        <PauseIcon fill="currentColor" />
+      ) : (
+        <PlayIcon fill="currentColor" />
+      )}
       {running ? "Pause" : "Start"}
+      {!compact && <kbd aria-hidden="true">Space</kbd>}
     </Button>
   );
   const resets =
@@ -330,11 +352,15 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
       <Button
         key={kind}
         disabled={!active}
-        className={compact ? "min-h-11" : keyClass}
+        className={compact ? "min-h-11" : styles.reset}
+        aria-keyshortcuts={compact ? undefined : kind === "full" ? "F" : "R"}
         variant="secondary"
         onClick={() => send(kind)}
       >
-        Reset {shot[kind] / 1000}
+        <span>Reset</span> {shot[kind] / 1000}
+        {!compact && (
+          <kbd aria-hidden="true">{kind === "full" ? "F" : "R"}</kbd>
+        )}
       </Button>
     ));
   if (compact)
@@ -343,12 +369,22 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
         aria-label="Live clocks"
         className="flex flex-wrap items-center justify-center gap-3 rounded-xl border bg-card px-3 py-2"
       >
-        <strong className="text-2xl tabular-nums">
-          {clockText(current.game)}
-        </strong>
+        <div className="text-center">
+          <span className={label}>{indicators.game}</span>
+          <strong
+            role="timer"
+            aria-label="Game clock"
+            className="block text-2xl tabular-nums"
+          >
+            {clockText(current.game)}
+          </strong>
+        </div>
         {shot?.visible && (
           <span className="font-bold text-orange-600 tabular-nums">
-            Shot {clockText(current.shot!, true)}
+            Shot {clockText(current.shot!, true)}{" "}
+            {indicators.shot === "Held" || indicators.shot === "Expired"
+              ? indicators.shot
+              : ""}
           </span>
         )}
         {timeout && <strong>Timeout {clockText(current.timeout!)}</strong>}
@@ -377,8 +413,8 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
       </section>
     );
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+    <section className="space-y-3">
+      <div className={styles.toolbar}>
         <div className="mr-auto flex items-center gap-2">
           <TimerIcon size={17} />
           {status}
@@ -409,126 +445,202 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
         )}
       </div>
       {alerts}
-      <div className={"grid gap-4 " + (shot ? "md:grid-cols-[1.3fr_1fr]" : "")}>
-        <div className="grid gap-4 rounded-2xl bg-[#111923] p-5 text-center text-white">
-          <div className="text-xs font-semibold tracking-[.18em] uppercase text-slate-300">
-            Game clock
+      <div className={styles.deck}>
+        <div className={styles.score}>
+          {(["home", "away"] as const).map((side) => (
+            <div key={side} className={styles.team} data-side={side}>
+              <div>
+                <span className={styles.side}>
+                  {side}{" "}
+                  {state.possession === side && (
+                    <span aria-label="Possession">●</span>
+                  )}
+                </span>
+                <h2>{game[side].name}</h2>
+                <p>
+                  Fouls {game[side].teamFouls} · TO used {game[side].timeouts}
+                </p>
+              </div>
+              <strong>{game[side].score}</strong>
+            </div>
+          ))}
+          <strong className={styles.period}>
+            {periodLabel(game.period, game.format.periodCount)}
+          </strong>
+        </div>
+        <div className={styles.faces} data-dual={!!shot}>
+          <div className={styles.face}>
+            <div className={styles.heading}>
+              Game clock
+              <span role="status" data-state={indicators.game}>
+                {indicators.game}
+              </span>
+            </div>
+            <div
+              role="timer"
+              aria-label="Game clock"
+              className={styles.digits}
+              data-expired={!current.game}
+            >
+              {clockText(current.game)}
+            </div>
+            {play}
           </div>
-          <div role="timer"
-            className={
-              "self-center text-[clamp(4rem,10vw,7rem)] leading-none font-bold tracking-tight tabular-nums " +
-              (!current.game ? "text-red-400" : "")
-            }
-          >
-            {clockText(current.game)}
-          </div>
-          {play}
-          {active && (
-            <div className="flex flex-wrap justify-center gap-2 text-foreground">
-              <Adjustment clock={c} />
-              <Button
-                variant="outline"
-                disabled={running}
-                onClick={() => {
-                  if (window.confirm("Restore the full period duration?"))
-                    send("setGame", state.periodMs);
-                }}
+          {shot && (
+            <div className={styles.face}>
+              <div className={styles.heading}>
+                Shot clock
+                <span role="status" data-state={indicators.shot}>
+                  {!shot.visible && "Hidden · "}
+                  {indicators.shot}
+                </span>
+              </div>
+              <div
+                role="timer"
+                aria-label="Shot clock"
+                className={styles.digits}
+                data-urgent={indicators.urgent}
+                data-expired={current.shot === 0}
               >
-                Reset period time
-              </Button>
+                {clockText(current.shot!, true)}
+              </div>
+              <div className={styles.resets}>{resets}</div>
             </div>
           )}
         </div>
-        {shot && (
-          <div className="grid gap-4 rounded-2xl border bg-card p-5 text-center">
-            <div className={label}>
-              Shot clock {!shot.visible && "· hidden"}
-            </div>
-            <div role="timer" className="text-[clamp(4rem,9vw,6rem)] leading-none font-bold text-orange-600 tabular-nums">
-              {clockText(current.shot!, true)}
-            </div>
-            <div className="grid grid-cols-2 gap-2">{resets}</div>
-            {active && (
-              <div className="flex flex-wrap justify-center gap-2">
+        {active && (
+          <div className={styles.tools}>
+            <Adjustment clock={c} />
+            <Button
+              variant="ghost"
+              disabled={running || timeout || current.game === state.periodMs}
+              onClick={() => {
+                if (window.confirm("Restore the full period duration?"))
+                  send("setGame", state.periodMs);
+              }}
+            >
+              <RotateCcwIcon /> Reset period time
+            </Button>
+            {shot && (
+              <>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   disabled={!current.shot}
+                  aria-keyshortcuts="S"
                   onClick={() => send(shot.armed ? "holdShot" : "resumeShot")}
                 >
+                  {shot.armed ? <PauseIcon /> : <PlayIcon />}
                   {shot.armed ? "Hold shot" : "Resume shot"}
                 </Button>
                 <Adjustment clock={c} shot />
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => send(shot.visible ? "hideShot" : "showShot")}
                 >
-                  {shot.visible ? "Hide" : "Show"}
+                  {shot.visible ? <EyeOffIcon /> : <EyeIcon />}
+                  {shot.visible ? "Hide shot" : "Show shot"}
                 </Button>
-              </div>
+              </>
             )}
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
-        <span className={label}>Timeout</span>
-        <strong className="mr-auto text-3xl tabular-nums">
-          {clockText(current.timeout || state.timeoutMs)}
-        </strong>
-        {active &&
-          (timeout ? (
-            <>
+      <div className={styles.lower}>
+        <div className={styles.timeout} data-active={timeout}>
+          <div className={styles.timeoutHead}>
+            <div>
+              <span className={label}>
+                {timeout && !state.timeout?.since
+                  ? "Timeout paused"
+                  : "Timeout"}
+              </span>
+              <strong role="timer" aria-label="Timeout">
+                {clockText(current.timeout || state.timeoutMs)}
+              </strong>
+            </div>
+            {active && (
               <Button
                 className={keyClass}
                 onClick={() =>
-                  send(state.timeout?.since ? "holdTimeout" : "resumeTimeout")
+                  send(
+                    timeout
+                      ? state.timeout?.since
+                        ? "holdTimeout"
+                        : "resumeTimeout"
+                      : "timeout",
+                  )
                 }
               >
-                {state.timeout?.since ? "Pause timeout" : "Resume timeout"}
+                {timeout
+                  ? state.timeout?.since
+                    ? "Pause timeout"
+                    : "Resume timeout"
+                  : "Start timeout"}
               </Button>
-              <Button variant="outline" onClick={() => send("timeout")}>
-                Reset
+            )}
+          </div>
+          {active && timeout && (
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Restart the timeout from its full duration?",
+                    )
+                  )
+                    send("timeout");
+                }}
+              >
+                Reset timeout
               </Button>
               <Button variant="outline" onClick={() => send("cancelTimeout")}>
                 End timeout
               </Button>
-            </>
-          ) : (
-            <Button className={keyClass} onClick={() => send("timeout")}>
-              Start timeout
-            </Button>
-          ))}
-        {mine && (
-          <Button
-            variant="outline"
-            className={keyClass}
-            disabled={!active || !c.sound}
-            onClick={() => send("buzz")}
-          >
-            Buzzer
-          </Button>
-        )}
+            </div>
+          )}
+        </div>
+        <div className={styles.possession}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={label}>Possession</span>
+            {mine && (
+              <Button
+                variant="outline"
+                disabled={!active || !c.sound}
+                onClick={() => send("buzz")}
+              >
+                <MegaphoneIcon /> Buzzer
+              </Button>
+            )}
+          </div>
+          <div className={styles.choices}>
+            {(["home", "clear", "away"] as const).map((side) => {
+              const selected = (state.possession ?? "clear") === side;
+              return (
+                <Button
+                  key={side}
+                  disabled={!active}
+                  aria-pressed={selected}
+                  variant={selected ? "default" : "outline"}
+                  onClick={() => send(side)}
+                >
+                  {side === "home" && <ArrowLeftIcon />}
+                  <span className="truncate">
+                    {side === "clear" ? "None" : game[side].name}
+                  </span>
+                  {side === "away" && <ArrowRightIcon />}
+                </Button>
+              );
+            })}
+          </div>
+        </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-4">
-        <span className={label + " mr-auto"}>Possession</span>
-        {(["home", "clear", "away"] as const).map((side) => (
-          <Button
-            key={side}
-            className={keyClass}
-            disabled={!active}
-            aria-pressed={(state.possession ?? "clear") === side}
-            variant={
-              (state.possession ?? "clear") === side ? "default" : "outline"
-            }
-            onClick={() => send(side)}
-          >
-            {side === "clear" ? "None" : game[side].name}
-          </Button>
-        ))}
-      </div>
-      <p className="hidden text-center text-xs text-muted-foreground md:block">
-        Space · start/pause {shot && "  F / R · resets   S · hold shot"}  T ·
-        timeout   B · buzzer   ← / → · possession
-      </p>
+      {mine && (
+        <p className="hidden text-center text-xs text-muted-foreground md:block">
+          Space · start/pause {shot && "  F / R · resets   S · hold shot"}  T ·
+          timeout   B · buzzer   ← / → · possession
+        </p>
+      )}
     </section>
   );
 }

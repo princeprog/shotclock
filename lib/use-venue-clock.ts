@@ -112,7 +112,7 @@ export function useVenueClock(game: LiveState, user: string, device: string) {
     conflict = (error as Error).message;
   }
   const blocked = problem || conflict;
-  const current = reading(state, now);
+  const current = reading(state, Math.max(now, base.serverNow));
   const running = !!current.game && state.game.since !== null;
   const sync = useCallback(
     async (kind: string, body: object) => {
@@ -129,6 +129,7 @@ export function useVenueClock(game: LiveState, user: string, device: string) {
     [path, user, client],
   );
 
+  const ticking = running || (!!current.timeout && state.timeout?.since != null);
   useEffect(() => {
     const anchor = Date.now() - performance.now();
     const tick = () => {
@@ -142,13 +143,14 @@ export function useVenueClock(game: LiveState, user: string, device: string) {
         );
       setNow(clockTime(game));
     };
-    const id = setInterval(tick, 80);
+    // Keep the sleep check, but a stopped console needs no repeating renders.
+    const id = ticking ? setInterval(tick, 80) : undefined;
     document.addEventListener("visibilitychange", tick);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [game, mine]);
+  }, [game, mine, ticking]);
 
   useEffect(() => {
     if (!mine || blocked || commands.length) return;

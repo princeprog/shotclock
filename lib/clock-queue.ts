@@ -1,5 +1,5 @@
 import type { GameTiming, LiveState } from "./live-scoring";
-import { advance, reading, type Action } from "./timers.ts";
+import { advance, reading, type Action, type Timers } from "./timers.ts";
 
 export type Command = {
   deviceId: string;
@@ -50,7 +50,12 @@ export function playTime(game: LiveState, user: string, device: string) {
   const mine =
     game.timing.operator?.userId === user &&
     game.timing.operator.deviceId === device;
-  if (!mine && (game.timing.operatorOffline || performance.now() - game.receipt.receivedAt > 15000)) return null;
+  if (
+    !mine &&
+    (game.timing.operatorOffline ||
+      performance.now() - game.receipt.receivedAt > 15000)
+  )
+    return null;
   try {
     const state = mine
       ? project(game.timing, readCommands(clockKey(user, game.gameId, device)))
@@ -60,6 +65,30 @@ export function playTime(game: LiveState, user: string, device: string) {
     return null;
   }
 }
+export function clockIndicators(
+  state: Timers,
+  current: ReturnType<typeof reading>,
+) {
+  const running = current.game > 0 && state.game.since !== null;
+  const game = current.timeout
+    ? "Timeout"
+    : !current.game
+      ? "Period over"
+      : running
+        ? "Running"
+        : "Paused";
+  const shot = !state.shot
+    ? null
+    : !current.shot
+      ? "Expired"
+      : !state.shot.armed
+        ? "Held"
+        : running && state.shot.since !== null
+          ? "Running"
+          : "Paused";
+  return { game, shot, urgent: shot === "Running" && current.shot! <= 5000 };
+}
+
 export function clockText(ms: number, shot = false) {
   const seconds = Math.ceil(ms / 1000);
   if (ms < (shot ? 5000 : 60000)) return (Math.ceil(ms / 100) / 10).toFixed(1);
