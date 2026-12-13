@@ -128,6 +128,8 @@ function publish(message: CacheMessage) {
 export function publishSessionChange() { publish({ type: 'session-change' }) }
 export async function applyLeagueMutation(client: QueryClient, path: string, method: string, body: unknown, result: unknown) {
   if (method === 'POST' && /^(divisions|seasons)\/[^/]+\/(schedule|playoffs)\/(preview|estimate|validate|calendar)(?:\?|$)/.test(path)) return
+  // Pairing or revoking a display only changes the access list in the sharing dialog.
+  if (/^games\/[^/]+\/live\/displays(?:\/|$)/.test(path)) return
   // Individual plays, clock changes and takeovers only change the live game, which the console updates itself.
   if (method === 'POST' && /^games\/[^/]+\/live\/(events|participation|claim|clock|period)(?:\/|$)/.test(path)) return
   const change = leagueChangeForMutation(client, path, method, body, result)
