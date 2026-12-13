@@ -84,7 +84,7 @@ export function LoginForm({ mode = 'login', inviteOnly = false }: { mode?: Mode;
           {error && <FieldError>{error}</FieldError>}
           <Button type="submit" disabled={pending || (tokenModes.includes(mode) && !token)}>{pending ? 'Please wait…' : copy[mode].button}</Button>
         </>}
-        <FieldDescription className="text-center">{mode === 'login' ? <><AccessLink /><br /><Link href="/resend-verification">Resend verification email</Link></> : <Link href="/login">Back to sign in</Link>}</FieldDescription>
+        <FieldDescription className="text-center">{mode === 'login' ? <AccessLink /> : <Link href="/login">Back to sign in</Link>}</FieldDescription>
       </FieldGroup>
     </form>
   )
