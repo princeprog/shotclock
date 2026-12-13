@@ -7,5 +7,5 @@ export default async function RosterPage({ params, searchParams }: { params: Pro
   const { seasonTeamId } = await params
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seasonTeamId)) notFound()
   const backHref = teamListHref(readTeamFilters(await searchParams))
-  return <AuthenticatedShell title="Team roster"><RosterWorkspace seasonTeamId={seasonTeamId} backHref={backHref} /></AuthenticatedShell>
+  return <AuthenticatedShell><RosterWorkspace seasonTeamId={seasonTeamId} backHref={backHref} /></AuthenticatedShell>
 }

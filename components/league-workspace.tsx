@@ -53,8 +53,8 @@ import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tabs, TabsContent, TabsIndicator, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import type { Section } from '@/lib/workspace-navigation'
 
-export type Section = 'dashboard' | 'leagues' | 'seasons' | 'divisions' | 'teams' | 'venues' | 'games' | 'standings'
 type Item = { id: string; name: string }
 type Season = Item & { status: 'draft' | 'active' | 'completed'; start_date: string | null; end_date: string | null }
 type SeasonListItem = Season & { league_name: string }

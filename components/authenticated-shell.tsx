@@ -11,7 +11,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { sessionState } from "@/lib/auth-server"
 
-export async function AuthenticatedShell({ children, title = 'Overview' }: { children: ReactNode; title?: string }) {
+export async function AuthenticatedShell({ children }: { children: ReactNode }) {
   const session = await sessionState()
   if (session.state === "anonymous") redirect("/login")
   if (session.state === "restore") return <RestoreSession />
@@ -24,7 +24,7 @@ export async function AuthenticatedShell({ children, title = 'Overview' }: { chi
         <WorkspaceProvider>
           <AppSidebar user={session.user} variant="inset" />
           <SidebarInset className="min-w-0">
-            <SiteHeader title={title} />{children}
+            <SiteHeader />{children}
           </SidebarInset>
         </WorkspaceProvider>
       </AppSidebarProvider>
