@@ -19,9 +19,11 @@ import { markWorkspaceFresh } from '@/lib/session-freshness'
 import { useAppDispatch } from '@/lib/store-hooks'
 import { resetUi, selectOrganization } from '@/lib/ui-slice'
 
+import { roleDescription, roleLabel, type OfficialRole } from '@/lib/official-roles'
+
 type InvitationType = 'onboarding' | 'transfer' | 'scorekeeper'
 type Invitation = {
-  type: InvitationType; organizationName: string; leagueName?: string; email: string; accountExists: boolean
+  type: InvitationType; role?: OfficialRole; organizationName: string; leagueName?: string; email: string; accountExists: boolean
   status: 'pending' | 'expired' | 'revoked' | 'accepted' | 'suspended'
 }
 type Accepted = { type: InvitationType; organizationId?: string }
@@ -124,7 +126,8 @@ function InvitationDetails({ token, email }: { token: string | null; email: stri
         saveOrganizationSelection(result.organizationId)
         dispatch(selectOrganization(result.organizationId))
         markWorkspaceFresh()
-        router.replace('/')
+        // A new organization starts with guided setup. Transferred ones are already running.
+        router.replace(result.type === 'onboarding' ? '/setup' : '/')
       } else router.replace('/organizations')
       router.refresh()
     } catch { setError('Couldn’t reach Shotclock. Please try again.') }
@@ -146,9 +149,10 @@ function InvitationDetails({ token, email }: { token: string | null; email: stri
   </div>
 
   const wrongAccount = email && email.toLowerCase() !== data.email.toLowerCase()
-  const title = data.type === 'scorekeeper' ? `Keep score for ${data.leagueName ?? data.organizationName}`
+  const role = data.role ?? 'scorekeeper'
+  const title = data.type === 'scorekeeper' ? `${roleLabel[role]} for ${data.leagueName ?? data.organizationName}`
     : data.type === 'transfer' ? `Take ownership of ${data.organizationName}` : `Set up ${data.organizationName}`
-  const description = data.type === 'scorekeeper' ? `Record live scores and player statistics for this league in ${data.organizationName}.`
+  const description = data.type === 'scorekeeper' ? `${data.organizationName} · ${roleDescription[role]}`
     : data.type === 'transfer' ? 'Accepting transfers ownership of the organization and its leagues to your account.'
       : 'Accept to manage this organization as its owner.'
   return <div className="flex flex-col gap-6 wrap-anywhere">

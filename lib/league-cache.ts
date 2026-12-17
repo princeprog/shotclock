@@ -1,6 +1,6 @@
 import type { Query, QueryClient } from '@tanstack/react-query'
 
-type ChangeKind = 'organization' | 'league' | 'season' | 'team' | 'roster' | 'venue' | 'game' | 'unknown'
+type ChangeKind = 'organization' | 'league' | 'season' | 'team' | 'roster' | 'venue' | 'game' | 'official' | 'unknown'
 export type LeagueChange = { kind: ChangeKind; action: 'create' | 'edit' | 'register' | 'score'; organizationId?: string; leagueId?: string; seasonId?: string; divisionId?: string; seasonTeamId?: string; entityId?: string; seasonIds?: string[] }
 
 const channelName = 'shotclock-cache-v1'
@@ -53,6 +53,8 @@ export function leagueChangeForMutation(client: QueryClient, path: string, metho
   // Archiving, restoring and deleting whole records can change many lists and the workspace selection, so refresh everything.
   const removesRecord = method === 'DELETE' && ['organizations', 'leagues', 'seasons', 'teams', 'venues'].includes(resource)
   if (removesRecord || child === 'archive' || child === 'restore' || (resource === 'organizations' && child === 'players' && method === 'DELETE')) change = { kind: 'unknown', action: 'edit' }
+  else if (resource === 'leagues' && child === 'invitations') change = { kind: 'official', action: 'create', leagueId: id }
+  else if (resource === 'league-members' || (resource === 'invitations' && method === 'DELETE')) change = { kind: 'official', action: 'edit' }
   else if (resource === 'organizations' && !child) change = { kind: 'organization', action: id ? 'edit' : 'create', organizationId: id ?? stringValue(value.id) }
   else if (resource === 'organizations' && child === 'leagues') change = { kind: 'league', action: 'create', organizationId: id, leagueId: stringValue(value.id) }
   else if (resource === 'leagues' && (!child || child === 'publication')) change = { kind: 'league', action: 'edit', leagueId: id, organizationId: stringValue(value.organization_id) }
@@ -89,6 +91,8 @@ export function isAffectedLeagueQuery(query: Query, change: LeagueChange, client
   if (typeof root === 'string' && ['schedule-estimate', 'schedule-validation', 'schedule-calendar'].includes(root)) return ['game', 'team', 'season', 'venue', 'league', 'unknown'].includes(change.kind)
   if (root !== 'league' || typeof raw !== 'string') return false
   const path = raw.split('?')[0]
+  // Setup progress counts leagues, seasons, venues, teams, schedules and officials. Scoring a game never changes it.
+  if (/^organizations\/[^/]+\/setup$/.test(path)) return !(change.kind === 'game' && change.action === 'score')
   const org = /^organizations\/([^/]+)\/(leagues|seasons|teams|team-seasons|venues)$/.exec(path)
   const league = /^leagues\/([^/]+)\/(seasons|teams|venues)$/.exec(path)
   const season = /^seasons\/([^/]+)(?:\/(teams|games|standings|dashboard))?$/.exec(path)
@@ -112,6 +116,9 @@ export function isAffectedLeagueQuery(query: Query, change: LeagueChange, client
     case 'roster': return (!!roster && !!roster[2] && (!change.seasonTeamId || roster[1] === change.seasonTeamId)) || (!!season && season[2] === 'dashboard')
     case 'venue': return (inOrg && org[2] === 'venues') || (inLeague && league[2] === 'venues') || (relatedSeason && !!season && (season[2] === 'dashboard' || (change.action === 'edit' && season[2] === 'games')))
     case 'game': return (change.action === 'edit' && !!change.entityId && path === `games/${change.entityId}/schedule-history`) || (!!change.entityId && path === `games/${change.entityId}/live`) || path === 'scorekeeping/games' || (!!scheduleStatus && (change.divisionId ? scheduleStatus[1] === change.divisionId : !change.seasonId || !client || (seasonForDivision(client, scheduleStatus[1]) ?? change.seasonId) === change.seasonId)) || (!!seasonScheduleStatus && (!change.seasonId || seasonScheduleStatus[1] === change.seasonId)) || (!!season && inSeason && ['games', 'dashboard', 'standings'].includes(season[2] ?? ''))
+    case 'official':
+      return (change.leagueId ? path === 'leagues/' + change.leagueId + '/scorekeepers' : /^leagues\/[^/]+\/scorekeepers$/.test(path))
+        || (change.action === 'edit' && path === 'scorekeeping/games')
     case 'unknown': return true
   }
 }
@@ -130,6 +137,8 @@ export async function applyLeagueMutation(client: QueryClient, path: string, met
   if (method === 'POST' && /^(divisions|seasons)\/[^/]+\/(schedule|playoffs)\/(preview|estimate|validate|calendar)(?:\?|$)/.test(path)) return
   // Pairing or revoking a display only changes the access list in the sharing dialog.
   if (/^games\/[^/]+\/live\/displays(?:\/|$)/.test(path)) return
+  // Starting, skipping or finishing setup returns the new progress and changes nothing else.
+  if (/^organizations\/[^/]+\/setup$/.test(path)) { client.setQueryData(['league', path], result); return }
   // Individual plays, clock changes and takeovers only change the live game, which the console updates itself.
   if (method === 'POST' && /^games\/[^/]+\/live\/(events|participation|claim|clock|period)(?:\/|$)/.test(path)) return
   const change = leagueChangeForMutation(client, path, method, body, result)
@@ -147,7 +156,7 @@ export function subscribeToCacheChanges(client: QueryClient, onSessionChange: ()
       if (message.type === 'session-change') { client.clear(); onSessionChange(); return }
       if (message.type !== 'league-change') return
       const value = record(message.change)
-      if (!['organization', 'league', 'season', 'team', 'roster', 'venue', 'game', 'unknown'].includes(String(value.kind)) || !['create', 'edit', 'register', 'score'].includes(String(value.action))) return
+      if (!['organization', 'league', 'season', 'team', 'roster', 'venue', 'game', 'official', 'unknown'].includes(String(value.kind)) || !['create', 'edit', 'register', 'score'].includes(String(value.action))) return
       const seasonIds = Array.isArray(value.seasonIds) && value.seasonIds.every((id: unknown) => typeof id === 'string') ? value.seasonIds : undefined
       const change: LeagueChange = { kind: value.kind as ChangeKind, action: value.action as LeagueChange['action'], organizationId: stringValue(value.organizationId), leagueId: stringValue(value.leagueId), seasonId: stringValue(value.seasonId), divisionId: stringValue(value.divisionId), seasonTeamId: stringValue(value.seasonTeamId), entityId: stringValue(value.entityId), seasonIds }
       void invalidateLeagueChange(client, change)

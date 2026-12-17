@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDownIcon, ChevronRightIcon, ListOrderedIcon, ClipboardListIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { redirect } from 'next/navigation'
 import { ClockPanel } from '@/components/clock-console'
 import { VenueDisplays } from '@/components/venue-displays'
 import { useLiveUpdates } from '@/lib/use-venue-clock'
@@ -29,7 +30,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { liveAccessDenied } from '@/lib/live-outbox'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
-import { deviceId, isCurrentScorer, fouledOut, periodLabel, withPending, type LivePlay, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
+import { deviceId, describePlay, isCurrentScorer, fouledOut, periodLabel, withPending, type LivePlay, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useLiveOutbox } from '@/lib/use-live-outbox'
 
 const noSubscription = () => () => {}
@@ -51,7 +52,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const [keepSelected, setKeepSelected] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [freshPlayId, setFreshPlayId] = useState<string | null>(null)
-  const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | 'recover' | null>(null)
+  const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | 'recover' | 'cancel' | null>(null)
   const [reviewedPeriod, setReviewedPeriod] = useState<number | null>(null)
   const [boxOpen, setBoxOpen] = useState(false)
   const [compact, setCompact] = useState(false)
@@ -59,10 +60,11 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const live = useQuery({ queryKey: key, retry: false, refetchInterval: 5000, refetchOnMount: 'always', refetchOnReconnect: 'always', refetchOnWindowFocus: 'always',
     queryFn: () => liveRequest(path, client, userId) })
   // Never replay the outbox based on a previous visit's cached device assignment.
-  const saved = live.isFetchedAfterMount && !liveAccessDenied(live.error) ? live.data : undefined
+  const snapshot = live.isFetchedAfterMount && !liveAccessDenied(live.error) ? live.data : undefined
+  const saved = snapshot?.role === 'timekeeper' ? undefined : snapshot
   useLiveUpdates(gameId,userId,saved?.status==='live')
   const isScorer = isCurrentScorer(saved, gameId, userId, device)
-  const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
+  const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy, rejected, dismissRejected } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
   const view = saved ? withPending(saved, outbox) : null
 
   useEffect(() => {
@@ -81,13 +83,14 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   }, [freshPlayId])
 
   const direct = useMutation({
-    mutationFn: ({ action, body }: { action: 'start' | 'claim' | 'period' | 'finish'; body: object }) => liveRequest(`${path}/${action}`, client, userId, 'POST', { deviceId: device, ...body }),
+    mutationFn: ({ action, body }: { action: 'start' | 'claim' | 'cancel' | 'period' | 'finish'; body: object }) => liveRequest(`${path}/${action}`, client, userId, 'POST', { deviceId: device, ...body }),
     onSuccess: (result, { action }) => {
       client.setQueryData(key, result)
       setDialog(null)
       if (action === 'finish') toast.success('Final score saved.')
       if (action === 'period') { setSelected(null); toast.success(`${periodTransition(result.period, result.format.periodCount, result.home.score, result.away.score).current} started. Team fouls reset.`) }
       if (action === 'claim') toast.success('You’re scoring this game now.')
+      if (action === 'cancel') { setSelected(null); toast.success('Game cancelled. It’s scheduled again.') }
     },
     onError: (error) => toast.error(error.message),
   })
@@ -115,6 +118,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     if (index >= inFlight.current && index !== -1) setOutbox((current) => current.filter((item) => !(item.type === 'play' && item.play.id === play.id)))
     else enqueue({ type: 'void', eventId: play.id, previous: play, sourceVersion: view?.version })
   }
+  if (snapshot?.permissions?.score === false) redirect('/scorekeeping?access=changed')
   if (live.isError && !saved) return <main className="mx-auto w-full max-w-3xl p-6"><Alert variant="destructive"><AlertTitle>Couldn’t load this game</AlertTitle><AlertDescription><p>{live.error.message}</p><div className="mt-3 flex gap-2"><Button variant="outline" size="sm" onClick={() => void live.refetch()}>Try again</Button><Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/scorekeeping" />}>Back to games</Button></div></AlertDescription></Alert></main>
   if (!view || !saved) return <ConsoleSkeleton />
 
@@ -123,6 +127,9 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const busy = direct.isPending || outbox.length > 0 || !online
   const isLive = view.status === 'live'
   const canRecord = isScorer && !direct.isPending
+  // The scorer can undo a start while nothing is recorded; discarding recorded plays is the owner's call.
+  const recordedPlays = view.recordedPlays ?? 0
+  const canCancel = isLive && (view.role === 'owner' || (isScorer && recordedPlays === 0))
   const reviewBlocked = !isScorer ? 'Scoring moved to another device. Close this review and take over to continue.'
     : reviewedPeriod !== view.period ? 'The period changed. Close this review and check the current scoreboard.'
     : !online ? 'Reconnect before ending the period.'
@@ -156,13 +163,27 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
         </div>
         <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem}
           receivedAt={saved.receipt?.receivedAt} />
-        {isLive && view.timingAvailable && <VenueDisplays gameId={gameId}/>}
+        {isLive && view.timingAvailable && view.permissions?.displays !== false && <VenueDisplays gameId={gameId}/>}
         {isLive && <Button variant="outline" className="min-h-11 px-3" onClick={() => setBoxOpen(true)}><ListOrderedIcon aria-hidden="true" data-icon="inline-start" />Box score</Button>}
+        {canCancel && <Button variant="ghost" className="min-h-11 px-3 text-muted-foreground" disabled={busy || live.isError} onClick={() => setDialog('cancel')}>Cancel game</Button>}
       </div>
     </header>
     <div className="mx-auto flex w-full max-w-[88rem] flex-col gap-4 px-3 py-4 sm:px-6 lg:gap-5 lg:px-8 lg:py-5">
     {isLive && view.timing && <ClockPanel game={view} user={userId} device={device} compact/>}
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
+    {rejected.length > 0 && <Alert variant="destructive">
+      <AlertTitle>{rejected.length === 1 ? 'This play wasn’t saved' : `These ${rejected.length} plays weren’t saved`}</AlertTitle>
+      <AlertDescription>
+        <p>The other plays were saved. Record these again if they still apply.</p>
+        <ul className="mt-2 grid gap-1">{rejected.map(({ play, error }) => {
+          const team = [view.home, view.away].find((side) => side.seasonTeamId === play.seasonTeamId)
+          const player = team?.players.find((item) => item.rosterId === play.rosterId)?.name ?? null
+          return <li key={play.id}><span className="font-medium text-foreground">{describePlay({ kind: play.kind, points: play.points ?? null, player })}</span>
+            {' · '}{team?.name ?? 'Unknown team'} · {periodLabel(play.period, view.format.periodCount)}: {error}</li>
+        })}</ul>
+        <Button size="sm" variant="outline" className="mt-3" onClick={dismissRejected}>Dismiss</Button>
+      </AlertDescription>
+    </Alert>}
 
     {isScorer && legacyCount > 0 && <Alert>
       <AlertTitle>Unassigned changes on this tablet</AlertTitle>
@@ -231,6 +252,11 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
         {(dialog === 'period' || dialog === 'finish') && <PeriodReview view={view} pending={direct.isPending} blocked={reviewBlocked}
           onCancel={() => setDialog(null)} onConfirm={confirmPeriod} />}
         {dialog === 'recover' && <Confirm title="Recover these changes as yours?" body="The original account is unknown. Confirm only if you recorded these changes. They will sync to this game under your account." action="Recover and sync" pending={live.isFetching} onConfirm={() => void confirmRecovery()} onCancel={() => setDialog(null)} />}
+        {dialog === 'cancel' && <Confirm destructive title="Cancel this game?" dismiss="Keep game" action="Cancel game" pending={direct.isPending}
+          body={recordedPlays
+            ? `This permanently deletes ${recordedPlays} recorded ${recordedPlays === 1 ? 'play' : 'plays'} and the player statistics for this game. The game goes back to scheduled, so you can start it again, reschedule it or record a forfeit.`
+            : 'Nothing is recorded yet. The game goes back to scheduled, the clocks stop and paired displays disconnect. You can start it again later.'}
+          onConfirm={() => direct.mutate({ action: 'cancel', body: { plays: recordedPlays } })} onCancel={() => setDialog(null)} />}
         {dialog === 'claim' && <Confirm title="Take over scoring?" body="Only your account on this device will be able to record plays. The previous scorer will lose control." action="Take over" pending={direct.isPending} onConfirm={() => direct.mutate({ action: 'claim', body: {} })} onCancel={() => setDialog(null)} />}
       </DialogContent>
     </Dialog>
@@ -239,10 +265,10 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   </main>
 }
 
-function Confirm({ title, body, action, pending, onConfirm, onCancel }: { title: string; body: string; action: string; pending: boolean; onConfirm: () => void; onCancel: () => void }) {
+function Confirm({ title, body, action, dismiss = 'Cancel', destructive, pending, onConfirm, onCancel }: { title: string; body: string; action: string; dismiss?: string; destructive?: boolean; pending: boolean; onConfirm: () => void; onCancel: () => void }) {
   return <>
     <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{body}</DialogDescription></DialogHeader>
-    <DialogFooter><Button variant="outline" disabled={pending} onClick={onCancel}>Cancel</Button><Button disabled={pending} onClick={onConfirm}>{pending ? 'Saving…' : action}</Button></DialogFooter>
+    <DialogFooter><Button variant="outline" disabled={pending} onClick={onCancel}>{dismiss}</Button><Button variant={destructive ? 'destructive' : 'default'} disabled={pending} onClick={onConfirm}>{pending ? 'Saving…' : action}</Button></DialogFooter>
   </>
 }
 

@@ -4,9 +4,9 @@ import { isTrustedMutation } from '@/lib/auth-security'
 
 const uuid = '[0-9a-fA-F-]{36}'
 const routes: Record<string, RegExp[]> = {
-  GET: [new RegExp(`^(organizations|organizations/${uuid}|organizations/${uuid}/(leagues|seasons|teams|team-seasons|venues|players)|leagues/${uuid}|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}|seasons/${uuid}/(teams|games|standings|dashboard|divisions|schedule/status)|teams/${uuid}|season-teams/${uuid}(/roster)?|games/${uuid}/schedule-history|divisions/${uuid}/schedule/status|leagues/${uuid}/scorekeepers|scorekeeping/games|games/${uuid}/live(/(events|displays|stream))?)$`)],
-  POST: [new RegExp(`^(organizations/${uuid}/(leagues|players|players/${uuid}/fork)|(leagues|seasons)/${uuid}/(archive|restore)|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}/(status|teams|games|divisions)|season-teams/${uuid}/roster|games/${uuid}/(score|forfeit)|divisions/${uuid}/(schedule|playoffs)(/preview)?|seasons/${uuid}/schedule(/preview)?|seasons/${uuid}/schedule/(estimate|validate|suggest)|seasons/${uuid}/schedule/calendar|leagues/${uuid}/invitations|games/${uuid}/live/(start|claim|events|participation|period|finish|reopen|displays|clock/(commands|claim|release|heartbeat))|games/${uuid}/live/events/${uuid}/(void|correct))$`)],
-  PATCH: [new RegExp(`^((organizations|leagues|seasons|teams|season-teams|rosters|games|venues|divisions|players)/${uuid}|leagues/${uuid}/publication)$`)],
+  GET: [new RegExp(`^(organizations|organizations/${uuid}|organizations/${uuid}/(leagues|seasons|teams|team-seasons|venues|players|setup)|leagues/${uuid}|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}|seasons/${uuid}/(teams|games|standings|dashboard|divisions|schedule/status)|teams/${uuid}|season-teams/${uuid}(/roster)?|games/${uuid}/schedule-history|divisions/${uuid}/schedule/status|leagues/${uuid}/scorekeepers|scorekeeping/games|games/${uuid}/live(/(events|displays|stream))?)$`)],
+  POST: [new RegExp(`^(organizations/${uuid}/(leagues|players|players/${uuid}/fork)|(leagues|seasons)/${uuid}/(archive|restore)|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}/(status|teams|games|divisions)|season-teams/${uuid}/roster|games/${uuid}/(score|forfeit)|divisions/${uuid}/(schedule|playoffs)(/preview)?|seasons/${uuid}/schedule(/preview)?|seasons/${uuid}/schedule/(estimate|validate|suggest)|seasons/${uuid}/schedule/calendar|leagues/${uuid}/invitations|games/${uuid}/live/(start|claim|cancel|events|participation|period|finish|reopen|displays|clock/(commands|claim|release|heartbeat))|games/${uuid}/live/events/${uuid}/(void|correct))$`)],
+  PATCH: [new RegExp(`^((organizations|leagues|seasons|teams|season-teams|rosters|games|venues|divisions|players|league-members)/${uuid}|leagues/${uuid}/publication|organizations/${uuid}/setup)$`)],
   DELETE: [new RegExp(`^(games/${uuid}/live/displays/${uuid}|(divisions|season-teams|rosters|games|teams|venues|leagues|seasons|invitations|league-members)/${uuid}|organizations/${uuid}/players/${uuid})$`)],
 }
 
@@ -50,7 +50,11 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
         try {
           const parsed: unknown = JSON.parse(body)
           if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error()
-          if (request.method === 'PATCH' && route.startsWith('organizations/') &&
+          // Organization edits carry only a name; setup changes carry only a known action.
+          const setup = new RegExp(`^organizations/${uuid}/setup$`).test(route)
+          if (request.method === 'PATCH' && setup &&
+            (Object.keys(parsed).length !== 1 || !('action' in parsed) || !['start', 'dismiss', 'resume', 'complete'].includes(String(parsed.action)))) throw new Error()
+          if (request.method === 'PATCH' && route.startsWith('organizations/') && !setup &&
             (Object.keys(parsed).length !== 1 || !('name' in parsed) || typeof parsed.name !== 'string')) throw new Error()
         }
         catch { return NextResponse.json({ error: 'Invalid request' }, { status: 400 }) }

@@ -12,7 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
-import { formatGameDateTime } from '@/lib/league-time'
+import { formatGameDateTime, zonedDate } from '@/lib/league-time'
 import type { LiveState, LiveTeam } from '@/lib/live-scoring'
 import { stageLabel } from '@/lib/season-overview'
 import styles from './game-setup.module.css'
@@ -124,7 +124,10 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
   const setFormatValue = (name: keyof LiveState['format']) => (value: number) => setFormat((current) => ({ ...current, [name]: value }))
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    onStart(mode === 'stats' ? format : { ...format, timingMode:mode, timeoutSeconds:seconds, controlClock:solo,
+    // Starting makes the game live on the public site, so a game on another day needs a second look.
+    if (view.scheduledAt && zonedDate(view.scheduledAt, view.timeZone) !== zonedDate(new Date().toISOString(), view.timeZone)
+      && !window.confirm(`This game is scheduled for ${formatGameDateTime(view.scheduledAt, view.timeZone, { dateStyle: 'full', timeStyle: 'short' })}. Start it now?`)) return
+    onStart(mode === 'stats' ? format : { ...format, timingMode:mode, timeoutSeconds:seconds, controlClock:view.permissions?.clock !== false && solo,
       ...(mode === 'both' ? { fullSeconds:full, shortSeconds:Math.min(full,short) } : {}) })
   }
   return <Card className={panelClass}>
@@ -143,8 +146,8 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
         {view.timingAvailable && <fieldset className="mt-5 grid gap-4 border-t pt-3">
           <legend className="pr-3 text-sm font-semibold">Timing</legend>
           <div className="flex flex-wrap gap-2">
-            {['Statistics only','Game clock','Game + shot clock'].map((label,i) => {
-              const value = ['stats','game','both'][i]
+            {/* The game and shot clocks always run together, so there is no game-clock-only option. */}
+            {[['Statistics only','stats'],['Game + shot clock','both']].map(([label,value]) => {
               return <Button key={value} type="button" aria-pressed={mode===value} variant={mode===value?'default':'outline'} onClick={()=>setMode(value)}>{label}</Button>
             })}
           </div>
@@ -156,7 +159,10 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
               </>}
               <Stepper id="timeout-length" label="Timeout (seconds)" value={seconds} min={1} max={600} onChange={setSeconds}/>
             </FieldGroup>
-            <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-5" checked={solo} onChange={e=>setSolo(e.target.checked)}/>Control clocks on this scoring device</label>
+            {view.permissions?.clock === false ? <p className="text-sm text-muted-foreground">A timekeeper or scorekeeper can claim the clocks once the game starts.</p> : <div className="grid gap-1">
+              <label className="flex items-center gap-3 text-sm font-medium"><input type="checkbox" className="size-5" aria-describedby="solo-clock-hint" checked={solo} onChange={e=>setSolo(e.target.checked)}/>I’ll run the clocks on this device too</label>
+              <p id="solo-clock-hint" className="pl-8 text-sm text-muted-foreground">Leave off if a timekeeper will run them on another device.</p>
+            </div>}
           </>}
         </fieldset>}
       </CardContent>

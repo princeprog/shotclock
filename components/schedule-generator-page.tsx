@@ -17,7 +17,7 @@ import { confirmDiscardSchedulePreview, installScheduleNavigationGuard } from '@
 type Venue = { id: string; name: string }
 
 // Full-page schedule generation: each division's round robin and, when chosen, its playoff bracket.
-export function ScheduleGeneratorPage() {
+export function ScheduleGeneratorPage({ returnTo }: { returnTo?: '/setup' }) {
   const { organizations, organization, leagues, league, seasons, season } = useWorkspace()
   const client = useQueryClient()
   const router = useRouter()
@@ -31,14 +31,14 @@ export function ScheduleGeneratorPage() {
   const leave = () => {
     if (unsaved.current && !confirmDiscardSchedulePreview()) return
     unsaved.current = false
-    router.push('/manage/games')
+    router.push(returnTo ?? '/manage/games')
   }
   const saved = () => {
     unsaved.current = false
     toast.success('Schedule saved.')
     // The games page remembers the last view; a newly saved schedule opens in the list.
     saveGamesView('list')
-    router.push('/manage/games')
+    router.push(returnTo ?? '/manage/games')
   }
 
   const loading = organizations.isLoading || (!!organization && leagues.isLoading) || (!!league && seasons.isLoading) || (!!league && venues.isLoading)
@@ -46,7 +46,7 @@ export function ScheduleGeneratorPage() {
 
   return <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-8">
     <div className="flex flex-col gap-3">
-      <Button type="button" variant="ghost" size="sm" className="-ml-2 w-fit" onClick={leave}><ArrowLeftIcon data-icon="inline-start" />Back to games</Button>
+      <Button type="button" variant="ghost" size="sm" className="-ml-2 w-fit" onClick={leave}><ArrowLeftIcon data-icon="inline-start" />{returnTo ? 'Back to setup' : 'Back to games'}</Button>
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Generate schedule</h1>
         {league && season && <p className="text-sm text-muted-foreground">{league.name} · {season.name}</p>}

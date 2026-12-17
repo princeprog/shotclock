@@ -4,6 +4,7 @@ const sectionTitles = {
   divisions: 'Divisions',
   teams: 'Teams & rosters',
   venues: 'Venues',
+  officials: 'Game officials',
   games: 'Games',
   standings: 'Standings',
 }
@@ -16,6 +17,7 @@ export function isManagementSection(section: string): section is keyof typeof se
 
 export function workspaceTitle(pathname: string) {
   if (pathname === '/account') return 'Account'
+  if (pathname === '/setup') return 'Setup'
   if (pathname === '/manage/games/generate') return 'Generate schedule'
   if (pathname.startsWith('/manage/rosters/')) return 'Team roster'
   const section = pathname.split('/')[2]

@@ -5,6 +5,12 @@ export function withoutSentItems(current: OutboxItem[], sent: OutboxItem[]) {
   return current.filter((item) => !sent.includes(item))
 }
 
+// Plays the server rejected are gone for good, and so are queued undos and corrections of them,
+// which could only fail. Everything else stays queued in order.
+export function settleSentPlays(current: OutboxItem[], sent: OutboxItem[], rejected: ReadonlySet<string>) {
+  return withoutSentItems(current, sent).filter((item) => !((item.type === 'void' || item.type === 'correct') && rejected.has(item.eventId)))
+}
+
 // Access failures are neither transient retries nor rejected plays to discard.
 export function liveAccessDenied(error: unknown) {
   return !!error && typeof error === 'object' && 'status' in error && [401, 403, 404].includes(Number(error.status))

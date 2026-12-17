@@ -41,7 +41,7 @@ function seasonDates(season: OverviewSeason) {
 }
 
 // The season-wide Overview: what's next, what needs attention, and how each division stands.
-export function SeasonOverview({ season, league }: { season: OverviewSeason; league: OverviewLeague }) {
+export function SeasonOverview({ season, league, hideSetup = false }: { season: OverviewSeason; league: OverviewLeague; hideSetup?: boolean }) {
   const client = useQueryClient()
   const path = `seasons/${season.id}/dashboard`
   // While a game is live, the overview refreshes so its score keeps up.
@@ -58,7 +58,7 @@ export function SeasonOverview({ season, league }: { season: OverviewSeason; lea
     <SeasonSummary season={season} data={data} today={today} />
     <LiveNow games={data.live ?? []} />
     <StatCards data={data} timeZone={timeZone} />
-    {season.status === 'draft' ? <SetupChecklist data={data} season={season} today={today} />
+    {season.status === 'draft' ? !hideSetup && <SetupChecklist data={data} season={season} today={today} />
       : season.status === 'active' ? <NeedsAttention data={data} season={season} league={league} timeZone={timeZone} />
       : <SeasonResults data={data} />}
     <div className="grid items-start gap-6 lg:grid-cols-3">

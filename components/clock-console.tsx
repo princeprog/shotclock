@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftIcon,
@@ -9,7 +10,6 @@ import {
   Volume2Icon,
   TimerIcon,
   EyeIcon,
-  EyeOffIcon,
   PauseIcon,
   PlayIcon,
   RotateCcwIcon,
@@ -26,7 +26,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { VenueDisplays } from "@/components/venue-displays";
-import { deviceId, periodLabel, type LiveState } from "@/lib/live-scoring";
+import { deviceId, periodLabel, type LiveView } from "@/lib/live-scoring";
 import { liveRequest } from "@/lib/live-request";
 import styles from "./clock-console.module.css";
 import { clockIndicators, clockText } from "@/lib/clock-queue";
@@ -34,14 +34,17 @@ import { useLiveUpdates, useVenueClock } from "@/lib/use-venue-clock";
 import type { Action } from "@/lib/timers";
 
 type PanelProps = {
-  game: LiveState;
+  game: LiveView;
   user: string;
   device: string;
   compact?: boolean;
+  /** Full console only: page links for the top bar and a connection banner shown under it. */
+  links?: ReactNode;
+  banner?: ReactNode;
 };
 type Controller = ReturnType<typeof useVenueClock>;
-const keyClass =
-  "min-h-12 rounded-xl px-4 text-base font-semibold tabular-nums";
+const compactAction =
+  "min-h-11 min-w-0 px-1 transition-none active:not-aria-[haspopup]:translate-y-0";
 const label =
   "text-xs font-bold tracking-[.14em] uppercase text-muted-foreground";
 
@@ -64,62 +67,67 @@ export function ClockConsole({
   });
   const game = query.isFetchedAfterMount ? query.data : undefined;
   useLiveUpdates(gameId, userId, game?.status === "live");
+  if (game?.permissions?.clock === false) redirect("/scorekeeping?access=changed");
+  const links = (
+    <>
+      {game && game.permissions?.score !== false && <Button
+        size="sm"
+        variant="outline"
+        nativeButton={false}
+        render={<Link href={"/scorekeeping/games/" + gameId} />}
+      >
+        Statistics
+      </Button>}
+      {game?.status === "live" && game.timingAvailable && game.permissions?.displays !== false && (
+        <VenueDisplays gameId={gameId} />
+      )}
+    </>
+  );
+  const banner = query.isError && (
+    <p role="alert" className={styles.banner}>
+      Connection interrupted. Check the venue time when you reconnect.
+    </p>
+  );
   return (
-    <main className="min-h-dvh bg-muted/40 pb-4 text-foreground">
-      <header className="border-b bg-card">
-        <div className={styles.navigation}>
-          <Link
-            className="mr-auto inline-flex min-h-10 items-center gap-2 text-sm font-semibold"
-            href="/scorekeeping"
-          >
-            <ArrowLeftIcon size={18} />
-            <span className="max-sm:sr-only">Games</span>
-          </Link>
-          <Button
-            size="sm"
-            variant="outline"
-            nativeButton={false}
-            render={<Link href={"/scorekeeping/games/" + gameId} />}
-          >
-            Statistics
-          </Button>
-          {game?.status === "live" && game.timingAvailable && (
-            <VenueDisplays gameId={gameId} />
-          )}
-        </div>
-      </header>
-      <div className="mx-auto max-w-5xl space-y-2 px-2 pt-3 sm:px-4">
-        {query.isError && (
-          <p
-            role="alert"
-            className="rounded-lg bg-amber-100 p-3 text-amber-950"
-          >
-            Connection interrupted. Check the venue time when you reconnect.
-          </p>
-        )}
-        {!game ? (
-          <p role="status">
-            {query.isError
-              ? "Unable to verify access."
-              : "Checking clock control…"}
-          </p>
-        ) : game.status !== "live" || !game.timing ? (
-          <p>Clock control is available during timed games.</p>
+    // The console is always dark, like the venue board, whatever theme the rest of the app uses.
+    <main className={"dark " + styles.page}>
+      <div className={styles.body}>
+        {game?.status === "live" && game.timing ? (
+          <ClockPanel game={game} user={userId} device={device} links={links} banner={banner} />
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="text-xl font-semibold tracking-tight">
-                Clock control
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                {game.leagueName} · {game.divisionName}
-              </p>
-            </div>
-            <ClockPanel game={game} user={userId} device={device} />
+            <header className={styles.topbar}>
+              <BackLink />
+              <div className={styles.titles}>
+                <h1>Clock control</h1>
+              </div>
+              <div className={styles.links}>{links}</div>
+            </header>
+            {banner}
+            <p role="status" className={styles.message}>
+              {!game
+                ? query.isError
+                  ? "Unable to verify access."
+                  : "Checking clock control…"
+                : game.status === "scheduled"
+                  ? "Waiting for the scorer to start the game."
+                  : game.status === "completed"
+                    ? "Game finished."
+                    : "Statistics only. No clock assigned."}
+            </p>
           </>
         )}
       </div>
     </main>
+  );
+}
+
+function BackLink() {
+  return (
+    <Link className={styles.back} href="/scorekeeping">
+      <ArrowLeftIcon size={18} aria-hidden="true" />
+      <span className="max-sm:sr-only">Games</span>
+    </Link>
   );
 }
 
@@ -147,8 +155,19 @@ function Adjustment({
         if (v) setMs(Math.ceil(current / 100) * 100);
       }}
     >
-      <DialogTrigger render={<Button variant="ghost" disabled={disabled} />}>
-        <SlidersHorizontalIcon /> Adjust {shot ? "shot" : "game"} time
+      <DialogTrigger
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            className={styles.adjust}
+            disabled={disabled}
+            aria-label={"Adjust " + (shot ? "shot" : "game") + " time"}
+          />
+        }
+      >
+        <SlidersHorizontalIcon />
+        <span className={styles.adjustLabel}>Adjust time</span>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -226,7 +245,23 @@ function Adjustment({
   );
 }
 
-export function ClockPanel({ game, user, device, compact }: PanelProps) {
+// Short saves should not flash a different message on every tap.
+function PendingClockStatus({
+  count,
+  ownership,
+}: {
+  count: number;
+  ownership: string;
+}) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return slow ? count + " pending" : ownership;
+}
+
+export function ClockPanel({ game, user, device, compact, links, banner }: PanelProps) {
   const c = useVenueClock(game, user, device);
   const { state, current, mine, running, send } = c;
   const shot = state.shot;
@@ -290,16 +325,25 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
     ? mine
       ? "You control the clocks"
       : "Controlled in another tab"
-    : (state.operator?.name ?? "Clock unclaimed");
+    : state.operator
+      ? (compact ? "" : "Controlled by ") + state.operator.name
+      : "Clock unclaimed";
+  const offline = !c.connected || (state.operatorOffline && !mine);
   const status = (
     <span className="text-xs font-medium" role="status">
-      {state.operatorOffline && !mine
-        ? "Operator offline · check venue time"
-        : !c.connected
-          ? "Offline · local timing"
-          : c.pending
-            ? c.pending + " pending"
-            : ownership}
+      {state.operatorOffline && !mine ? (
+        "Operator offline · check venue time"
+      ) : !c.connected ? (
+        "Offline · local timing"
+      ) : c.pending ? (
+        compact && mine ? (
+          <PendingClockStatus count={c.pending} ownership={ownership} />
+        ) : (
+          c.pending + " pending"
+        )
+      ) : (
+        ownership
+      )}
     </span>
   );
   const alerts = (
@@ -327,7 +371,8 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
       disabled={!active || !canStart}
       className={
         compact
-          ? "min-h-11 " +
+          ? compactAction +
+            " " +
             (running
               ? "bg-amber-400 text-black hover:bg-amber-300"
               : "bg-emerald-700 text-white hover:bg-emerald-800")
@@ -352,7 +397,7 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
       <Button
         key={kind}
         disabled={!active}
-        className={compact ? "min-h-11" : styles.reset}
+        className={compact ? compactAction : styles.reset}
         aria-keyshortcuts={compact ? undefined : kind === "full" ? "F" : "R"}
         variant="secondary"
         onClick={() => send(kind)}
@@ -363,204 +408,264 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
         )}
       </Button>
     ));
+  const shotActions = shot && (
+    <>
+      <Button
+        className={compact ? compactAction : undefined}
+        variant="outline"
+        disabled={!active || !current.shot}
+        aria-keyshortcuts={compact ? undefined : "S"}
+        onClick={() => send(shot.armed ? "holdShot" : "resumeShot")}
+      >
+        {!compact && (shot.armed ? <PauseIcon /> : <PlayIcon />)}
+        {shot.armed ? "Hold shot" : "Resume shot"}
+        {!compact && <kbd aria-hidden="true">S</kbd>}
+      </Button>
+      <Button
+        className={compact ? compactAction : undefined}
+        variant="outline"
+        disabled={!active}
+        title="Reset the shot clock and wait for Resume shot"
+        onClick={() => send("resetAndHold")}
+      >
+        Reset &amp; hold {shot.full / 1000}
+      </Button>
+    </>
+  );
   if (compact)
     return (
       <section
         aria-label="Live clocks"
         className="flex flex-wrap items-center justify-center gap-3 rounded-xl border bg-card px-3 py-2"
       >
-        <div className="text-center">
-          <span className={label}>{indicators.game}</span>
-          <strong
-            role="timer"
-            aria-label="Game clock"
-            className="block text-2xl tabular-nums"
-          >
-            {clockText(current.game)}
-          </strong>
+        {/* Wrap whole groups so changing digits and sync messages never move a tap target. */}
+        <div className="flex max-w-full items-center gap-2 text-center tabular-nums">
+          <div className="w-20 shrink-0">
+            <span className={label}>{indicators.game}</span>
+            <strong
+              role="timer"
+              aria-label="Game clock"
+              className="block text-2xl"
+            >
+              {clockText(current.game)}
+            </strong>
+          </div>
+          {shot?.visible && (
+            <span className="w-20 shrink-0 font-bold text-orange-600">
+              Shot {clockText(current.shot!, true)}
+              {(indicators.shot === "Held" ||
+                indicators.shot === "Expired") && (
+                <span className="block text-xs">{indicators.shot}</span>
+              )}
+            </span>
+          )}
+          <div className="flex w-36 min-w-0 flex-col wrap-anywhere">
+            {timeout && <strong>Timeout {clockText(current.timeout!)}</strong>}
+            {status}
+          </div>
         </div>
-        {shot?.visible && (
-          <span className="font-bold text-orange-600 tabular-nums">
-            Shot {clockText(current.shot!, true)}{" "}
-            {indicators.shot === "Held" || indicators.shot === "Expired"
-              ? indicators.shot
-              : ""}
-          </span>
-        )}
-        {timeout && <strong>Timeout {clockText(current.timeout!)}</strong>}
-        {status}
         {mine && (
-          <>
+          <div
+            className={`grid max-w-full grid-flow-col auto-cols-fr gap-2 ${shot ? "w-72" : "w-24"}`}
+          >
             {play}
             {resets}
-            {!c.sound && (
-              <Button variant="outline" onClick={c.enable}>
-                Enable sound
-              </Button>
-            )}
-          </>
+          </div>
         )}
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={
-            <Link href={"/scorekeeping/games/" + game.gameId + "/clock"} />
-          }
-        >
-          Clock control
-        </Button>
+        {mine && shot && (
+          <div className="grid w-72 max-w-full grid-cols-2 gap-2">
+            {shotActions}
+          </div>
+        )}
+        {game.permissions?.clock !== false && <div className="flex max-w-full flex-wrap justify-center gap-2">
+          {mine && (
+            <Button
+              className="min-h-11 w-30 px-1"
+              variant="outline"
+              disabled={c.sound}
+              onClick={c.enable}
+            >
+              {c.sound ? "Sound enabled" : "Enable sound"}
+            </Button>
+          )}
+          <Button
+            className="min-h-11"
+            variant="outline"
+            nativeButton={false}
+            render={
+              <Link href={"/scorekeeping/games/" + game.gameId + "/clock"} />
+            }
+          >
+            Clock control
+          </Button>
+        </div>}
         {alerts}
       </section>
     );
+  const pill = (value: string | null) => value && (
+    <span className={styles.pill} role="status" data-state={value}>
+      {value}
+    </span>
+  );
+  const possession = state.possession;
   return (
-    <section className="space-y-3">
-      <div className={styles.toolbar}>
-        <div className="mr-auto flex items-center gap-2">
-          <TimerIcon size={17} />
-          {status}
+    <section className={styles.console} aria-labelledby="clock-control-title">
+      <header className={styles.topbar}>
+        <BackLink />
+        <div className={styles.titles}>
+          <h1 id="clock-control-title">Clock control</h1>
+          <p>
+            {game.leagueName} · {game.divisionName}
+          </p>
         </div>
-        {mine && (
-          <Button variant="outline" disabled={c.sound} onClick={c.enable}>
-            <Volume2Icon />
-            {c.sound ? "Sound enabled" : "Enable sound"}
-          </Button>
-        )}
-        {!c.owns ? (
-          <Button
-            disabled={!!c.pending || c.busy}
-            onClick={() => void c.control("claim")}
+        <div className={styles.control}>
+          <span
+            className={styles.ownership}
+            data-tone={offline ? "warning" : mine ? "mine" : undefined}
           >
-            {state.operator ? "Take over clock" : "Claim clock control"}
-          </Button>
-        ) : (
-          mine && (
-            <Button
-              variant="outline"
-              disabled={!!c.pending || c.busy || running || timeout}
-              onClick={() => void c.control("release")}
-            >
-              Release control
+            <TimerIcon size={15} aria-hidden="true" />
+            {status}
+          </span>
+          {mine && (
+            <Button size="sm" variant="outline" disabled={c.sound} onClick={c.enable}>
+              <Volume2Icon />
+              {c.sound ? "Sound on" : "Enable sound"}
             </Button>
-          )
-        )}
-      </div>
-      {alerts}
-      <div className={styles.deck}>
-        <div className={styles.score}>
-          {(["home", "away"] as const).map((side) => (
-            <div key={side} className={styles.team} data-side={side}>
-              <div>
-                <span className={styles.side}>
-                  {side}{" "}
-                  {state.possession === side && (
-                    <span aria-label="Possession">●</span>
-                  )}
-                </span>
-                <h2>{game[side].name}</h2>
-                <p>
-                  Fouls {game[side].teamFouls} · TO used {game[side].timeouts}
-                </p>
-              </div>
-              <strong>{game[side].score}</strong>
+          )}
+          {!c.owns ? (
+            <Button
+              size="sm"
+              disabled={!!c.pending || c.busy}
+              onClick={() => void c.control("claim")}
+            >
+              {state.operator ? "Take over clock" : "Claim clock control"}
+            </Button>
+          ) : (
+            mine && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!c.pending || c.busy || running || timeout}
+                onClick={() => void c.control("release")}
+              >
+                Release control
+              </Button>
+            )
+          )}
+        </div>
+        <div className={styles.links}>{links}</div>
+      </header>
+      {banner}
+      {(c.warning || c.blocked) && <div className={styles.alerts}>{alerts}</div>}
+      <div className={styles.scorebar}>
+        {(["home", "away"] as const).map((side) => (
+          <div key={side} className={styles.team} data-side={side}>
+            <div className={styles.teamInfo}>
+              <span className={styles.side}>{side}</span>
+              <h2>{game[side].name}</h2>
+              <p>
+                Fouls {game[side].teamFouls} · Timeouts used {game[side].timeouts}
+              </p>
             </div>
-          ))}
+            <strong className={styles.score} aria-label={game[side].name + " score " + game[side].score}>
+              {game[side].score}
+            </strong>
+          </div>
+        ))}
+        <div className={styles.middle}>
           <strong className={styles.period}>
             {periodLabel(game.period, game.format.periodCount)}
           </strong>
+          <span
+            className={styles.arrows}
+            role="img"
+            aria-label={possession ? "Possession: " + game[possession].name : "No possession"}
+          >
+            <i data-side="home" data-on={possession === "home" || undefined} />
+            <i data-side="away" data-on={possession === "away" || undefined} />
+          </span>
         </div>
-        <div className={styles.faces} data-dual={!!shot}>
+      </div>
+      <div className={styles.clocks} data-dual={!!shot || undefined}>
+        <section className={styles.card} data-state={indicators.game} aria-label="Game clock">
+          <div className={styles.cardHead}>
+            <span>Game clock</span>
+            {pill(indicators.game)}
+            {active && <Adjustment clock={c} />}
+          </div>
           <div className={styles.face}>
-            <div className={styles.heading}>
-              Game clock
-              <span role="status" data-state={indicators.game}>
-                {indicators.game}
-              </span>
-            </div>
             <div
               role="timer"
               aria-label="Game clock"
               className={styles.digits}
-              data-expired={!current.game}
+              data-expired={!current.game || undefined}
             >
               {clockText(current.game)}
             </div>
-            {play}
           </div>
-          {shot && (
+          <div className={styles.primary}>{play}</div>
+          {active && (
+            <div className={styles.secondary}>
+              <Button
+                variant="outline"
+                disabled={running || timeout || current.game === state.periodMs}
+                onClick={() => {
+                  if (window.confirm("Restore the full period duration?"))
+                    send("setGame", state.periodMs);
+                }}
+              >
+                <RotateCcwIcon /> Reset to {clockText(state.periodMs)}
+              </Button>
+            </div>
+          )}
+        </section>
+        {shot && (
+          <section className={styles.card} data-kind="shot" data-state={indicators.shot} aria-label="Shot clock">
+            <div className={styles.cardHead}>
+              <span>Shot clock</span>
+              {pill(indicators.shot)}
+              {active && <Adjustment clock={c} shot />}
+            </div>
             <div className={styles.face}>
-              <div className={styles.heading}>
-                Shot clock
-                <span role="status" data-state={indicators.shot}>
-                  {!shot.visible && "Hidden · "}
-                  {indicators.shot}
-                </span>
-              </div>
               <div
                 role="timer"
                 aria-label="Shot clock"
                 className={styles.digits}
-                data-urgent={indicators.urgent}
-                data-expired={current.shot === 0}
+                data-urgent={indicators.urgent || undefined}
+                data-expired={current.shot === 0 || undefined}
               >
                 {clockText(current.shot!, true)}
               </div>
-              <div className={styles.resets}>{resets}</div>
             </div>
-          )}
-        </div>
-        {active && (
-          <div className={styles.tools}>
-            <Adjustment clock={c} />
-            <Button
-              variant="ghost"
-              disabled={running || timeout || current.game === state.periodMs}
-              onClick={() => {
-                if (window.confirm("Restore the full period duration?"))
-                  send("setGame", state.periodMs);
-              }}
-            >
-              <RotateCcwIcon /> Reset period time
-            </Button>
-            {shot && (
-              <>
-                <Button
-                  variant="ghost"
-                  disabled={!current.shot}
-                  aria-keyshortcuts="S"
-                  onClick={() => send(shot.armed ? "holdShot" : "resumeShot")}
-                >
-                  {shot.armed ? <PauseIcon /> : <PlayIcon />}
-                  {shot.armed ? "Hold shot" : "Resume shot"}
-                </Button>
-                <Adjustment clock={c} shot />
-                <Button
-                  variant="ghost"
-                  onClick={() => send(shot.visible ? "hideShot" : "showShot")}
-                >
-                  {shot.visible ? <EyeOffIcon /> : <EyeIcon />}
-                  {shot.visible ? "Hide shot" : "Show shot"}
-                </Button>
-              </>
+            <div className={styles.primary} data-pair>{resets}</div>
+            {active && (
+              <div className={styles.secondary}>
+                {shotActions}
+                {/* Spectators always see the shot clock. This only restores one hidden before that rule. */}
+                {!shot.visible && (
+                  <Button variant="outline" onClick={() => send("showShot")}>
+                    <EyeIcon /> Show shot clock
+                  </Button>
+                )}
+              </div>
             )}
-          </div>
+          </section>
         )}
       </div>
       <div className={styles.lower}>
-        <div className={styles.timeout} data-active={timeout}>
-          <div className={styles.timeoutHead}>
-            <div>
-              <span className={label}>
-                {timeout && !state.timeout?.since
-                  ? "Timeout paused"
-                  : "Timeout"}
-              </span>
-              <strong role="timer" aria-label="Timeout">
-                {clockText(current.timeout || state.timeoutMs)}
-              </strong>
-            </div>
+        <section className={styles.panel} data-active={timeout || undefined} aria-label="Timeout">
+          <div className={styles.panelHead}>
+            <span>Timeout</span>
+            {timeout && pill(state.timeout?.since ? "Running" : "Paused")}
+          </div>
+          <div className={styles.timeoutRow}>
+            <strong role="timer" aria-label="Timeout" className={styles.timeoutDigits}>
+              {clockText(current.timeout || state.timeoutMs)}
+            </strong>
             {active && (
               <Button
-                className={keyClass}
+                className={styles.timeoutButton}
+                aria-keyshortcuts={timeout ? undefined : "T"}
                 onClick={() =>
                   send(
                     timeout
@@ -576,52 +681,63 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
                     ? "Pause timeout"
                     : "Resume timeout"
                   : "Start timeout"}
+                {!timeout && <kbd aria-hidden="true">T</kbd>}
               </Button>
             )}
+            {active && timeout && (
+              <>
+                <Button
+                  variant="outline"
+                  className={styles.quiet}
+                  aria-label="Reset timeout"
+                  onClick={() => {
+                    if (window.confirm("Restart the timeout from its full duration?"))
+                      send("timeout");
+                  }}
+                >
+                  Reset
+                </Button>
+                <Button
+                  variant="outline"
+                  className={styles.quiet}
+                  aria-label="End timeout"
+                  onClick={() => send("cancelTimeout")}
+                >
+                  End
+                </Button>
+              </>
+            )}
           </div>
-          {active && timeout && (
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "Restart the timeout from its full duration?",
-                    )
-                  )
-                    send("timeout");
-                }}
-              >
-                Reset timeout
-              </Button>
-              <Button variant="outline" onClick={() => send("cancelTimeout")}>
-                End timeout
-              </Button>
-            </div>
-          )}
-        </div>
-        <div className={styles.possession}>
-          <div className="flex items-center justify-between gap-2">
-            <span className={label}>Possession</span>
+        </section>
+        <section className={styles.panel} aria-label="Possession">
+          <div className={styles.panelHead}>
+            <span>Possession</span>
             {mine && (
               <Button
                 variant="outline"
+                size="sm"
                 disabled={!active || !c.sound}
+                aria-keyshortcuts="B"
+                title={c.sound ? "Sound the buzzer" : "Enable sound to use the buzzer"}
                 onClick={() => send("buzz")}
               >
                 <MegaphoneIcon /> Buzzer
+                <kbd aria-hidden="true">B</kbd>
               </Button>
             )}
           </div>
-          <div className={styles.choices}>
+          <div className={styles.choices} role="group" aria-label="Possession">
             {(["home", "clear", "away"] as const).map((side) => {
-              const selected = (state.possession ?? "clear") === side;
+              const selected = (possession ?? "clear") === side;
               return (
                 <Button
                   key={side}
                   disabled={!active}
                   aria-pressed={selected}
-                  variant={selected ? "default" : "outline"}
+                  aria-keyshortcuts={side === "home" ? "ArrowLeft" : side === "away" ? "ArrowRight" : undefined}
+                  data-side={side}
+                  variant="outline"
+                  className={styles.choice}
                   onClick={() => send(side)}
                 >
                   {side === "home" && <ArrowLeftIcon />}
@@ -633,14 +749,8 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
               );
             })}
           </div>
-        </div>
+        </section>
       </div>
-      {mine && (
-        <p className="hidden text-center text-xs text-muted-foreground md:block">
-          Space · start/pause {shot && "  F / R · resets   S · hold shot"}  T ·
-          timeout   B · buzzer   ← / → · possession
-        </p>
-      )}
     </section>
   );
 }
