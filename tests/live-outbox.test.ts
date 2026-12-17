@@ -1,8 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { acceptLiveReading } from '../lib/live-timing.ts'
-import { liveAccessDenied, retryableLiveError, withoutSentItems } from '../lib/live-outbox.ts'
+import { liveAccessDenied, retryableLiveError, settleSentPlays, withoutSentItems } from '../lib/live-outbox.ts'
 
+test('a rejected play drops only itself and the queued changes that depend on it', () => {
+  const play = (id: string) => ({ type: 'play' as const, play: { id, kind: 'rebound' as const, seasonTeamId: 'team', rosterId: 'player', period: 1, clockMs: null, recordedAt: '2026-12-17T00:00:00.000Z' } })
+  const [kept, refused] = [play('kept'), play('refused')]
+  const undoRefused = { type: 'void' as const, eventId: 'refused' }
+  const undoKept = { type: 'void' as const, eventId: 'kept' }
+  const later = play('later')
+  assert.deepEqual(settleSentPlays([kept, refused, undoRefused, undoKept, later], [kept, refused], new Set(['refused'])), [undoKept, later])
+})
 test('late polls cannot overwrite newer saved statistics', () => {
   const saved = { version: 5, score: 12 }
   assert.equal(acceptLiveReading(saved, { version: 4, score: 10 }), saved)

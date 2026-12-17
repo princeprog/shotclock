@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Di
 import type { QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { liveRequest } from '@/lib/live-request'
-import { isCurrentScorer, legacyOutboxCount, recoverLegacyOutbox, type LiveState, nextBatch, readOutbox, saveOutbox, SCORER_MOVED, type OutboxItem } from '@/lib/live-scoring'
-import { liveAccessDenied, withoutSentItems, retryableLiveError } from '@/lib/live-outbox'
+import { isCurrentScorer, legacyOutboxCount, recoverLegacyOutbox, type LiveState, nextBatch, readOutbox, saveOutbox, SCORER_MOVED, type OutboxItem, type PendingPlay } from '@/lib/live-scoring'
+import { liveAccessDenied, settleSentPlays, withoutSentItems, retryableLiveError } from '@/lib/live-outbox'
+
+export type RejectedPlay = { play: PendingPlay; error: string }
 
 const subscribeOnline = (callback: () => void) => {
   window.addEventListener('online', callback)
@@ -33,6 +35,8 @@ export function useLiveOutbox({ gameId, userId, device, client, enabled }: {
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const [syncProblem, setSyncProblem] = useState('')
   const [accessDenied, setAccessDenied] = useState(false)
+  // Plays the server refused, kept on screen until the scorer has seen them.
+  const [rejected, setRejected] = useState<RejectedPlay[]>([])
   const inFlight = useRef(0)
   const retryDelay = useRef(3000)
   const mounted = useRef(true)
@@ -78,9 +82,17 @@ export function useLiveOutbox({ gameId, userId, device, client, enabled }: {
               ? await liveRequest(`${path}/participation`, client, userId, 'POST', { deviceId: device, rosterId: first.rosterId, status: first.status })
               : await liveRequest(`${path}/events/${first.eventId}/correct`, client, userId, 'POST', { deviceId: device, commandId: first.commandId, expectedRevision: first.expectedRevision, event: first.event, reason: first.reason })
         if (!mounted.current) return
-        client.setQueryData(['league', path, userId], result)
+        // A batch saves its valid plays and names the rest, so one bad play never discards the others.
+        const { rejected: refused = [], ...snapshot } = result as typeof result & { rejected?: { id: string; error: string }[] }
+        client.setQueryData(['league', path, userId], snapshot)
         void client.invalidateQueries({ queryKey: ['league', `${path}/events`] })
-        setOutbox((current) => withoutSentItems(current, batch.items))
+        const ids = new Set(refused.map((item) => item.id))
+        setOutbox((current) => settleSentPlays(current, batch.items, ids))
+        if (refused.length) {
+          const plays = new Map(batch.items.flatMap((item) => item.type === 'play' ? [[item.play.id, item.play] as const] : []))
+          setRejected((current) => [...current, ...refused.flatMap((item) => { const play = plays.get(item.id); return play ? [{ play, error: item.error }] : [] })])
+          toast.error(refused.length === 1 ? 'A play couldn’t be saved. Review it above the scoreboard.' : `${refused.length} plays couldn’t be saved. Review them above the scoreboard.`)
+        }
         setSyncProblem('')
         retryDelay.current = 3000
       } catch (error) {
@@ -111,5 +123,5 @@ export function useLiveOutbox({ gameId, userId, device, client, enabled }: {
     void send()
   }, [outbox, online, accessDenied, enabled, retryAt, attempt, client, device, path, userId, verifiedSnapshot, setOutbox])
 
-  return { outbox, setOutbox, legacyCount, recoverLegacy, online, syncProblem: outbox.length ? syncProblem : '', inFlight }
+  return { outbox, setOutbox, legacyCount, recoverLegacy, online, syncProblem: outbox.length ? syncProblem : '', inFlight, rejected, dismissRejected: () => setRejected([]) }
 }

@@ -30,7 +30,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { liveAccessDenied } from '@/lib/live-outbox'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
-import { deviceId, isCurrentScorer, fouledOut, periodLabel, withPending, type LivePlay, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
+import { deviceId, describePlay, isCurrentScorer, fouledOut, periodLabel, withPending, type LivePlay, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
 import { useLiveOutbox } from '@/lib/use-live-outbox'
 
 const noSubscription = () => () => {}
@@ -64,7 +64,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const saved = snapshot?.role === 'timekeeper' ? undefined : snapshot
   useLiveUpdates(gameId,userId,saved?.status==='live')
   const isScorer = isCurrentScorer(saved, gameId, userId, device)
-  const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
+  const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy, rejected, dismissRejected } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
   const view = saved ? withPending(saved, outbox) : null
 
   useEffect(() => {
@@ -171,6 +171,19 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     <div className="mx-auto flex w-full max-w-[88rem] flex-col gap-4 px-3 py-4 sm:px-6 lg:gap-5 lg:px-8 lg:py-5">
     {isLive && view.timing && <ClockPanel game={view} user={userId} device={device} compact/>}
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
+    {rejected.length > 0 && <Alert variant="destructive">
+      <AlertTitle>{rejected.length === 1 ? 'This play wasn’t saved' : `These ${rejected.length} plays weren’t saved`}</AlertTitle>
+      <AlertDescription>
+        <p>The other plays were saved. Record these again if they still apply.</p>
+        <ul className="mt-2 grid gap-1">{rejected.map(({ play, error }) => {
+          const team = [view.home, view.away].find((side) => side.seasonTeamId === play.seasonTeamId)
+          const player = team?.players.find((item) => item.rosterId === play.rosterId)?.name ?? null
+          return <li key={play.id}><span className="font-medium text-foreground">{describePlay({ kind: play.kind, points: play.points ?? null, player })}</span>
+            {' · '}{team?.name ?? 'Unknown team'} · {periodLabel(play.period, view.format.periodCount)}: {error}</li>
+        })}</ul>
+        <Button size="sm" variant="outline" className="mt-3" onClick={dismissRejected}>Dismiss</Button>
+      </AlertDescription>
+    </Alert>}
 
     {isScorer && legacyCount > 0 && <Alert>
       <AlertTitle>Unassigned changes on this tablet</AlertTitle>
