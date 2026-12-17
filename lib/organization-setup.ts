@@ -1,4 +1,4 @@
-export const setupStepKeys = ['organization', 'league', 'season', 'venues', 'teams', 'schedule', 'officials'] as const
+export const setupStepKeys = ['organization', 'league', 'season', 'divisions', 'venues', 'teams', 'schedule', 'officials'] as const
 export type SetupStepKey = typeof setupStepKeys[number]
 export type SetupAction = 'start' | 'dismiss' | 'resume' | 'complete'
 export type SetupStepStatus = 'done' | 'current' | 'upcoming' | 'locked'
@@ -19,7 +19,8 @@ export type OrganizationSetupData = {
 export const setupStepCopy: Record<SetupStepKey, { label: string; title: string; description: string; requires: string }> = {
   organization: { label: 'Organization', title: 'Confirm your organization', description: 'Check the name officials will see in their invitations.', requires: '' },
   league: { label: 'League', title: 'Create your first league', description: 'Name the league and set its time zone so game times show correctly.', requires: '' },
-  season: { label: 'Season', title: 'Add a season', description: 'A season holds your teams, games and standings. It starts with an Open division.', requires: 'Create a league first' },
+  season: { label: 'Season', title: 'Add a season', description: 'A season holds your teams, games and standings.', requires: 'Create a league first' },
+  divisions: { label: 'Divisions', title: 'Set up divisions', description: 'Every season starts with an Open division for all ages. Add age groups if your league needs them.', requires: 'Add a season first' },
   venues: { label: 'Venues', title: 'Add venues', description: 'Add the courts where games are played. The schedule assigns games to them.', requires: 'Create a league first' },
   teams: { label: 'Teams', title: 'Register teams', description: 'Register at least two teams in a division so they can play each other.', requires: 'Add a season first' },
   schedule: { label: 'Schedule', title: 'Generate the schedule', description: 'Create each division’s round robin and, if you want, its playoffs.', requires: 'Register teams and add a venue first' },
@@ -35,6 +36,7 @@ export function setupStepSummary(key: SetupStepKey, data: OrganizationSetupData)
     case 'organization': return data.organization.name
     case 'league': return data.league?.name ?? ''
     case 'season': return data.season?.name ?? ''
+    case 'divisions': return plural(data.divisions.length, 'division', 'divisions')
     case 'venues': return plural(data.venues, 'venue', 'venues')
     case 'teams': return plural(teams, 'team registered', 'teams registered')
     case 'schedule': return data.games ? plural(data.games, 'game scheduled', 'games scheduled') : 'Schedule saved'

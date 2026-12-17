@@ -15,9 +15,9 @@ function setup(done: SetupStepKey[] = [], unlocked: SetupStepKey[] = ['organizat
 test('a new organization starts on the organization step with later steps locked', () => {
   const view = setupView(setup())
   assert.equal(view.next, 'organization')
-  assert.deepEqual(view.steps.map((step) => step.status), ['current', 'upcoming', 'locked', 'locked', 'locked', 'locked', 'locked'])
+  assert.deepEqual(view.steps.map((step) => step.status), ['current', 'upcoming', 'locked', 'locked', 'locked', 'locked', 'locked', 'locked'])
   assert.equal(view.done, 0)
-  assert.equal(view.total, 7)
+  assert.equal(view.total, 8)
   assert.equal(view.active, true)
 })
 
@@ -34,12 +34,12 @@ test('finished steps summarize what was created', () => {
     league: { id: 'l', name: 'Metro League', timeZone: 'Asia/Manila' }, season: { id: 's', name: 'Summer 2027', status: 'draft' },
     venues: 1, officials: 3, games: 28, divisions: [{ id: 'd', name: 'Open', teams: 6, scheduled: true }, { id: 'e', name: 'Seniors', teams: 2, scheduled: true }],
   })
-  assert.deepEqual(setupStepKeys.map((key) => setupStepSummary(key, data)), ['Lakeside Hoops', 'Metro League', 'Summer 2027', '1 venue', '8 teams registered', '28 games scheduled', '3 officials invited'])
+  assert.deepEqual(setupStepKeys.map((key) => setupStepSummary(key, data)), ['Lakeside Hoops', 'Metro League', 'Summer 2027', '2 divisions', '1 venue', '8 teams registered', '28 games scheduled', '3 officials invited'])
   assert.equal(setupStepSummary('schedule', { ...data, games: 0 }), 'Schedule saved')
   const view = setupView(data)
   assert.equal(view.ready, true)
   assert.equal(view.next, null)
-  assert.equal(view.steps[3].summary, '1 venue')
+  assert.equal(view.steps[4].summary, '1 venue')
 })
 
 test('skipping or completing setup hides it', () => {
