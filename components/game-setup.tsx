@@ -12,7 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
-import { formatGameDateTime } from '@/lib/league-time'
+import { formatGameDateTime, zonedDate } from '@/lib/league-time'
 import type { LiveState, LiveTeam } from '@/lib/live-scoring'
 import { stageLabel } from '@/lib/season-overview'
 import styles from './game-setup.module.css'
@@ -124,6 +124,9 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
   const setFormatValue = (name: keyof LiveState['format']) => (value: number) => setFormat((current) => ({ ...current, [name]: value }))
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    // Starting makes the game live on the public site, so a game on another day needs a second look.
+    if (view.scheduledAt && zonedDate(view.scheduledAt, view.timeZone) !== zonedDate(new Date().toISOString(), view.timeZone)
+      && !window.confirm(`This game is scheduled for ${formatGameDateTime(view.scheduledAt, view.timeZone, { dateStyle: 'full', timeStyle: 'short' })}. Start it now?`)) return
     onStart(mode === 'stats' ? format : { ...format, timingMode:mode, timeoutSeconds:seconds, controlClock:view.permissions?.clock !== false && solo,
       ...(mode === 'both' ? { fullSeconds:full, shortSeconds:Math.min(full,short) } : {}) })
   }
