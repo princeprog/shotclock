@@ -5,6 +5,9 @@
   --panel: #111925;
   --panel-raised: #17212f;
   --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.14);
+  --text: #f4f7fb;
+  --soft: #dbe5f3;
   --muted: #9aabc1;
   --amber: #ffbb55;
   --coral: #ff866b;
@@ -14,52 +17,139 @@
   --away: #ff9d76;
   --pad: clamp(0.75rem, 2vw, 2.5rem);
   --gap: clamp(0.625rem, 1.1vw, 1.25rem);
-  /* The console uses the whole screen; the clocks scale to fill it. */
-  --max: none;
+  --radius: 1.25rem;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  color: #f4f7fb;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-
-.topbar {
-  border-bottom: 1px solid var(--line);
+/* Above Full HD, the console's rem scale grows with the screen, so buttons and labels stay in
+   proportion with the clocks. The smaller side decides, so short wide screens keep the room for the clocks. */
+:global(html):has(.page) {
+  font-size: clamp(100%, 25% + min(0.625vw, 1.1vh), 137.5%);
 }
-.navigation {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  width: 100%;
-  max-width: var(--max);
-  margin-inline: auto;
-  padding: 0.6rem var(--pad);
+/* Name the properties that change rather than animating everything. */
+.page button,
+.page a {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform, filter;
+}
+.page :is(button, a):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 .body {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  width: 100%;
-  max-width: var(--max);
-  margin-inline: auto;
-  padding: var(--gap) var(--pad) var(--pad);
+  padding: 0 var(--pad) var(--pad);
 }
-.banner {
-  padding: 0.75rem 1rem;
-  border-radius: 0.75rem;
-  background: rgb(255 187 85 / 0.12);
+
+/* One bar, edge to edge: back, title, control status, then the page links. */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin-inline: calc(var(--pad) * -1);
+  padding: 0.65rem var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: rgb(255 255 255 / 0.02);
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding-inline: 0.55rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.65rem;
+  color: var(--soft);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition-duration: 150ms;
+}
+.titles {
+  flex: 1 1 14rem;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+.titles h1 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.titles p {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.control,
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.links:empty {
+  display: none;
+}
+/* A divider separates the clock controls from the page links while they share a row. */
+.control + .links {
+  padding-left: 1rem;
+  border-left: 1px solid var(--line-strong);
+}
+.ownership {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.ownership[data-tone="mine"] {
+  border-color: rgb(94 228 173 / 0.35);
+  background: rgb(94 228 173 / 0.08);
+  color: var(--green);
+}
+.ownership[data-tone="warning"] {
+  border-color: rgb(255 187 85 / 0.4);
+  background: rgb(255 187 85 / 0.1);
   color: var(--amber);
+}
+
+.banner,
+.alerts [role="alert"] {
+  padding: 0.7rem 1rem;
+  border: 1px solid rgb(255 187 85 / 0.3);
+  border-radius: 0.85rem;
+  background: rgb(255 187 85 / 0.1);
+  color: #ffd79a;
+  font-size: 0.875rem;
+}
+.alerts {
+  display: grid;
+  gap: 0.5rem;
+}
+.alerts button {
+  color: #fff;
 }
 .message {
   margin: auto;
   color: var(--muted);
   font-size: 1.05rem;
+  text-align: center;
 }
 
-/* Title, alerts, score, clocks (taking the remaining height), timeout and possession, shortcuts */
+/* Top bar, alerts, score, clocks (taking the remaining height), then timeout and possession */
 .console {
   container: console / inline-size;
   flex: 1;
@@ -68,148 +158,144 @@
   gap: var(--gap);
 }
 
-.titlebar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-}
-.titles {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.85rem;
-}
-.titles h1 {
-  font-size: clamp(1.2rem, 1rem + 0.5vw, 1.6rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.titles p {
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-.ownership {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.25rem;
-  padding: 0 0.85rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--muted);
-}
-.ownership[data-mine] {
-  border-color: rgb(94 228 173 / 0.35);
-  color: var(--green);
-}
-
-/* Score bar */
+/* Score bar: names sit beside their scores around the period, like a broadcast score bug. */
 .scorebar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: clamp(0.75rem, 2.5vw, 2.5rem);
-  padding: clamp(0.6rem, 1vw, 1rem) clamp(1rem, 2vw, 2rem);
+  gap: clamp(1rem, 3cqi, 3.5rem);
+  padding: clamp(0.75rem, 1.1cqi, 1.5rem) clamp(1rem, 2.5cqi, 2.5rem);
   border: 1px solid var(--line);
-  border-radius: 1.25rem;
+  border-radius: var(--radius);
   background: var(--panel);
 }
 .team {
   --team: var(--home);
+  grid-row: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  justify-content: flex-end;
+  gap: clamp(0.75rem, 2cqi, 2.25rem);
   min-width: 0;
+  text-align: right;
 }
 .team[data-side="away"] {
   --team: var(--away);
   grid-column: 3;
   flex-direction: row-reverse;
-  text-align: right;
+  text-align: left;
 }
 .teamInfo {
   min-width: 0;
 }
 .side {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--team);
 }
-.team[data-side="away"] .side {
-  justify-content: flex-end;
-}
-.ball {
-  letter-spacing: 0.06em;
-  text-transform: none;
-  color: #f4f7fb;
-}
 .team h2 {
-  margin-top: 0.2rem;
-  font-size: clamp(1rem, 0.8rem + 0.8vw, 1.75rem);
+  margin-top: 0.15rem;
+  font-size: clamp(1rem, 0.55rem + 1.1cqi, 2rem);
   font-weight: 700;
   line-height: 1.15;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .team p {
   margin-top: 0.25rem;
   font-size: 0.8125rem;
   color: var(--muted);
 }
+/* Two digits wide, so names do not shift when a score reaches 10. */
 .score {
-  font-size: clamp(2.25rem, 1.25rem + 2.6vw, 4.75rem);
+  min-width: 2ch;
+  font-size: clamp(2.5rem, 1rem + 4cqi, 6.5rem);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.04em;
+  text-align: center;
+}
+.middle {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
 }
 .period {
-  grid-area: 1 / 2;
-  padding: 0.5rem 1rem;
-  border-radius: 0.75rem;
+  min-width: 3.25em;
+  padding: 0.4rem 0.9rem;
+  border-radius: 0.7rem;
   background: var(--panel-raised);
-  font-size: clamp(1rem, 0.8rem + 0.6vw, 1.5rem);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: clamp(1rem, 0.7rem + 0.8cqi, 1.75rem);
   font-weight: 800;
+  text-align: center;
+}
+/* The arrow on the side with the ball lights in that team's colour. */
+.arrows {
+  display: flex;
+  gap: 0.5rem;
+}
+.arrows i {
+  width: 0.9rem;
+  height: 1.1rem;
+  background: rgb(255 255 255 / 0.14);
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+  transition: background-color 200ms ease;
+}
+.arrows i[data-side="away"] {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.arrows i[data-on][data-side="home"] {
+  background: var(--home);
+}
+.arrows i[data-on][data-side="away"] {
+  background: var(--away);
 }
 
-/* Clock cards */
+/* Clock cards, stacked until there is room to place them side by side (see the queries below). */
 .clocks {
+  --inner: clamp(0.6rem, 1.2vw, 1.1rem);
   flex: 1;
   display: grid;
   gap: var(--gap);
 }
-.clocks[data-dual] {
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-}
+/* Not a container: containment would stop the card from sharing rows as a subgrid. The face below is one. */
 .card {
   --tone: var(--amber);
-  container-type: inline-size;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr);
   align-items: center;
   justify-items: center;
-  gap: clamp(0.5rem, 1.2vw, 1.1rem);
+  gap: var(--inner);
   min-width: 0;
   min-height: 0;
   padding: clamp(0.85rem, 1.5vw, 1.6rem);
   border: 1px solid var(--line);
-  border-radius: 1.25rem;
+  border-radius: var(--radius);
   background: var(--panel);
+  transition: border-color 200ms ease, box-shadow 200ms ease;
 }
 .card[data-kind="shot"] {
   --tone: var(--coral);
+}
+/* The ring shows each clock's state from across the table: green while running,
+   amber when held or in a timeout, red at zero. */
+.card[data-state="Running"] {
+  --ring: rgb(94 228 173 / 0.6);
+}
+.card:is([data-state="Held"], [data-state="Timeout"]) {
+  --ring: rgb(255 187 85 / 0.5);
+}
+.card:is([data-state="Expired"], [data-state="Period over"]) {
+  --ring: rgb(255 91 79 / 0.6);
+}
+.card:is([data-state="Running"], [data-state="Held"], [data-state="Timeout"], [data-state="Expired"], [data-state="Period over"]) {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 .cardHead,
 .panelHead {
@@ -218,47 +304,80 @@
   justify-content: space-between;
   gap: 0.75rem;
   width: 100%;
+  min-height: 2rem;
   font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
 }
+/* The clock's name and state read together; Adjust time sits at the far end. */
+.cardHead {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  row-gap: 0.5rem;
+}
+.cardHead .adjust {
+  margin-left: auto;
+}
+/* A small mark in the clock's colour labels each card. */
+.cardHead > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.cardHead > span:first-child::before {
+  content: "";
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 0.15rem;
+  background: var(--tone);
+}
 .pill {
-  padding: 0.3rem 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.7rem;
   border-radius: 999px;
   background: rgb(255 187 85 / 0.12);
   color: var(--amber);
   font-size: 0.75rem;
   letter-spacing: 0.06em;
 }
+.pill::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+}
 .pill[data-state="Running"] {
   background: rgb(94 228 173 / 0.12);
   color: var(--green);
 }
-.pill[data-state="Expired"],
-.pill[data-state="Period over"] {
+.pill:is([data-state="Expired"], [data-state="Period over"]) {
   background: rgb(255 91 79 / 0.14);
   color: var(--red);
 }
-/* The face takes whatever height the card has left; the digits fill it without outgrowing the card's width. */
+/* The face takes whatever height the card has left; the digits fill it without outgrowing its width. */
 .face {
   container-type: size;
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
-  min-height: clamp(6rem, 16dvh, 11rem);
+  min-height: clamp(6rem, 26cqi, 10rem);
 }
 .digits {
-  font-size: min(86cqb, 25cqi);
+  font-size: min(86cqb, 34cqi);
   font-weight: 750;
   line-height: 0.95;
   letter-spacing: -0.05em;
   color: var(--tone);
+  transition: color 150ms ease;
 }
 .card[data-kind="shot"] .digits {
-  font-size: min(86cqb, 44cqi);
+  font-size: min(86cqb, 52cqi);
 }
 .digits[data-expired] {
   color: var(--red);
@@ -287,10 +406,11 @@
   font-size: clamp(1.15rem, 0.9rem + 0.9vw, 1.9rem);
   font-weight: 700;
   touch-action: manipulation;
-  transition: transform 120ms ease-out, filter 150ms ease, background-color 150ms ease;
+  transition: transform 120ms ease-out, filter 150ms ease, background-color 150ms ease, color 150ms ease;
 }
 .card .play:active:not(:disabled),
 .card .reset:active:not(:disabled) {
+  translate: none;
   transform: scale(0.98);
 }
 .card .play {
@@ -306,119 +426,168 @@
   height: 1.1em;
 }
 .card .reset {
+  border-color: var(--line-strong);
   background: var(--panel-raised);
-  border-color: rgb(255 255 255 / 0.12);
-  color: #f4f7fb;
+  color: var(--text);
 }
 .reset span {
   font-size: 0.6em;
   font-weight: 600;
   color: var(--muted);
 }
-.card kbd,
-.hints kbd {
+.console kbd {
   display: inline-grid;
   place-items: center;
   min-width: 1.6em;
+  margin-left: 0.25rem;
   padding: 0.1rem 0.35rem;
   border: 1px solid currentColor;
   border-radius: 0.35rem;
   font-family: inherit;
   font-size: 0.7rem;
+  font-weight: 600;
   line-height: 1.2;
-  opacity: 0.75;
+  opacity: 0.7;
 }
-.card kbd {
-  margin-left: 0.4rem;
+
+/* Stretched to its row, so the divider lines up across cards even when one card's buttons wrap. */
+.secondary {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding-top: clamp(0.6rem, 1.2vw, 1.1rem);
+  border-top: 1px solid var(--line);
+}
+/* Secondary controls share one quiet outlined style. */
+.secondary button,
+.panel .quiet,
+.cardHead button,
+.panelHead button,
+.choice {
+  border-color: var(--line-strong);
+  background: rgb(255 255 255 / 0.03);
+  color: var(--soft);
+}
+.secondary button {
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
 }
 @media (hover: hover) and (pointer: fine) {
+  .back:hover,
+  .secondary button:hover:not(:disabled),
+  .panel .quiet:hover:not(:disabled),
+  .cardHead button:hover:not(:disabled),
+  .panelHead button:hover:not(:disabled),
+  .choice[aria-pressed="false"]:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.08);
+    color: var(--text);
+  }
   .card .play:hover:not(:disabled),
   .card .reset:hover:not(:disabled) {
     filter: brightness(1.08);
   }
-}
-.card button:focus-visible,
-.panel button:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
+  .panel .timeoutButton:hover {
+    background: rgb(255 187 85 / 0.2);
+  }
 }
 
-.secondary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 0.5rem;
-  width: 100%;
-  padding-top: 0.4rem;
-  border-top: 1px solid var(--line);
-}
-.secondary button {
-  min-height: 44px;
-  color: #dbe5f3;
-}
-
-/* Timeout and possession */
+/* Timeout and possession. Possession gets more room for the team names. */
 .lower {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: var(--gap);
 }
 .panel {
+  container: panel / inline-size;
   display: grid;
   align-content: start;
-  gap: 0.65rem;
-  padding: clamp(0.85rem, 1.3vw, 1.25rem);
+  gap: 0.75rem;
+  padding: clamp(0.85rem, 1.3vw, 1.35rem);
   border: 1px solid var(--line);
-  border-radius: 1.25rem;
+  border-radius: var(--radius);
   background: var(--panel);
-  transition: border-color 200ms ease;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
 }
 .panel[data-active] {
-  border-color: rgb(255 187 85 / 0.6);
+  border-color: rgb(255 187 85 / 0.5);
+  box-shadow: 0 0 0 1px rgb(255 187 85 / 0.5);
 }
+.panel button {
+  min-width: 0;
+  min-height: 2.75rem;
+}
+.panel .quiet {
+  padding-inline: 1rem;
+}
+/* Narrow panels: time and the main button, then Reset and End. Wide panels keep one row. */
 .timeoutRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.75rem 0.5rem;
+}
+@container panel (width >= 26rem) {
+  .timeoutRow {
+    grid-auto-flow: column;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-columns: auto;
+  }
 }
 .timeoutDigits {
-  font-size: clamp(2rem, 1.25rem + 1.6vw, 3.25rem);
+  font-size: clamp(2rem, 1.25rem + 1.6vw, 3.5rem);
   font-weight: 750;
   line-height: 1;
   letter-spacing: -0.03em;
+  color: var(--soft);
 }
 .panel[data-active] .timeoutDigits {
   color: var(--amber);
 }
-.timeoutButton {
+.panel .timeoutButton {
   min-height: 3rem;
   padding-inline: 1.25rem;
+  border-color: rgb(255 187 85 / 0.4);
+  background: rgb(255 187 85 / 0.12);
+  color: var(--amber);
   font-size: 1rem;
+  font-weight: 600;
 }
-.pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
+/* Header buttons keep normal button text inside the uppercase labels. */
+.cardHead button,
+.panelHead button {
+  min-height: 2.25rem;
+  font-size: 0.875rem;
+  letter-spacing: normal;
+  text-transform: none;
 }
 .choices {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(5.5rem, auto) minmax(0, 1fr);
   gap: 0.5rem;
 }
-.panel button {
-  min-height: 44px;
-  min-width: 0;
-}
-.choice {
+.panel .choice {
   min-height: 3rem;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  font-size: 0.9375rem;
+}
+/* Long team names wrap to a second line before they are cut off. */
+.choice span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.15;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .choice[aria-pressed="true"] {
   border-color: transparent;
-  background: #f4f7fb;
-  color: #0a0f17;
+  background: var(--text);
+  color: var(--surface);
+  font-weight: 700;
 }
 .choice[aria-pressed="true"][data-side="home"] {
   background: var(--home);
@@ -427,36 +596,84 @@
   background: var(--away);
 }
 
-.hints {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem 1.25rem;
-  font-size: 0.8125rem;
-  color: var(--muted);
-}
-
-/* Shortcuts only help with a keyboard. */
+/* Shortcut hints only help with a keyboard, and touch screens need larger targets. */
 @media (pointer: coarse) {
-  .hints,
-  .card kbd {
+  .console kbd {
     display: none;
   }
-  .navigation [data-slot="button"],
-  .actions button {
+  .topbar :is(button, a),
+  .cardHead button,
+  .panelHead button {
     min-height: 44px;
+  }
+  .cardHead .adjust {
+    min-width: 44px;
   }
 }
 
-/* Narrower consoles stack the clocks, then the lower panels. */
+/* Side by side, the game clock gets the wider column because its time has more digits. Both cards
+   share one set of rows, so the faces and buttons line up even when one card's buttons wrap.
+   Tall portrait screens keep the clocks stacked: they have height to spare, so the digits grow larger. */
+@container console (width >= 44rem) {
+  @media not all and (orientation: portrait) and (min-height: 75rem) {
+    .clocks[data-dual] {
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto auto;
+      row-gap: var(--inner);
+    }
+    .clocks[data-dual]:not(:has(.secondary)) {
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    .clocks[data-dual] > .card {
+      grid-row: span 4;
+      grid-template-rows: subgrid;
+    }
+    .clocks[data-dual]:not(:has(.secondary)) > .card {
+      grid-row: span 3;
+    }
+    .face {
+      min-height: clamp(6rem, 16dvh, 11rem);
+    }
+  }
+}
+/* Narrower consoles drop the shortcut hints and move the clock controls to their own row under the links. */
+@container console (width < 72rem) {
+  .links {
+    order: 1;
+  }
+  .control {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .control + .links {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+/* Narrower cards put each clock's state under its name, beside Adjust time, so both headers keep one shape. */
 @container console (width < 56rem) {
-  .clocks[data-dual] {
-    grid-template-columns: minmax(0, 1fr);
+  .console kbd,
+  .choices svg {
+    display: none;
   }
-  .face {
-    min-height: clamp(6rem, 22cqi, 10rem);
+  .cardHead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: start;
+    row-gap: 0.4rem;
   }
-  .card kbd {
+  .cardHead .pill {
+    grid-row: 2;
+  }
+  .cardHead .adjust {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+}
+/* Side by side at this width the shot card is narrow: Adjust keeps its icon and its accessible name. */
+@container console (44rem <= width < 56rem) {
+  .adjustLabel,
+  .secondary button svg {
     display: none;
   }
 }
@@ -471,45 +688,36 @@
   .team,
   .team[data-side="away"] {
     flex-direction: column-reverse;
-    align-items: center;
+    justify-content: flex-start;
     gap: 0.35rem;
     text-align: center;
-  }
-  .side,
-  .team[data-side="away"] .side {
-    justify-content: center;
-  }
-  .ball {
-    display: none;
   }
   .team p {
     font-size: 0.7rem;
   }
-  .hints {
-    display: none;
+  /* Scores share a line even when one team's name wraps. */
+  .team {
+    align-self: start;
   }
 }
 @container console (width < 24rem) {
-  .choices button svg {
-    display: none;
-  }
   .secondary button svg {
     display: none;
   }
 }
-@media (max-height: 820px) {
-  .hints {
-    display: none;
+/* Phones: top-bar buttons share each row evenly. */
+@media (width < 40rem) {
+  .back {
+    padding-inline: 0.5rem;
   }
-}
-@media (max-width: 450px) {
-  .navigation {
-    padding-block: 0.35rem;
-    gap: 0.25rem;
+  .links,
+  .control {
+    flex-basis: 100%;
   }
-  .navigation [data-slot="button"] {
-    font-size: 0.75rem;
-    padding-inline: 0.4rem;
+  .links > *,
+  .control > * {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {
