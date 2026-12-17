@@ -43,6 +43,8 @@ export type LiveState = {
   finalScore: { home: number; away: number } | null
   bestPlayer: (LivePlayer & { seasonTeamId: string | null; teamName: string }) | null
   plays: LivePlay[]
+  // Plays that still count, excluding period changes. Cancelling a game discards exactly this many.
+  recordedPlays?: number
   scorer: { userId: string | null; deviceId: string; name: string | null } | null
   live: boolean
 }
