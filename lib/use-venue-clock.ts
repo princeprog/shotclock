@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { LiveState } from "./live-scoring";
+import type { LiveView } from "./live-scoring";
 import { liveRequest } from "./live-request";
 import { leagueRequest } from "./league-client";
 import { retryableLiveError } from "./live-outbox";
@@ -24,7 +24,7 @@ export function useLiveUpdates(gameId: string, user: string, live: boolean) {
     source.addEventListener("snapshot", (event) => {
       if (
         JSON.parse(event.data).version >
-        (client.getQueryData<LiveState>(key)?.version ?? -1)
+        (client.getQueryData<LiveView>(key)?.version ?? -1)
       )
         void client.invalidateQueries({ queryKey: key });
     });
@@ -44,13 +44,13 @@ function horn(context: AudioContext) {
   oscillator.stop(context.currentTime + 0.9);
 }
 
-export function useVenueClock(game: LiveState, user: string, device: string) {
+export function useVenueClock(game: LiveView, user: string, device: string) {
   const client = useQueryClient();
   const base = game.timing!;
   const path = "games/" + game.gameId + "/live";
   const storage = clockKey(user, game.gameId, device);
   const owns =
-    base.operator?.userId === user && base.operator.deviceId === device;
+    game.permissions?.clock !== false && base.operator?.userId === user && base.operator.deviceId === device;
   const [exclusive, setExclusive] = useState(false);
   const [commands, setCommands] = useState(() => readCommands(storage));
   const queue = useRef(commands);

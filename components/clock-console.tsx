@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useState } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftIcon,
@@ -26,7 +27,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { VenueDisplays } from "@/components/venue-displays";
-import { deviceId, periodLabel, type LiveState } from "@/lib/live-scoring";
+import { deviceId, periodLabel, type LiveView } from "@/lib/live-scoring";
 import { liveRequest } from "@/lib/live-request";
 import styles from "./clock-console.module.css";
 import { clockIndicators, clockText } from "@/lib/clock-queue";
@@ -34,7 +35,7 @@ import { useLiveUpdates, useVenueClock } from "@/lib/use-venue-clock";
 import type { Action } from "@/lib/timers";
 
 type PanelProps = {
-  game: LiveState;
+  game: LiveView;
   user: string;
   device: string;
   compact?: boolean;
@@ -42,6 +43,8 @@ type PanelProps = {
 type Controller = ReturnType<typeof useVenueClock>;
 const keyClass =
   "min-h-12 rounded-xl px-4 text-base font-semibold tabular-nums";
+const compactAction =
+  "min-h-11 min-w-0 px-1 transition-none active:not-aria-[haspopup]:translate-y-0";
 const label =
   "text-xs font-bold tracking-[.14em] uppercase text-muted-foreground";
 
@@ -64,6 +67,7 @@ export function ClockConsole({
   });
   const game = query.isFetchedAfterMount ? query.data : undefined;
   useLiveUpdates(gameId, userId, game?.status === "live");
+  if (game?.permissions?.clock === false) redirect("/scorekeeping?access=changed");
   return (
     <main className="min-h-dvh bg-muted/40 pb-4 text-foreground">
       <header className="border-b bg-card">
@@ -75,15 +79,15 @@ export function ClockConsole({
             <ArrowLeftIcon size={18} />
             <span className="max-sm:sr-only">Games</span>
           </Link>
-          <Button
+          {game && game.permissions?.score !== false && <Button
             size="sm"
             variant="outline"
             nativeButton={false}
             render={<Link href={"/scorekeeping/games/" + gameId} />}
           >
             Statistics
-          </Button>
-          {game?.status === "live" && game.timingAvailable && (
+          </Button>}
+          {game?.status === "live" && game.timingAvailable && game.permissions?.displays !== false && (
             <VenueDisplays gameId={gameId} />
           )}
         </div>
@@ -104,7 +108,7 @@ export function ClockConsole({
               : "Checking clock control…"}
           </p>
         ) : game.status !== "live" || !game.timing ? (
-          <p>Clock control is available during timed games.</p>
+          <p role="status">{game.status === "scheduled" ? "Waiting for the scorer to start the game." : game.status === "completed" ? "Game finished." : "Statistics only. No clock assigned."}</p>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -226,6 +230,22 @@ function Adjustment({
   );
 }
 
+// Short saves should not flash a different message on every tap.
+function PendingClockStatus({
+  count,
+  ownership,
+}: {
+  count: number;
+  ownership: string;
+}) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 500);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return slow ? count + " pending" : ownership;
+}
+
 export function ClockPanel({ game, user, device, compact }: PanelProps) {
   const c = useVenueClock(game, user, device);
   const { state, current, mine, running, send } = c;
@@ -293,13 +313,19 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
     : (state.operator?.name ?? "Clock unclaimed");
   const status = (
     <span className="text-xs font-medium" role="status">
-      {state.operatorOffline && !mine
-        ? "Operator offline · check venue time"
-        : !c.connected
-          ? "Offline · local timing"
-          : c.pending
-            ? c.pending + " pending"
-            : ownership}
+      {state.operatorOffline && !mine ? (
+        "Operator offline · check venue time"
+      ) : !c.connected ? (
+        "Offline · local timing"
+      ) : c.pending ? (
+        compact && mine ? (
+          <PendingClockStatus count={c.pending} ownership={ownership} />
+        ) : (
+          c.pending + " pending"
+        )
+      ) : (
+        ownership
+      )}
     </span>
   );
   const alerts = (
@@ -327,7 +353,8 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
       disabled={!active || !canStart}
       className={
         compact
-          ? "min-h-11 " +
+          ? compactAction +
+            " " +
             (running
               ? "bg-amber-400 text-black hover:bg-amber-300"
               : "bg-emerald-700 text-white hover:bg-emerald-800")
@@ -352,7 +379,7 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
       <Button
         key={kind}
         disabled={!active}
-        className={compact ? "min-h-11" : styles.reset}
+        className={compact ? compactAction : styles.reset}
         aria-keyshortcuts={compact ? undefined : kind === "full" ? "F" : "R"}
         variant="secondary"
         onClick={() => send(kind)}
@@ -363,52 +390,96 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
         )}
       </Button>
     ));
+  const shotActions = shot && (
+    <>
+      <Button
+        className={compact ? compactAction : "w-36"}
+        variant={compact ? "outline" : "ghost"}
+        disabled={!active || !current.shot}
+        aria-keyshortcuts={compact ? undefined : "S"}
+        onClick={() => send(shot.armed ? "holdShot" : "resumeShot")}
+      >
+        {!compact && (shot.armed ? <PauseIcon /> : <PlayIcon />)}
+        {shot.armed ? "Hold shot" : "Resume shot"}
+      </Button>
+      <Button
+        className={compact ? compactAction : undefined}
+        variant={compact ? "outline" : "ghost"}
+        disabled={!active}
+        title="Reset the shot clock and wait for Resume shot"
+        onClick={() => send("resetAndHold")}
+      >
+        Reset &amp; hold {shot.full / 1000}
+      </Button>
+    </>
+  );
   if (compact)
     return (
       <section
         aria-label="Live clocks"
         className="flex flex-wrap items-center justify-center gap-3 rounded-xl border bg-card px-3 py-2"
       >
-        <div className="text-center">
-          <span className={label}>{indicators.game}</span>
-          <strong
-            role="timer"
-            aria-label="Game clock"
-            className="block text-2xl tabular-nums"
-          >
-            {clockText(current.game)}
-          </strong>
+        {/* Wrap whole groups so changing digits and sync messages never move a tap target. */}
+        <div className="flex max-w-full items-center gap-2 text-center tabular-nums">
+          <div className="w-20 shrink-0">
+            <span className={label}>{indicators.game}</span>
+            <strong
+              role="timer"
+              aria-label="Game clock"
+              className="block text-2xl"
+            >
+              {clockText(current.game)}
+            </strong>
+          </div>
+          {shot?.visible && (
+            <span className="w-20 shrink-0 font-bold text-orange-600">
+              Shot {clockText(current.shot!, true)}
+              {(indicators.shot === "Held" ||
+                indicators.shot === "Expired") && (
+                <span className="block text-xs">{indicators.shot}</span>
+              )}
+            </span>
+          )}
+          <div className="flex w-36 min-w-0 flex-col wrap-anywhere">
+            {timeout && <strong>Timeout {clockText(current.timeout!)}</strong>}
+            {status}
+          </div>
         </div>
-        {shot?.visible && (
-          <span className="font-bold text-orange-600 tabular-nums">
-            Shot {clockText(current.shot!, true)}{" "}
-            {indicators.shot === "Held" || indicators.shot === "Expired"
-              ? indicators.shot
-              : ""}
-          </span>
-        )}
-        {timeout && <strong>Timeout {clockText(current.timeout!)}</strong>}
-        {status}
         {mine && (
-          <>
+          <div
+            className={`grid max-w-full grid-flow-col auto-cols-fr gap-2 ${shot ? "w-72" : "w-24"}`}
+          >
             {play}
             {resets}
-            {!c.sound && (
-              <Button variant="outline" onClick={c.enable}>
-                Enable sound
-              </Button>
-            )}
-          </>
+          </div>
         )}
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={
-            <Link href={"/scorekeeping/games/" + game.gameId + "/clock"} />
-          }
-        >
-          Clock control
-        </Button>
+        {mine && shot && (
+          <div className="grid w-72 max-w-full grid-cols-2 gap-2">
+            {shotActions}
+          </div>
+        )}
+        {game.permissions?.clock !== false && <div className="flex max-w-full flex-wrap justify-center gap-2">
+          {mine && (
+            <Button
+              className="min-h-11 w-30 px-1"
+              variant="outline"
+              disabled={c.sound}
+              onClick={c.enable}
+            >
+              {c.sound ? "Sound enabled" : "Enable sound"}
+            </Button>
+          )}
+          <Button
+            className="min-h-11"
+            variant="outline"
+            nativeButton={false}
+            render={
+              <Link href={"/scorekeeping/games/" + game.gameId + "/clock"} />
+            }
+          >
+            Clock control
+          </Button>
+        </div>}
         {alerts}
       </section>
     );
@@ -523,15 +594,7 @@ export function ClockPanel({ game, user, device, compact }: PanelProps) {
             </Button>
             {shot && (
               <>
-                <Button
-                  variant="ghost"
-                  disabled={!current.shot}
-                  aria-keyshortcuts="S"
-                  onClick={() => send(shot.armed ? "holdShot" : "resumeShot")}
-                >
-                  {shot.armed ? <PauseIcon /> : <PlayIcon />}
-                  {shot.armed ? "Hold shot" : "Resume shot"}
-                </Button>
+                {shotActions}
                 <Adjustment clock={c} shot />
                 <Button
                   variant="ghost"

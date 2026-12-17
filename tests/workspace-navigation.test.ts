@@ -11,6 +11,7 @@ test('the persistent header follows workspace routes including nested pages', ()
     '/manage/divisions': 'Divisions',
     '/manage/teams': 'Teams & rosters',
     '/manage/venues': 'Venues',
+    '/manage/officials': 'Game officials',
     '/manage/games': 'Games',
     '/manage/standings': 'Standings',
     '/manage/games/generate': 'Generate schedule',

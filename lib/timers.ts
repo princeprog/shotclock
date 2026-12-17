@@ -5,6 +5,7 @@ export const actions = [
   "setGame",
   "full",
   "short",
+  "resetAndHold",
   "setShot",
   "holdShot",
   "resumeShot",
@@ -153,9 +154,11 @@ export function advance(
       switch (action) {
         case "full":
         case "short":
-          shot.armed = shot.visible = true;
-          shot.ms = shot[action];
-          shot.since = running ? at : null;
+        case "resetAndHold":
+          shot.visible = true;
+          shot.armed = action !== "resetAndHold";
+          shot.ms = action === "short" ? shot.short : shot.full;
+          shot.since = running && shot.armed ? at : null;
           break;
         case "setShot":
           valid(

@@ -97,6 +97,7 @@ function accessGateway(reply) {
   const calls = []
   const mocks = {
     '@/lib/auth-security': load('lib/auth-security.ts'),
+    '@/lib/official-roles': load('lib/official-roles.ts'),
     '@/lib/auth-server': {
       ACCESS_COOKIE: 'test-session', appOrigin: () => trusted.origin,
       apiFetch: async (path, options) => {
@@ -172,4 +173,23 @@ test('suspension has a stable code through both gateways without upstream detail
     assert.equal(response.status, 403)
     assert.deepEqual(await response.json(), { code: 'ORGANIZATION_SUSPENDED', error: 'Organization access is suspended.' })
   }
+})
+
+test('official invitations pass through only valid league roles and owner edits require a session', async () => {
+  for (const role of ['timekeeper', 'statistician', 'scorekeeper', 'owner']) {
+    const { call } = accessGateway(() => Response.json({
+      type: 'scorekeeper', role, leagueName: 'Spring', organizationName: 'Club',
+      email: 'staff@example.test', status: 'pending', accountExists: true,
+    }))
+    for (const action of ['lookup', 'accept']) {
+      const res = await call('POST', 'invitations/' + action, { token: 'sample' }, signedIn)
+      assert.equal(res.status, role === 'owner' ? 503 : 200)
+      if (res.ok) assert.equal((await res.json()).role, role)
+    }
+  }
+  const { call, calls } = accessGateway(() => Response.json({ role: 'timekeeper' }))
+  const path = 'league/league-members/11111111-1111-4111-8111-111111111111'
+  assert.equal((await call('PATCH', path, { role: 'timekeeper' })).status, 401)
+  assert.equal((await call('PATCH', path, { role: 'timekeeper' }, signedIn)).status, 200)
+  assert.deepEqual(calls.map(item => item.body), [{ role: 'timekeeper' }])
 })

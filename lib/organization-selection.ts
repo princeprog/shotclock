@@ -4,12 +4,16 @@ const eventName = 'shotclock:organization-change'
 
 export type Organization = { id: string; name: string; suspended_at: string | null }
 
+export function hasOfficialAssignment(leagues: { role: string }[]) {
+  return leagues.some(({ role }) => role === 'scorekeeper' || role === 'statistician' || role === 'timekeeper')
+}
+
 export function organizationAccess(organizations: Organization[], scorekeeping?: { leagues: { role: string }[]; suspendedCount: number }) {
   const active = organizations.filter((item) => item.suspended_at == null)
   const restricted = active.length < organizations.length || (scorekeeping?.suspendedCount ?? 0) > 0
-  const scorekeeper = scorekeeping?.leagues.some((league) => league.role === 'scorekeeper')
+  const assigned = scorekeeping && hasOfficialAssignment(scorekeeping.leagues)
   const destination = active.length === 1 ? 'enter' : active.length ? 'choose' : !scorekeeping ? 'loading'
-    : scorekeeper ? 'scorekeeping' : restricted ? 'restricted' : 'unassigned'
+    : assigned ? 'scorekeeping' : restricted ? 'restricted' : 'unassigned'
   return { active, restricted, destination }
 }
 

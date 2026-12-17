@@ -124,7 +124,7 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
   const setFormatValue = (name: keyof LiveState['format']) => (value: number) => setFormat((current) => ({ ...current, [name]: value }))
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    onStart(mode === 'stats' ? format : { ...format, timingMode:mode, timeoutSeconds:seconds, controlClock:solo,
+    onStart(mode === 'stats' ? format : { ...format, timingMode:mode, timeoutSeconds:seconds, controlClock:view.permissions?.clock !== false && solo,
       ...(mode === 'both' ? { fullSeconds:full, shortSeconds:Math.min(full,short) } : {}) })
   }
   return <Card className={panelClass}>
@@ -156,7 +156,7 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
               </>}
               <Stepper id="timeout-length" label="Timeout (seconds)" value={seconds} min={1} max={600} onChange={setSeconds}/>
             </FieldGroup>
-            <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-5" checked={solo} onChange={e=>setSolo(e.target.checked)}/>Control clocks on this scoring device</label>
+            {view.permissions?.clock === false ? <p className="text-sm text-muted-foreground">A timekeeper or scorekeeper can claim the clocks once the game starts.</p> : <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-5" checked={solo} onChange={e=>setSolo(e.target.checked)}/>Control clocks on this scoring device</label>}
           </>}
         </fieldset>}
       </CardContent>

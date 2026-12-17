@@ -1,3 +1,4 @@
+import type { LeagueRole, GamePermissions } from './official-roles'
 import type { Timers } from './timers'
 export type GameTiming = Timers & { operatorOffline:boolean;serverNow:number;epoch:number;revision:number;changedAt:number;operator:{userId:string;deviceId:string;name:string;seenAt:string|null}|null }
 // Shapes returned by the live scoring API and the device-side queue of changes waiting to be sent.
@@ -8,7 +9,17 @@ export type PlayCorrection = { id: string; revision: number; before: PlayCorrect
 export type LivePlayer = { participation?: Participation; rosterId: string; name: string; jersey: number | null; points: number; rebounds: number; assists: number; steals: number; blocks: number; turnovers: number; fouls: number }
 export type LiveTeam = { seasonTeamId: string | null; name: string; score: number; teamFouls: number; timeouts: number; inBonus: boolean; players: LivePlayer[] }
 export type LivePlay = { revision?: number; corrections?: PlayCorrection[]; id: string; sequence: number; kind: PlayKind | 'period_end'; points: number | null; seasonTeamId: string | null; rosterId: string | null; player: string | null; period: number; clockMs: number | null; voided: boolean; pending?: boolean }
+type ClockSide = Pick<LiveTeam, 'name' | 'score' | 'teamFouls' | 'timeouts' | 'inBonus'>
+export type TimekeeperState = Pick<LiveState, 'gameId' | 'status' | 'version' | 'leagueName' | 'divisionName' | 'seasonName' | 'format' | 'period' | 'timing' | 'timingAvailable' | 'receipt' | 'finalScore'> & {
+  role: 'timekeeper'
+  permissions: GamePermissions
+  home: ClockSide
+  away: ClockSide
+}
+export type LiveView = LiveState | TimekeeperState
 export type LiveState = {
+  role?: Exclude<LeagueRole, 'timekeeper'>
+  permissions?: GamePermissions
   // Browser-only measurements; never sent back to the API or persisted with plays.
   timingAvailable?: boolean
   timing?: GameTiming | null

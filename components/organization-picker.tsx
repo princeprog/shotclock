@@ -14,13 +14,14 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { leagueRequest } from '@/lib/league-client'
 import { organizationReturnPath } from '@/lib/organization-navigation'
-import { organizationAccess, saveOrganizationSelection, type Organization } from '@/lib/organization-selection'
+import type { LeagueRole } from '@/lib/official-roles'
+import { hasOfficialAssignment, organizationAccess, saveOrganizationSelection, type Organization } from '@/lib/organization-selection'
 import { readPendingInvitation } from '@/lib/pending-invitation'
 import { markWorkspaceFresh } from '@/lib/session-freshness'
 import { useAppDispatch } from '@/lib/store-hooks'
 import { selectOrganization } from '@/lib/ui-slice'
 
-type Assignments = { leagues: { role: 'owner' | 'scorekeeper' }[]; suspendedCount: number }
+type Assignments = { leagues: { role: LeagueRole }[]; suspendedCount: number }
 
 export function OrganizationPicker({ returnTo, manage }: { returnTo?: string; manage: boolean }) {
   const router = useRouter()
@@ -73,7 +74,7 @@ export function OrganizationPicker({ returnTo, manage }: { returnTo?: string; ma
         {active.map((organization) => <OrganizationRow key={organization.id} organization={organization} enter={enter} />)}
       </ul></CardContent></Card>}
       {choosing && restricted && <p className="text-sm text-muted-foreground">Access to some organizations is suspended. <AccessLink support /></p>}
-      {scorekeeping.isFetchedAfterMount && scorekeeping.isSuccess && scorekeeping.data.leagues.some((league) => league.role === 'scorekeeper') && <Button className="self-start" variant="outline" nativeButton={false} render={<Link href="/scorekeeping" />}>Open scorekeeping<ArrowRightIcon data-icon="inline-end" /></Button>}
+      {scorekeeping.isFetchedAfterMount && scorekeeping.isSuccess && hasOfficialAssignment(scorekeeping.data.leagues) && <Button className="self-start" variant="outline" nativeButton={false} render={<Link href="/scorekeeping" />}>Open scorekeeping<ArrowRightIcon data-icon="inline-end" /></Button>}
     </>}
   </main>
 }

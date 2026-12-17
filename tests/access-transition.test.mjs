@@ -8,6 +8,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryObserver } from '@tanstack/react-query'
 import { makeQueryClient } from '../lib/query-client.ts'
+import * as roles from '../lib/official-roles.ts'
 import * as session from '../lib/client-session.ts'
 import * as outbox from '../lib/live-outbox.ts'
 import * as scoring from '../lib/live-scoring.ts'
@@ -149,7 +150,7 @@ test('the invitation screen binds account creation to the invited email and gate
     '@/components/ui/input': { Input: 'input' }, '@/components/ui/skeleton': {},
     '@/components/session-actions': { useSignOut: () => ({}) },
     '@/lib/client-session': session, '@/lib/league-cache': {}, '@/lib/organization-selection': selection,
-    '@/lib/pending-invitation': {}, '@/lib/session-freshness': {}, '@/lib/ui-slice': {},
+    '@/lib/official-roles': roles, '@/lib/pending-invitation': {}, '@/lib/session-freshness': {}, '@/lib/ui-slice': {},
     '@/lib/store-hooks': { useAppDispatch: () => () => {} },
   }, { URLSearchParams, window: { location: { hash: '#token=example' } } })
   const render = (signedInEmail = null) => renderToStaticMarkup(createElement(InvitationAccept, { signedInEmail, restoring: false }))
@@ -165,7 +166,12 @@ test('the invitation screen binds account creation to the invited email and gate
   assert.match(render(data.email), /Take ownership of Club/)
   assert.match(render(data.email), /Accept invitation/)
   data = { ...data, type: 'scorekeeper', leagueName: 'League' }
-  assert.match(render(data.email), /Keep score for League/)
+  assert.match(render(data.email), /Scorekeeper for League/)
+  data = { ...data, role: 'statistician' }
+  assert.match(render(data.email), /Statistician for League/)
+  data = { ...data, role: 'timekeeper' }
+  assert.match(render(data.email), /Timekeeper for League/)
+  assert.doesNotMatch(render(data.email), /record player stats/i)
   for (const status of ['suspended', 'accepted', 'revoked', 'expired']) {
     data = { ...data, status }
     assert.doesNotMatch(render(data.email), /Accept invitation|Create account and accept/)

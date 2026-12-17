@@ -20,9 +20,13 @@ import { periodLabel } from '@/lib/live-scoring'
 import { dayLabel, stageLabel } from '@/lib/season-overview'
 import { cn } from '@/lib/utils'
 
-type League = { id: string; name: string; organization_name: string; role: 'owner' | 'scorekeeper' }
+import { gameAction, roleLabel, type LeagueRole, type GamePermissions } from '@/lib/official-roles'
+
+type League = { id: string; name: string; organization_name: string; role: LeagueRole }
 export type ScorekeepingGame = {
   id: string
+  role: LeagueRole
+  permissions: GamePermissions
   league_name: string
   season_name: string
   division_id: string
@@ -94,6 +98,9 @@ function GameDetails({ game, showLeague, className }: { game: ScorekeepingGame; 
 function ScoreAction({ game }: { game: ScorekeepingGame }) {
   if (!game.home_season_team_id || !game.away_season_team_id) return <span className="text-xs text-muted-foreground">Waiting for teams</span>
   const live = game.status === 'live'
+  const action = gameAction(game.permissions, live, game.timing_mode)
+  if (action === 'clock') return <Button size="sm" nativeButton={false} render={<Link href={'/scorekeeping/games/'+game.id+'/clock'} />}>Clock control</Button>
+  if (action !== 'score') return <span className="max-w-24 text-xs text-muted-foreground">{action === 'waiting' ? 'Waiting for start' : action === 'untimed' ? 'No clock assigned' : 'Unavailable'}</span>
   const score = <Button size="sm" variant={live ? 'default' : 'outline'} nativeButton={false} render={<Link href={`/scorekeeping/games/${game.id}`} aria-label={`${live ? 'Resume scoring' : 'Score'} ${game.home_name} vs ${game.away_name}`} />}>
     {live ? 'Resume' : 'Score'}<span className="hidden sm:inline">{live ? ' scoring' : ' game'}</span><ArrowRightIcon data-icon="inline-end" />
   </Button>
@@ -115,8 +122,8 @@ function GameRow({ game, showLeague, lead }: { game: ScorekeepingGame; showLeagu
     <ScoreAction game={game} />
     {live && <div className="col-span-full mt-3 flex flex-wrap items-center gap-2">
       <span className="mr-auto text-xs text-muted-foreground">{game.timing_mode==='both'?'Game + shot clock':game.timing_mode==='game'?'Game clock':'Statistics only'}{game.timing_mode && game.timing_mode!=='stats' && ' · '+game.clockStatus}</span>
-      {game.timing_mode && game.timing_mode!=='stats' && <Button size="sm" variant="outline" nativeButton={false} render={<Link href={'/scorekeeping/games/'+game.id+'/clock'}/>}>Clock control</Button>}
-      {game.displayEnabled && <VenueDisplays gameId={game.id} published={game.published}/>}
+      {game.permissions.score && game.permissions.clock && game.timing_mode && game.timing_mode!=='stats' && <Button size="sm" variant="outline" nativeButton={false} render={<Link href={'/scorekeeping/games/'+game.id+'/clock'}/>}>Clock control</Button>}
+      {game.permissions.displays && game.displayEnabled && <VenueDisplays gameId={game.id} published={game.published}/>}
     </div>}
   </li>
 }
@@ -167,7 +174,7 @@ function EmptyState({ title, description, action }: { title: string; description
 
 export function ScorekeepingGames({ accessChanged = false }: { accessChanged?: boolean }) {
   const client = useQueryClient()
-  const data = useQuery({ queryKey: ['league', 'scorekeeping/games'], queryFn: () => leagueRequest<{ leagues: League[]; games: ScorekeepingGame[]; suspendedCount: number }>('scorekeeping/games', client), retry: false, refetchInterval: 30_000 })
+  const data = useQuery({ queryKey: ['league', 'scorekeeping/games'], queryFn: () => leagueRequest<{ leagues: League[]; games: ScorekeepingGame[]; suspendedCount: number }>('scorekeeping/games', client), retry: false, refetchInterval: 10_000 })
   const [search, setSearch] = useState('')
   const [division, setDivision] = useState('')
   const current = data.isFetchedAfterMount && data.isSuccess ? data.data : undefined
@@ -191,13 +198,13 @@ export function ScorekeepingGames({ accessChanged = false }: { accessChanged?: b
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Scorekeeping</h1>
-        <p className="text-sm text-muted-foreground">Pick a game to open the live scoring console.</p>
-        {leagues.length > 0 && <ul aria-label="Your leagues" className="flex flex-wrap gap-1.5">{leagues.map((league) => <li key={league.id}><Badge variant="outline" className="font-normal">{league.name}<span className="text-muted-foreground">· {league.role === 'owner' ? 'Owner' : 'Scorekeeper'}</span></Badge></li>)}</ul>}
+        <p className="text-sm text-muted-foreground">Choose a game to open your assigned controls.</p>
+        {leagues.length > 0 && <ul aria-label="Your leagues" className="flex flex-wrap gap-1.5">{leagues.map((league) => <li key={league.id}><Badge variant="outline" className="font-normal">{league.name}<span className="text-muted-foreground">· {roleLabel[league.role]}</span></Badge></li>)}</ul>}
       </div>
       {(owns || (current && !leagues.length && (accessChanged || !!current.suspendedCount))) && <Button variant="outline" nativeButton={false} render={<Link href="/organizations" />}>{owns ? 'Manage leagues' : 'Organizations'}<ArrowRightIcon data-icon="inline-end" /></Button>}
     </div>
 
-    {accessChanged && <Alert><AlertTitle>Game access changed</AlertTitle><AlertDescription>Sync stopped. Unsent changes remain on this device. Reopen the game after access is restored.</AlertDescription></Alert>}
+    {accessChanged && <Alert><AlertTitle>Game access changed</AlertTitle><AlertDescription>Open a game using the controls available for your role. Unsent changes remain on this device.</AlertDescription></Alert>}
     {!!current?.suspendedCount && <Alert><AlertTitle>Organization access restricted</AlertTitle><AlertDescription>Scorekeeping is suspended for {leagues.length ? 'some of your leagues' : 'your leagues'}. <AccessLink support /></AlertDescription></Alert>}
     {data.isPending || !data.isFetchedAfterMount ? <div role="status" aria-label="Loading games" className="flex flex-col gap-4"><Skeleton className="h-20 w-full rounded-xl" /><Skeleton className="h-9 w-full" /><Skeleton className="h-64 w-full rounded-xl" /></div>
       : data.isError ? <Alert variant="destructive"><AlertTitle>Couldn’t load your games</AlertTitle><AlertDescription><p>{data.error.message}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void data.refetch()}>Try again</Button></AlertDescription></Alert>

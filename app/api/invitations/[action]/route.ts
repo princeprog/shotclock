@@ -1,3 +1,4 @@
+import { officialRoles } from '@/lib/official-roles'
 import { NextRequest, NextResponse } from 'next/server'
 import { ACCESS_COOKIE, apiFetch, appOrigin } from '@/lib/auth-server'
 import { isTrustedMutation, trustedClientHeaders } from '@/lib/auth-security'
@@ -48,9 +49,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
     const { type, organizationName, leagueName, email, status, accountExists, organizationId, leagueId } = data
     if (!['onboarding', 'transfer', 'scorekeeper'].includes(type)) return json({ error: 'Invalid invitation response' }, 503)
-    if (action !== 'lookup') return json({ type, organizationId, leagueId, leagueName })
+    const role = type === 'scorekeeper' ? data.role : undefined
+    if (role !== undefined && !officialRoles.includes(role)) return json({ error: 'Invalid invitation role' }, 503)
+    if (action !== 'lookup') return json({ type, role, organizationId, leagueId, leagueName })
     if (typeof email !== 'string' || typeof organizationName !== 'string' || typeof accountExists !== 'boolean' ||
         !['pending', 'accepted', 'expired', 'revoked', 'suspended'].includes(status)) return json({ error: 'Invalid invitation response' }, 503)
-    return json({ type, organizationName, leagueName, email, status, accountExists })
+    return json({ type, role, organizationName, leagueName, email, status, accountExists })
   } catch { return json({ error: 'Service unavailable' }, 503) }
 }
