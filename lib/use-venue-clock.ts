@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { LiveView } from "./live-scoring";
 import { liveRequest } from "./live-request";
@@ -13,7 +13,16 @@ import {
   type Command,
 } from "./clock-queue";
 import { reading, type Action } from "./timers";
-import { playSignal, signalFor } from "./venue-sounds";
+import {
+  enableVenueAudio,
+  expiries,
+  playSignal,
+  subscribeVenueAudio,
+  venueAudio,
+  venueAudioLost,
+  venueAudioRunning,
+  type Signal,
+} from "./venue-sounds";
 
 export function useLiveUpdates(gameId: string, user: string, live: boolean) {
   const client = useQueryClient();
@@ -48,8 +57,9 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
   const [connected, setConnected] = useState(true);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => clockTime(game));
-  const [sound, setSound] = useState(false);
-  const audio = useRef<AudioContext | null>(null);
+  // Sound follows the browser: if it pauses audio, the console offers Enable sound again and says why.
+  const sound = useSyncExternalStore(subscribeVenueAudio, venueAudioRunning, () => false);
+  const soundLost = useSyncExternalStore(subscribeVenueAudio, venueAudioLost, () => false);
   const sending = useRef(false);
   const [retry, setRetry] = useState(0);
   const persist = useCallback(
@@ -180,35 +190,46 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
       });
   }, [commands, blocked, mine, sync, persist, retry]);
 
-  const sounded=useRef(new Set<string>())
-  const last = useRef({ epoch: base.epoch, ...current });
+  // Horns are scheduled on the audio clock for the moment each running clock reaches zero, so they sound on
+  // time even in a background tab, where page timers are throttled. Any clock change reschedules them.
+  const schedule =
+    mine && !blocked && sound
+      ? expiries(state).map(({ signal, at }) => signal + "@" + at).join(",")
+      : "";
+  const latest = useRef(game);
   useEffect(() => {
-    const before = last.current;
-    last.current = { epoch: base.epoch, ...current };
-    if (!mine || blocked || !audio.current || before.epoch !== base.epoch)
-      return;
-    for(const key of ['game','shot','timeout'] as const){
-      const timer=state[key]
-      if(!before[key] || current[key]!==0 || timer?.since==null) continue
-      const expiry=[base.epoch,key,timer.since+timer.ms].join(':')
-      if(!sounded.current.has(expiry)){
-        sounded.current.add(expiry)
-        playSignal(audio.current, signalFor(key))
-      }
-      break
-    }
-  }, [current, mine, blocked, base.epoch,state]);
-  useEffect(
-    () => () => {
-      void audio.current?.close();
-    },
-    [],
-  );
+    latest.current = game;
+  });
+  // Waking the device or returning to the tab reschedules, so a horn missed while asleep is not sounded late.
+  const [wake, setWake] = useState(0);
+  useEffect(() => {
+    const visible = () => {
+      if (document.visibilityState === "visible") setWake((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", visible);
+    return () => document.removeEventListener("visibilitychange", visible);
+  }, []);
+  const sounded = useRef(new Set<string>());
+  useEffect(() => {
+    const context = venueAudio();
+    if (!schedule || !context) return;
+    const now = clockTime(latest.current);
+    const played = sounded.current;
+    const planned = schedule.split(",").flatMap((entry) => {
+      const [signal, at] = entry.split("@");
+      const delay = (Number(at) - now) / 1000;
+      if (played.has(entry) || delay < -1) return [];
+      return [{ entry, cancel: playSignal(context, signal as Signal, context.currentTime + Math.max(0, delay)) }];
+    });
+    // A horn that already started counts as played, so a reschedule never sounds it twice.
+    return () => {
+      for (const { entry, cancel } of planned) if (!cancel()) played.add(entry);
+    };
+  }, [schedule, wake]);
   async function enable() {
     try {
-      audio.current ??= new AudioContext();
-      await audio.current.resume();
-      setSound(true);
+      await enableVenueAudio();
+      setWarning("");
     } catch {
       setWarning("Enable browser audio to hear the horn.");
     }
@@ -229,7 +250,8 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
       };
       project(next, [command]);
       persist([...queue.current, command]);
-      if (action === "buzz" && audio.current) playSignal(audio.current, "horn");
+      const context = venueAudio();
+      if (action === "buzz" && context && sound) playSignal(context, "horn");
       setWarning("");
     } catch (error) {
       setWarning((error as Error).message);
@@ -284,7 +306,11 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
     connected,
     blocked,
     resolve,
-    warning,
+    warning:
+      warning ||
+      (soundLost && mine
+        ? "The browser paused sound, so horns are off. Select Enable sound to turn them back on."
+        : ""),
     pending: commands.length,
   };
 }
