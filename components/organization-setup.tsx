@@ -8,6 +8,7 @@ import { ArrowLeftIcon, ArrowRightIcon, CalendarDaysIcon, ChevronDownIcon, Globe
 import { toast } from 'sonner'
 import { cn } from 'cn'
 import { LeagueForm } from '@/components/create-league-dialog'
+import { DivisionsWorkspace, type Division } from '@/components/divisions-workspace'
 import { CreateSeasonForm, CreateTeamForm } from '@/components/league-workspace'
 import { LeagueWebsiteDialog } from '@/components/league-website-dialog'
 import { OfficialForm, officialsFromList, type OfficialsList } from '@/components/officials-workspace'
@@ -154,7 +155,9 @@ function StepPanel({ step, total, heading, data, view, onGo, onAdvance }: { step
   const body = !step.unlocked ? <Locked step={step} firstOpen={firstOpen} onGo={onGo} />
     : step.key === 'organization' ? <OrganizationStep data={data} onSaved={() => onAdvance('organization')} />
     : step.key === 'league' ? <LeagueStep data={data} onCreated={() => onAdvance('league')} />
-    : step.key === 'season' ? <SeasonStep data={data} onCreated={() => onAdvance('season')} />
+    // Divisions start out done, so a new season goes there directly rather than to the next open step.
+    : step.key === 'season' ? <SeasonStep data={data} onCreated={() => onGo('divisions')} />
+    : step.key === 'divisions' ? <DivisionsStep data={data} />
     : step.key === 'venues' ? <VenuesStep data={data} />
     : step.key === 'teams' ? <TeamsStep data={data} />
     : step.key === 'schedule' ? <ScheduleStep data={data} done={step.done} />
@@ -243,10 +246,21 @@ function LeagueStep({ data, onCreated }: { data: OrganizationSetupData; onCreate
 function SeasonStep({ data, onCreated }: { data: OrganizationSetupData; onCreated: () => void }) {
   const sync = useSyncWorkspace(data)
   if (!data.season) return <CreateSeasonForm leagueId={data.league!.id} onSaved={onCreated} />
-  return <div className="flex flex-col gap-4">
-    <Summary icon={<CalendarDaysIcon />} title={data.season.name} detail={`${data.season.status === 'draft' ? 'Draft' : data.season.status === 'active' ? 'Active' : 'Completed'} · ${plural(data.divisions.length, 'division', 'divisions')}: ${data.divisions.map((division) => division.name).join(', ')}`}
-      action={<Button variant="outline" size="sm" nativeButton={false} render={<Link href="/manage/divisions" onClick={sync} />}>Customize divisions</Button>} />
-    <p className="text-sm text-muted-foreground">Every season starts with an Open division for all ages. Add age divisions any time before scheduling.</p>
+  return <Summary icon={<CalendarDaysIcon />} title={data.season.name} detail={data.season.status === 'draft' ? 'Draft' : data.season.status === 'active' ? 'Active' : 'Completed'}
+    action={<Button variant="outline" size="sm" nativeButton={false} render={<Link href="/manage/seasons" onClick={sync} />}>Manage seasons</Button>} />
+}
+
+// The season's divisions, edited with the same table and dialogs as the Divisions page.
+function DivisionsStep({ data }: { data: OrganizationSetupData }) {
+  const client = useQueryClient()
+  const season = data.season!
+  const path = `seasons/${season.id}/divisions`
+  const divisions = useQuery({ queryKey: ['league', path], queryFn: () => leagueRequest<Division[]>(path, client), retry: false })
+  if (divisions.isPending) return <Skeleton className="h-32 w-full" />
+  if (divisions.isError) return <p role="alert" className="text-sm text-destructive">{divisions.error.message}</p>
+  return <div className="flex flex-col gap-3">
+    <DivisionsWorkspace season={season} divisions={divisions.data} addVariant="outline" />
+    <p className="text-sm text-muted-foreground">Teams play the others in their division. Age limits are checked when players are added to rosters.</p>
   </div>
 }
 
