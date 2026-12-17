@@ -13,6 +13,7 @@ import {
   type Command,
 } from "./clock-queue";
 import { reading, type Action } from "./timers";
+import { playSignal, signalFor } from "./venue-sounds";
 
 export function useLiveUpdates(gameId: string, user: string, live: boolean) {
   const client = useQueryClient();
@@ -30,18 +31,6 @@ export function useLiveUpdates(gameId: string, user: string, live: boolean) {
     });
     return () => source.close();
   }, [gameId, user, live, client]);
-}
-
-function horn(context: AudioContext) {
-  const oscillator = context.createOscillator(),
-    gain = context.createGain();
-  oscillator.type = "sawtooth";
-  oscillator.frequency.value = 260;
-  gain.gain.value = 0.13;
-  gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.9);
-  oscillator.connect(gain).connect(context.destination);
-  oscillator.start();
-  oscillator.stop(context.currentTime + 0.9);
 }
 
 export function useVenueClock(game: LiveView, user: string, device: string) {
@@ -204,7 +193,7 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
       const expiry=[base.epoch,key,timer.since+timer.ms].join(':')
       if(!sounded.current.has(expiry)){
         sounded.current.add(expiry)
-        horn(audio.current)
+        playSignal(audio.current, signalFor(key))
       }
       break
     }
@@ -240,7 +229,7 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
       };
       project(next, [command]);
       persist([...queue.current, command]);
-      if (action === "buzz" && audio.current) horn(audio.current);
+      if (action === "buzz" && audio.current) playSignal(audio.current, "horn");
       setWarning("");
     } catch (error) {
       setWarning((error as Error).message);
