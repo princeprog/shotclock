@@ -24,7 +24,8 @@ import { AnimatedTableBody, SortableHead, useTableSort } from '@/components/sort
 type League = { id: string; name: string }
 type Venue = { id: string; name: string; address: string | null; league_id: string; league_name: string }
 
-function VenueForm({ venue, leagues, initialLeague, onClose, onSaved, onPendingChange }: { venue: Venue | null; leagues: League[]; initialLeague: string; onClose: () => void; onSaved: (leagueId: string) => void; onPendingChange: (pending: boolean) => void }) {
+// Without onClose the form has no Cancel button; with leagueLocked the league is fixed and its picker hidden.
+export function VenueForm({ venue, leagues, initialLeague, leagueLocked = false, onClose, onSaved, onPendingChange }: { venue: Venue | null; leagues: League[]; initialLeague: string; leagueLocked?: boolean; onClose?: () => void; onSaved: (leagueId: string) => void; onPendingChange: (pending: boolean) => void }) {
   const client = useQueryClient()
   const [leagueId, setLeagueId] = useState(venue?.league_id ?? initialLeague)
   const [name, setName] = useState(venue?.name ?? '')
@@ -32,7 +33,7 @@ function VenueForm({ venue, leagues, initialLeague, onClose, onSaved, onPendingC
   const [error, setError] = useState('')
   const mutation = useMutation({
     mutationFn: (body: { name: string; address: string | null }) => leagueRequest(venue ? `venues/${venue.id}` : `leagues/${leagueId}/venues`, client, venue ? 'PATCH' : 'POST', body),
-    onSuccess: () => { onSaved(leagueId); onClose(); toast.success(venue ? 'Venue updated.' : 'Venue added.') },
+    onSuccess: () => { onSaved(leagueId); onClose?.(); toast.success(venue ? 'Venue updated.' : 'Venue added.') },
     onSettled: () => onPendingChange(false),
   })
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -44,12 +45,12 @@ function VenueForm({ venue, leagues, initialLeague, onClose, onSaved, onPendingC
   }
   return <form onSubmit={submit} className="flex flex-col gap-5">
     <FieldGroup className="gap-4">
-      <Field><FieldLabel htmlFor="venue-league" required>League</FieldLabel><Select value={leagueId || null} onValueChange={(value) => { setLeagueId(value ?? ''); setError('') }} disabled={!!venue || mutation.isPending} items={[{ value: null, label: 'Select a league' }, ...leagues.map((league) => ({ value: league.id, label: league.name }))]}><SelectTrigger id="venue-league" aria-required="true" className="w-full" aria-invalid={!!error && !leagueId}><SelectValue /></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{leagues.map((league) => <SelectItem key={league.id} value={league.id}>{league.name}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
+      {!leagueLocked && <Field><FieldLabel htmlFor="venue-league" required>League</FieldLabel><Select value={leagueId || null} onValueChange={(value) => { setLeagueId(value ?? ''); setError('') }} disabled={!!venue || mutation.isPending} items={[{ value: null, label: 'Select a league' }, ...leagues.map((league) => ({ value: league.id, label: league.name }))]}><SelectTrigger id="venue-league" aria-required="true" className="w-full" aria-invalid={!!error && !leagueId}><SelectValue /></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{leagues.map((league) => <SelectItem key={league.id} value={league.id}>{league.name}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>}
       <Field><FieldLabel htmlFor="venue-name" required>Venue name</FieldLabel><Input id="venue-name" value={name} onChange={(event) => { setName(event.target.value); setError('') }} maxLength={120} required disabled={mutation.isPending} aria-invalid={!!error && !!leagueId} /></Field>
       <Field><FieldLabel htmlFor="venue-address">Address <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Input id="venue-address" value={address} onChange={(event) => setAddress(event.target.value)} maxLength={250} disabled={mutation.isPending} /></Field>
     </FieldGroup>
     {(error || mutation.isError) && <p role="alert" className="text-sm text-destructive">{error || mutation.error?.message}</p>}
-    <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Saving…' : venue ? 'Save changes' : 'Add venue'}</Button></div>
+    <div className="flex justify-end gap-2">{onClose && <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>Cancel</Button>}<Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Saving…' : venue ? 'Save changes' : 'Add venue'}</Button></div>
   </form>
 }
 

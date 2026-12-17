@@ -33,3 +33,11 @@ test('participation, corrections and history routes require authentication', { s
     assert.equal((await fetch(`${base}/api/league/games/${id}/live/${action}`, { method: 'POST', headers, body: '{}' })).status, 401)
   }
 })
+
+test('organization setup progress and actions are accepted by the gateway and require authentication', { skip: !base }, async () => {
+  const path = `${base}/api/league/organizations/11111111-1111-4111-8111-111111111111/setup`
+  const headers = { origin: base, 'content-type': 'application/json', 'x-requested-with': 'Shotclock' }
+  assert.equal((await fetch(path)).status, 401)
+  assert.equal((await fetch(path, { method: 'PATCH', headers, body: JSON.stringify({ action: 'dismiss' }) })).status, 401)
+  assert.equal((await fetch(path, { method: 'POST', headers, body: '{}' })).status, 404)
+})

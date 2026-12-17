@@ -91,6 +91,8 @@ export function isAffectedLeagueQuery(query: Query, change: LeagueChange, client
   if (typeof root === 'string' && ['schedule-estimate', 'schedule-validation', 'schedule-calendar'].includes(root)) return ['game', 'team', 'season', 'venue', 'league', 'unknown'].includes(change.kind)
   if (root !== 'league' || typeof raw !== 'string') return false
   const path = raw.split('?')[0]
+  // Setup progress counts leagues, seasons, venues, teams, schedules and officials. Scoring a game never changes it.
+  if (/^organizations\/[^/]+\/setup$/.test(path)) return !(change.kind === 'game' && change.action === 'score')
   const org = /^organizations\/([^/]+)\/(leagues|seasons|teams|team-seasons|venues)$/.exec(path)
   const league = /^leagues\/([^/]+)\/(seasons|teams|venues)$/.exec(path)
   const season = /^seasons\/([^/]+)(?:\/(teams|games|standings|dashboard))?$/.exec(path)
@@ -135,6 +137,8 @@ export async function applyLeagueMutation(client: QueryClient, path: string, met
   if (method === 'POST' && /^(divisions|seasons)\/[^/]+\/(schedule|playoffs)\/(preview|estimate|validate|calendar)(?:\?|$)/.test(path)) return
   // Pairing or revoking a display only changes the access list in the sharing dialog.
   if (/^games\/[^/]+\/live\/displays(?:\/|$)/.test(path)) return
+  // Starting, skipping or finishing setup returns the new progress and changes nothing else.
+  if (/^organizations\/[^/]+\/setup$/.test(path)) { client.setQueryData(['league', path], result); return }
   // Individual plays, clock changes and takeovers only change the live game, which the console updates itself.
   if (method === 'POST' && /^games\/[^/]+\/live\/(events|participation|claim|clock|period)(?:\/|$)/.test(path)) return
   const change = leagueChangeForMutation(client, path, method, body, result)

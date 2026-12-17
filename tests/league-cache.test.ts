@@ -359,3 +359,20 @@ test('live plays refresh nothing while finishing a live game refreshes results a
   assert.deepEqual(paths.filter((path) => client.getQueryState(['league', path])?.isInvalidated), ['seasons/s1/games', 'seasons/s1/standings', 'seasons/s1/dashboard', 'scorekeeping/games', 'games/g1/live'])
   client.clear()
 })
+
+test('setup progress refreshes after setup changes but not live scoring, and setup actions only replace it', async () => {
+  const client = makeQueryClient()
+  const setup = ['league', 'organizations/o1/setup']
+  const leagues = ['league', 'organizations/o1/leagues']
+  client.setQueryData(setup, { steps: [] })
+  client.setQueryData(leagues, [])
+  await applyLeagueMutation(client, 'games/g1/live/finish', 'POST', {}, {})
+  assert.equal(client.getQueryState(setup)?.isInvalidated, false)
+  await applyLeagueMutation(client, 'leagues/l1/venues', 'POST', { name: 'Gym' }, { id: 'v1' })
+  assert.equal(client.getQueryState(setup)?.isInvalidated, true)
+  await applyLeagueMutation(client, 'organizations/o1/setup', 'PATCH', { action: 'dismiss' }, { state: { dismissedAt: 'now' } })
+  assert.deepEqual(client.getQueryData(setup), { state: { dismissedAt: 'now' } })
+  assert.equal(client.getQueryState(setup)?.isInvalidated, false)
+  assert.equal(client.getQueryState(leagues)?.isInvalidated, false)
+  client.clear()
+})

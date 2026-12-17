@@ -126,7 +126,8 @@ function InvitationDetails({ token, email }: { token: string | null; email: stri
         saveOrganizationSelection(result.organizationId)
         dispatch(selectOrganization(result.organizationId))
         markWorkspaceFresh()
-        router.replace('/')
+        // A new organization starts with guided setup. Transferred ones are already running.
+        router.replace(result.type === 'onboarding' ? '/setup' : '/')
       } else router.replace('/organizations')
       router.refresh()
     } catch { setError('Couldn’t reach Shotclock. Please try again.') }
