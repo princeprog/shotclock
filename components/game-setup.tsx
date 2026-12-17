@@ -156,7 +156,10 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
               </>}
               <Stepper id="timeout-length" label="Timeout (seconds)" value={seconds} min={1} max={600} onChange={setSeconds}/>
             </FieldGroup>
-            {view.permissions?.clock === false ? <p className="text-sm text-muted-foreground">A timekeeper or scorekeeper can claim the clocks once the game starts.</p> : <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-5" checked={solo} onChange={e=>setSolo(e.target.checked)}/>Control clocks on this scoring device</label>}
+            {view.permissions?.clock === false ? <p className="text-sm text-muted-foreground">A timekeeper or scorekeeper can claim the clocks once the game starts.</p> : <div className="grid gap-1">
+              <label className="flex items-center gap-3 text-sm font-medium"><input type="checkbox" className="size-5" aria-describedby="solo-clock-hint" checked={solo} onChange={e=>setSolo(e.target.checked)}/>I’ll run the clocks on this device too</label>
+              <p id="solo-clock-hint" className="pl-8 text-sm text-muted-foreground">Leave off if a timekeeper will run them on another device.</p>
+            </div>}
           </>}
         </fieldset>}
       </CardContent>
