@@ -17,6 +17,15 @@ test('league changes invalidate live scheduling diagnostics without treating che
   client.clear()
 })
 
+test('editing an official refreshes the directory and games without reloading the workspace', async () => {
+  const client = makeQueryClient()
+  const keys = ['leagues/l1/scorekeepers', 'scorekeeping/games', 'organizations', 'seasons/s1/games']
+  for (const path of keys) client.setQueryData(['league', path], {})
+  await applyLeagueMutation(client, 'league-members/member', 'PATCH', { role: 'timekeeper' }, {})
+  assert.deepEqual(keys.map(path => client.getQueryState(['league', path])?.isInvalidated), [true, true, false, false])
+  client.clear()
+})
+
 test('moving a roster entry invalidates both its previous and new team rosters', async () => {
   const client = makeQueryClient()
   client.setQueryData(['league', 'season-teams/old/roster'], [])

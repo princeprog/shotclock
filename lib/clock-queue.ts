@@ -1,4 +1,4 @@
-import type { GameTiming, LiveState } from "./live-scoring";
+import type { GameTiming, LiveState, LiveView } from "./live-scoring";
 import { advance, reading, type Action, type Timers } from "./timers.ts";
 
 export type Command = {
@@ -19,7 +19,7 @@ export function readCommands(key: string): Command[] {
   } catch {}
   return [];
 }
-export function clockTime(game: LiveState) {
+export function clockTime(game: LiveView) {
   if (!game.timing || !game.receipt) return 0;
   const { receivedAt, roundTripMs } = game.receipt;
   return Math.round(

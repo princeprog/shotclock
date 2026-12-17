@@ -4,6 +4,7 @@ const sectionTitles = {
   divisions: 'Divisions',
   teams: 'Teams & rosters',
   venues: 'Venues',
+  officials: 'Game officials',
   games: 'Games',
   standings: 'Standings',
 }

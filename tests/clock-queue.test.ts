@@ -47,6 +47,35 @@ test("offline replay is ordered, account scoped and tolerates a lost acknowledge
     clockKey("two", "game", "phone"),
   );
 });
+test("reset and hold replays as one command and survives a game pause", () => {
+  const reset: Command = { ...pause, action: "resetAndHold", at: 26000 };
+  const held = project(base, [run, reset]);
+  assert.equal(held.revision, 2);
+  assert.deepEqual(project(held, [reset]), held);
+  assert.equal(clockIndicators(held, reading(held, 30000)).shot, "Held");
+  const restarted = project(held, [
+    { ...pause, revision: 2, at: 30000, commandId: "three" },
+    { ...run, revision: 3, at: 31000, commandId: "four" },
+  ]);
+  assert.deepEqual(reading(restarted, 34000), {
+    game: 568000,
+    shot: 24000,
+    timeout: null,
+  });
+  const resume: Command = {
+    ...run,
+    action: "resumeShot",
+    revision: 4,
+    at: 34000,
+    commandId: "five",
+  };
+  assert.equal(reading(project(restarted, [resume]), 35000).shot, 23000);
+  assert.equal(
+    reading(project(restarted, [{ ...resume, action: "short" }]), 35000).shot,
+    13000,
+  );
+});
+
 test("positive time never displays as zero", () => {
   assert.equal(clockText(1), "0.1");
   assert.equal(clockText(60000), "01:00");

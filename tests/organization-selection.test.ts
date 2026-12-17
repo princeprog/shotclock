@@ -41,3 +41,9 @@ test('only active organizations can be selected, including after suspension and 
   assert.equal(organizationAccess([]).destination, 'loading')
   assert.equal(organizationAccess([], { leagues: [], suspendedCount: 0 }).destination, 'unassigned')
 })
+
+test('a league official without an organization lands on the games list', () => {
+  const destination = (role: string) => organizationAccess([], { leagues: [{ role }], suspendedCount: 0 }).destination
+  for (const role of ['scorekeeper', 'timekeeper', 'statistician']) assert.equal(destination(role), 'scorekeeping')
+  assert.equal(destination('unknown'), 'unassigned')
+})

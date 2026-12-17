@@ -42,9 +42,9 @@ export async function leagueRequest<T>(path: string, client: QueryClient, method
   }
   if (path === 'scorekeeping/games' && method === 'GET') {
     // The game list is limited. Compare league memberships to detect revoked assignments.
-    const previous = client.getQueryData<{ leagues: { id: string }[] }>(['league', path])
-    const allowed = new Set((data.leagues as { id: string }[]).map((league) => league.id))
-    if (previous?.leagues.some((league) => !allowed.has(league.id))) {
+    const previous = client.getQueryData<{ leagues: { id: string; role: string }[] }>(['league', path])
+    const allowed = new Map((data.leagues as { id: string; role: string }[]).map((league) => [league.id, league.role]))
+    if (previous?.leagues.some((league) => !allowed.has(league.id) || allowed.get(league.id) !== league.role)) {
       client.removeQueries({ type: 'inactive', queryKey: ['league'], predicate: ({ queryKey }) => /^games\/[^/]+\/live/.test(String(queryKey[1])) })
     }
   }

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useEffect } from "react"
 import { usePathname } from "next/navigation"
-import { ArrowLeftRightIcon, Building2Icon, CalendarDaysIcon, ClipboardListIcon, LayoutDashboardIcon, ListOrderedIcon, LayersIcon, LogOutIcon, MapPinIcon, UserCogIcon, MoreVerticalIcon, TrophyIcon, UsersIcon, CalendarRangeIcon } from "lucide-react"
+import { ArrowLeftRightIcon, Building2Icon, CalendarDaysIcon, ClipboardListIcon, LayoutDashboardIcon, ListOrderedIcon, LayersIcon, LogOutIcon, MapPinIcon, UserCogIcon, UserCheckIcon, MoreVerticalIcon, TrophyIcon, UsersIcon, CalendarRangeIcon } from "lucide-react"
 import { useSignOut } from "@/components/session-actions"
 import { ShotclockLogo } from "@/components/shotclock-logo"
 import { useWorkspace } from "@/components/workspace-context"
@@ -33,6 +33,7 @@ export function AppSidebar({ user, ...props }: React.ComponentProps<typeof Sideb
     { href: '/manage/divisions', label: 'Divisions', icon: LayersIcon },
     { href: '/manage/teams', label: 'Teams & rosters', icon: UsersIcon },
     { href: '/manage/venues', label: 'Venues', icon: MapPinIcon },
+    { href: '/manage/officials', label: 'Game officials', icon: UserCheckIcon },
     { href: '/manage/games', label: 'Games', icon: CalendarDaysIcon },
     { href: '/manage/standings', label: 'Standings', icon: ListOrderedIcon },
     { href: '/scorekeeping', label: 'Scorekeeping', icon: ClipboardListIcon },

@@ -4,13 +4,13 @@ import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, t
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addDays, format, isValid, parseISO } from 'date-fns'
-import { ArchiveIcon, ArchiveRestoreIcon, AwardIcon, CalendarDaysIcon, CalendarPlusIcon, Clock3Icon, Undo2Icon, CircleCheckIcon, ClipboardListIcon, ClipboardPenLineIcon, FlagIcon, GlobeIcon, HistoryIcon, InfoIcon, LayoutGridIcon, ListIcon, MapPinIcon, MoreVerticalIcon, PencilIcon, PlayIcon, PlusIcon, TimerIcon, Trash2Icon, TrophyIcon, UsersIcon, XIcon, CalendarRangeIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { ArchiveIcon, ArchiveRestoreIcon, AwardIcon, CalendarDaysIcon, CalendarPlusIcon, Clock3Icon, Undo2Icon, CircleCheckIcon, ClipboardListIcon, ClipboardPenLineIcon, FlagIcon, GlobeIcon, HistoryIcon, InfoIcon, LayoutGridIcon, ListIcon, MapPinIcon, MoreVerticalIcon, PencilIcon, PlayIcon, PlusIcon, TimerIcon, Trash2Icon, TrophyIcon, UserCheckIcon, UsersIcon, XIcon, CalendarRangeIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import type { DateRange } from 'react-day-picker'
 import { toast } from 'sonner'
 import { CreateLeagueDialog } from '@/components/create-league-dialog'
 import { EditLeagueDialog } from '@/components/edit-league-dialog'
 import { LeagueWebsiteDialog } from '@/components/league-website-dialog'
-import { ScorekeepersDialog } from '@/components/scorekeepers-dialog'
+import { OfficialsWorkspace } from '@/components/officials-workspace'
 import { GameForfeitDialog } from '@/components/game-forfeit-dialog'
 import { GameScoreDialog } from '@/components/game-score-dialog'
 import { SeasonOverview } from '@/components/season-overview'
@@ -96,6 +96,7 @@ const pageCopy: Record<Section, { title: string; description: string }> = {
   divisions: { title: 'Divisions', description: 'Manage divisions for the selected season.' },
   teams: { title: 'Teams & rosters', description: 'Manage league teams and register their players for the season.' },
   venues: { title: 'Venues', description: 'Manage the places where your league games are played.' },
+  officials: { title: 'Game officials', description: 'Invite the people who run your games and choose what each of them can control.' },
   games: { title: 'Games', description: 'Schedule matchups, record final scores, and review results.' },
   standings: { title: 'Standings', description: 'Follow how teams rank in the selected season.' },
 }
@@ -762,7 +763,7 @@ function LeaguesSection({ organizationId, leagues, onDelete }: { organizationId:
   const [view, setView] = useState('')
   const [editing, setEditing] = useState('')
   const [websiteLeague, setWebsiteLeague] = useState<LeagueRow | null>(null)
-  const [scorekeepersLeague, setScorekeepersLeague] = useState<LeagueRow | null>(null)
+  const { changeLeague } = useWorkspace()
   const archiveAction = useArchiveAction()
   const guarded = useGuardedArchive()
   const showingArchived = view === 'archived'
@@ -792,7 +793,7 @@ function LeaguesSection({ organizationId, leagues, onDelete }: { organizationId:
             {showingArchived ? <DropdownMenuItem className="py-2" onClick={() => archiveAction.mutate({ path: `leagues/${item.id}/restore`, message: 'League restored.' })}><ArchiveRestoreIcon />Restore league</DropdownMenuItem> : <>
               <DropdownMenuItem className="py-2" onClick={() => setEditing(item.id)}><PencilIcon />Edit league</DropdownMenuItem>
               <DropdownMenuItem className="py-2" onClick={() => setWebsiteLeague(item)}><GlobeIcon />Website settings</DropdownMenuItem>
-              <DropdownMenuItem className="py-2" onClick={() => setScorekeepersLeague(item)}><ClipboardListIcon />Scorekeepers</DropdownMenuItem>
+              <DropdownMenuItem className="py-2" render={<Link href="/manage/officials" />} onClick={() => changeLeague(item.id)}><UserCheckIcon />Game officials</DropdownMenuItem>
               <DropdownMenuItem className="py-2" disabled={guarded.pending} onClick={() => void guarded.archive({ kind: 'league', name: item.name, path: `leagues/${item.id}/archive`, undoPath: `leagues/${item.id}/restore`, message: 'League archived.', activeSeasonsPath: `leagues/${item.id}/seasons?status=active` })}><ArchiveIcon />Archive league</DropdownMenuItem>
             </>}
           </DropdownMenuGroup><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem variant="destructive" className="py-2" onClick={() => deleteLeague(item)}><Trash2Icon />{showingArchived ? 'Delete permanently' : 'Delete league'}</DropdownMenuItem></DropdownMenuGroup></DropdownMenuContent></DropdownMenu></TableCell>
@@ -800,7 +801,6 @@ function LeaguesSection({ organizationId, leagues, onDelete }: { organizationId:
       </Fragment>)}</AnimatedTableBody>
     </Table></CardContent></Card>}
     <LeagueWebsiteDialog league={websiteLeague} onClose={() => setWebsiteLeague(null)} />
-    <ScorekeepersDialog league={scorekeepersLeague} onClose={() => setScorekeepersLeague(null)} />
     <EditLeagueDialog key={editingLeague?.id ?? 'none'} league={editingLeague} onClose={() => setEditing('')} />
     {guarded.dialog}
   </section>
@@ -1039,6 +1039,7 @@ export function LeagueWorkspace({ section, initialTeamFilters }: { section: Sect
       <Dialog open={!!teamToRegister && teamToRegister.season_id === season.id && season.status !== 'completed'} onOpenChange={(open) => { if (!open) setTeamToRegister(null) }}><DialogContent><DialogHeader><DialogTitle>Add to division</DialogTitle><DialogDescription>Choose another division for {teamToRegister?.name} in {season.name}.</DialogDescription></DialogHeader>{teamToRegister && teamToRegister.season_id === season.id && <RegisterTeamForm key={`${teamToRegister.id}-${season.id}`} team={teamToRegister} organizationId={org} seasonId={season.id} onClose={() => setTeamToRegister(null)} />}</DialogContent></Dialog>
     </>)}
     {section === 'divisions' && (!league || !season ? <WorkspacePrompt leagueCount={leagues.data?.length ?? 0} leagueSelected={!!league} seasonCount={seasons.data?.length ?? 0} /> : <DivisionsWorkspace key={season.id} season={season} divisions={divisions.data ?? []} />)}
+    {section === 'officials' && (!league || !selectedLeague ? <WorkspacePrompt leagueCount={leagues.data?.length ?? 0} leagueSelected={!!league} seasonCount={seasons.data?.length ?? 0} /> : <OfficialsWorkspace key={selectedLeague.id} league={selectedLeague} />)}
     {section === 'venues' && <VenuesWorkspace key={org} organizationId={org} leagues={leagues.data ?? []} selectedLeagueId={league} />}
     {section === 'standings' && (!league || !season ? <WorkspacePrompt leagueCount={leagues.data?.length ?? 0} leagueSelected={!!league} seasonCount={seasons.data?.length ?? 0} /> : !division ? <NoData>Choose a division to view standings.</NoData> : standings.data?.length ? <StandingsView season={season} division={division} rows={standings.data} /> : <Card className="mx-auto w-full max-w-3xl"><CardContent><Empty className="px-4 py-10 sm:py-14"><EmptyHeader><EmptyMedia variant="icon"><TrophyIcon aria-hidden="true" /></EmptyMedia><EmptyTitle><h3>No teams in this division</h3></EmptyTitle><EmptyDescription>Register teams to see their standings here.</EmptyDescription></EmptyHeader><EmptyContent><Button nativeButton={false} render={<Link href="/manage/teams" />}>Manage teams</Button></EmptyContent></Empty></CardContent></Card>)}
     {section === 'games' && (!league || !season ? <WorkspacePrompt leagueCount={leagues.data?.length ?? 0} leagueSelected={!!league} seasonCount={seasons.data?.length ?? 0} /> : <GamesManager key={season.id} timeZone={selectedLeague?.time_zone} season={season} divisions={divisions.data ?? []} venues={venues.data ?? []} />)}

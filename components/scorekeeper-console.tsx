@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDownIcon, ChevronRightIcon, ListOrderedIcon, ClipboardListIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { redirect } from 'next/navigation'
 import { ClockPanel } from '@/components/clock-console'
 import { VenueDisplays } from '@/components/venue-displays'
 import { useLiveUpdates } from '@/lib/use-venue-clock'
@@ -59,7 +60,8 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const live = useQuery({ queryKey: key, retry: false, refetchInterval: 5000, refetchOnMount: 'always', refetchOnReconnect: 'always', refetchOnWindowFocus: 'always',
     queryFn: () => liveRequest(path, client, userId) })
   // Never replay the outbox based on a previous visit's cached device assignment.
-  const saved = live.isFetchedAfterMount && !liveAccessDenied(live.error) ? live.data : undefined
+  const snapshot = live.isFetchedAfterMount && !liveAccessDenied(live.error) ? live.data : undefined
+  const saved = snapshot?.role === 'timekeeper' ? undefined : snapshot
   useLiveUpdates(gameId,userId,saved?.status==='live')
   const isScorer = isCurrentScorer(saved, gameId, userId, device)
   const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
@@ -115,6 +117,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     if (index >= inFlight.current && index !== -1) setOutbox((current) => current.filter((item) => !(item.type === 'play' && item.play.id === play.id)))
     else enqueue({ type: 'void', eventId: play.id, previous: play, sourceVersion: view?.version })
   }
+  if (snapshot?.permissions?.score === false) redirect('/scorekeeping?access=changed')
   if (live.isError && !saved) return <main className="mx-auto w-full max-w-3xl p-6"><Alert variant="destructive"><AlertTitle>Couldn’t load this game</AlertTitle><AlertDescription><p>{live.error.message}</p><div className="mt-3 flex gap-2"><Button variant="outline" size="sm" onClick={() => void live.refetch()}>Try again</Button><Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/scorekeeping" />}>Back to games</Button></div></AlertDescription></Alert></main>
   if (!view || !saved) return <ConsoleSkeleton />
 
@@ -156,7 +159,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
         </div>
         <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem}
           receivedAt={saved.receipt?.receivedAt} />
-        {isLive && view.timingAvailable && <VenueDisplays gameId={gameId}/>}
+        {isLive && view.timingAvailable && view.permissions?.displays !== false && <VenueDisplays gameId={gameId}/>}
         {isLive && <Button variant="outline" className="min-h-11 px-3" onClick={() => setBoxOpen(true)}><ListOrderedIcon aria-hidden="true" data-icon="inline-start" />Box score</Button>}
       </div>
     </header>
