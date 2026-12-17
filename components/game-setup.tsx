@@ -143,8 +143,8 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
         {view.timingAvailable && <fieldset className="mt-5 grid gap-4 border-t pt-3">
           <legend className="pr-3 text-sm font-semibold">Timing</legend>
           <div className="flex flex-wrap gap-2">
-            {['Statistics only','Game clock','Game + shot clock'].map((label,i) => {
-              const value = ['stats','game','both'][i]
+            {/* The game and shot clocks always run together, so there is no game-clock-only option. */}
+            {[['Statistics only','stats'],['Game + shot clock','both']].map(([label,value]) => {
               return <Button key={value} type="button" aria-pressed={mode===value} variant={mode===value?'default':'outline'} onClick={()=>setMode(value)}>{label}</Button>
             })}
           </div>
