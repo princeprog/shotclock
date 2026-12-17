@@ -3,30 +3,34 @@
 import Link from "next/link"
 import { useEffect } from "react"
 import { usePathname } from "next/navigation"
-import { ArrowLeftRightIcon, Building2Icon, CalendarDaysIcon, ClipboardListIcon, LayoutDashboardIcon, ListOrderedIcon, LayersIcon, LogOutIcon, MapPinIcon, UserCogIcon, UserCheckIcon, MoreVerticalIcon, TrophyIcon, UsersIcon, CalendarRangeIcon } from "lucide-react"
+import { ArrowLeftRightIcon, Building2Icon, CalendarDaysIcon, ClipboardListIcon, LayoutDashboardIcon, ListChecksIcon, ListOrderedIcon, LayersIcon, LogOutIcon, MapPinIcon, UserCogIcon, UserCheckIcon, MoreVerticalIcon, TrophyIcon, UsersIcon, CalendarRangeIcon } from "lucide-react"
 import { useSignOut } from "@/components/session-actions"
 import { ShotclockLogo } from "@/components/shotclock-logo"
 import { useWorkspace } from "@/components/workspace-context"
+import { useOrganizationSetup } from "@/lib/use-organization-setup"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
 import { toast } from "sonner"
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
-  SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
+  SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar"
 import type { AuthUser } from "@/lib/auth-server"
 
 export function AppSidebar({ user, ...props }: React.ComponentProps<typeof Sidebar> & { user: AuthUser }) {
   const pathname = usePathname()
   const { organization, organizations } = useWorkspace()
+  const { view: setup } = useOrganizationSetup()
   const { isMobile, state, setOpenMobile } = useSidebar()
   useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
   const { signOut, pending, error } = useSignOut()
   useEffect(() => { if (error && state === 'collapsed' && !isMobile) toast.error(error) }, [error, state, isMobile])
   const name = user.name?.trim()
   const initials = (name || user.email).split(/\s+/).filter(Boolean).slice(0, 2).map((part) => Array.from(part)[0]).join('').toUpperCase()
-  const items = [
+  const items: { href: string; label: string; icon: typeof LayoutDashboardIcon; badge?: string }[] = [
+    // Setup leads the navigation until the owner finishes or skips it.
+    ...(setup?.active ? [{ href: '/setup', label: 'Setup', icon: ListChecksIcon, badge: `${setup.done}/${setup.total}` }] : []),
     { href: '/', label: 'Overview', icon: LayoutDashboardIcon },
     { href: '/manage/leagues', label: 'Leagues', icon: TrophyIcon },
     { href: '/manage/seasons', label: 'Seasons', icon: CalendarRangeIcon },
@@ -47,10 +51,11 @@ export function AppSidebar({ user, ...props }: React.ComponentProps<typeof Sideb
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {items.map(({ href, label, icon: Icon }) => <SidebarMenuItem key={href}>
+              {items.map(({ href, label, icon: Icon, badge }) => <SidebarMenuItem key={href}>
                 <SidebarMenuButton className="h-9 text-[15px] [&>svg]:size-[17px] group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-1.5!" tooltip={label} isActive={pathname === href || (href === '/manage/teams' && pathname.startsWith('/manage/rosters/')) || (href === '/manage/games' && pathname.startsWith('/manage/games/'))} render={<Link href={href} aria-label={label} aria-current={pathname === href ? 'page' : undefined} />}>
                   <Icon /><span className="min-w-0 flex-1 whitespace-nowrap transition-opacity duration-150 motion-reduce:transition-none group-data-[collapsible=icon]:opacity-0">{label}</span>
                 </SidebarMenuButton>
+                {badge && <SidebarMenuBadge className="top-2! text-muted-foreground">{badge}</SidebarMenuBadge>}
               </SidebarMenuItem>)}
             </SidebarMenu>
           </SidebarGroupContent>

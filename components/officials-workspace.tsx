@@ -24,7 +24,8 @@ type Member = { role: OfficialRole; id: string; email: string; name: string | nu
 type Invitation = { role: OfficialRole; id: string; email: string; createdAt: string; expiresAt: string }
 type League = { id: string; name: string }
 // Members and pending invitations share one list. `date` is when a member joined or when an invitation expires.
-type Official = { id: string; role: OfficialRole; email: string; name: string; pending: boolean; expired: boolean; date: Date }
+export type Official = { id: string; role: OfficialRole; email: string; name: string; pending: boolean; expired: boolean; date: Date }
+export type OfficialsList = { members: Member[]; invitations: Invitation[] }
 type DialogState = { mode: 'invite' } | { mode: 'role'; official: Official } | null
 
 const roleIcon: Record<OfficialRole, LucideIcon> = { scorekeeper: ClipboardPenLineIcon, statistician: ChartColumnIcon, timekeeper: TimerIcon }
@@ -46,21 +47,22 @@ function status(official: Official) {
   return { label: 'Invited', tone: 'bg-amber-500', detail: `Expires ${shortDate.format(official.date)}` }
 }
 
+// Active members first, then pending invitations, each alphabetically. `now` decides which invitations have expired.
+export function officialsFromList(data: OfficialsList, now: number): Official[] {
+  const members = data.members.map((item): Official => ({ id: item.id, role: item.role, email: item.email, name: item.name?.trim() ?? '', pending: false, expired: false, date: new Date(item.createdAt) }))
+  const invitations = data.invitations.map((item): Official => ({ id: item.id, role: item.role, email: item.email, name: '', pending: true, expired: new Date(item.expiresAt).getTime() <= now, date: new Date(item.expiresAt) }))
+  const byName = (a: Official, b: Official) => displayName(a).localeCompare(displayName(b))
+  return [...members.sort(byName), ...invitations.sort(byName)]
+}
+
 // Owners invite people by email and give each one role across every game in the league.
 export function OfficialsWorkspace({ league }: { league: League }) {
   const client = useQueryClient()
   const path = `leagues/${league.id}/scorekeepers`
-  const list = useQuery({ queryKey: ['league', path], queryFn: () => leagueRequest<{ members: Member[]; invitations: Invitation[] }>(path, client), retry: false })
+  const list = useQuery({ queryKey: ['league', path], queryFn: () => leagueRequest<OfficialsList>(path, client), retry: false })
   const [dialog, setDialog] = useState<DialogState>(null)
   const [removing, setRemoving] = useState<DeleteTarget | null>(null)
-  const officials = useMemo(() => {
-    if (!list.data) return []
-    const now = list.dataUpdatedAt
-    const members = list.data.members.map((item): Official => ({ id: item.id, role: item.role, email: item.email, name: item.name?.trim() ?? '', pending: false, expired: false, date: new Date(item.createdAt) }))
-    const invitations = list.data.invitations.map((item): Official => ({ id: item.id, role: item.role, email: item.email, name: '', pending: true, expired: new Date(item.expiresAt).getTime() <= now, date: new Date(item.expiresAt) }))
-    const byName = (a: Official, b: Official) => displayName(a).localeCompare(displayName(b))
-    return [...members.sort(byName), ...invitations.sort(byName)]
-  }, [list.data, list.dataUpdatedAt])
+  const officials = useMemo(() => list.data ? officialsFromList(list.data, list.dataUpdatedAt) : [], [list.data, list.dataUpdatedAt])
   const { sorted, sort, onSort } = useTableSort(officials, officialSort)
   const resend = useMutation({
     mutationFn: (official: Official) => leagueRequest(`leagues/${league.id}/invitations`, client, 'POST', { email: official.email, role: official.role }),
@@ -166,13 +168,14 @@ function OfficialDialog({ state, league, officials, onClose }: { state: DialogSt
             ? `Choose what ${displayName(official)} can do in ${league.name}.`
             : `They’ll receive an email invitation to officiate games in ${league.name}.`}</DialogDescription>
         </DialogHeader>
-        <OfficialForm key={official?.id ?? 'invite'} league={league} official={official} officials={officials} onDone={onClose} onPendingChange={setPending} />
+        <OfficialForm key={official?.id ?? 'invite'} league={league} official={official} officials={officials} onDone={onClose} onCancel={onClose} onPendingChange={setPending} />
       </>}
     </DialogContent>
   </Dialog>
 }
 
-function OfficialForm({ league, official, officials, onDone, onPendingChange }: { league: League; official?: Official; officials: Official[]; onDone: () => void; onPendingChange: (pending: boolean) => void }) {
+// Invites someone or changes a role. Without onCancel there is no Cancel button.
+export function OfficialForm({ league, official, officials, onDone, onCancel, onPendingChange }: { league: League; official?: Official; officials: Official[]; onDone: () => void; onCancel?: () => void; onPendingChange: (pending: boolean) => void }) {
   const client = useQueryClient()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<OfficialRole | undefined>(official?.role)
@@ -228,7 +231,7 @@ function OfficialForm({ league, official, officials, onDone, onPendingChange }: 
     <FieldDescription>{hint}</FieldDescription>
     {(error || save.isError) && <p id="official-error" role="alert" className="text-sm text-destructive">{error || save.error?.message}</p>}
     <DialogFooter>
-      <Button type="button" variant="outline" disabled={save.isPending} onClick={onDone}>Cancel</Button>
+      {onCancel && <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>Cancel</Button>}
       <Button type="submit" disabled={save.isPending || unchanged}>{save.isPending
         ? (official && !official.pending ? 'Saving…' : 'Sending…')
         : official ? (official.pending ? 'Send new invitation' : 'Save role') : existing?.pending ? 'Replace invitation' : 'Send invitation'}</Button>

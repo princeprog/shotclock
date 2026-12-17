@@ -6,6 +6,7 @@ test('the persistent header follows workspace routes including nested pages', ()
   for (const [path, title] of Object.entries({
     '/': 'Overview',
     '/account': 'Account',
+    '/setup': 'Setup',
     '/manage/leagues': 'Leagues',
     '/manage/seasons': 'Seasons',
     '/manage/divisions': 'Divisions',
