@@ -164,9 +164,10 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
         () => setConnected(true),
         () => setConnected(false),
       );
-    const id = setInterval(beat, 5000);
+    // While a clock runs, boards treat 6 s of silence as an offline operator, so check in more often.
+    const id = setInterval(beat, ticking ? 2000 : 5000);
     return () => clearInterval(id);
-  }, [mine, blocked, commands.length, client, path, base.epoch, device]);
+  }, [mine, blocked, commands.length, client, path, base.epoch, device, ticking]);
 
   useEffect(() => {
     if (!mine || blocked || sending.current || !commands.length) return;
