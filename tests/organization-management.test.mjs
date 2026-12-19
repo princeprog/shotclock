@@ -14,11 +14,11 @@ const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } })
 const requests = []
 const workspace = { organizations: {}, organization }
 const modules = new Map([
-  ['next/navigation', { usePathname: () => '/manage/activity' }],
+  ['next/navigation', { usePathname: () => workspace.pathname ?? '/manage/activity' }],
   ['@/hooks/use-mobile', { useIsMobile: () => false }],
   ['@/components/session-actions', { useSignOut: () => ({}) }],
   ['@/components/shotclock-logo', { ShotclockLogo: () => null }],
-  ['@/lib/use-organization-setup', { useOrganizationSetup: () => ({}) }],
+  ['@/lib/use-organization-setup', { useOrganizationSetup: () => ({ view: workspace.setup }) }],
   ['@/components/workspace-context', { useWorkspace: () => workspace }],
   ['@/lib/league-client', { leagueRequest: async (path, queryClient, method, body) => {
     assert.equal(queryClient, client)
@@ -51,6 +51,26 @@ test.beforeEach(() => {
   client.clear()
   requests.length = 0
   workspace.organizations = {}
+  workspace.pathname = undefined
+  workspace.setup = undefined
+})
+
+test('sidebar groups destinations and identifies the current section on nested pages', () => {
+  const { SidebarProvider } = load('@/components/ui/sidebar')
+  const { AppSidebar } = load('@/components/app-sidebar')
+  workspace.organization = organization
+  workspace.setup = { active: true, done: 3, total: 8 }
+  for (const [path, parent] of [['/manage/rosters/team', 'Teams &amp; rosters'], ['/manage/games/generate', 'Games']]) {
+    workspace.pathname = path
+    const html = renderToStaticMarkup(createElement(SidebarProvider, {}, createElement(AppSidebar, { user: { email: 'owner@example.org' } })))
+    assert.ok(html.includes('<nav aria-label="Organizer"'))
+    assert.ok(html.includes('href="/manage/player-stats"'))
+    assert.ok(html.includes('href="/organizations?manage=1"'))
+    assert.ok(html.includes('href="/scorekeeping"'))
+    assert.ok(html.includes('3 of 8'))
+    assert.equal(html.match(/aria-current="/g)?.length, 1)
+    assert.ok(html.includes('aria-label="' + parent + '" aria-current="location"'))
+  }
 })
 
 test('sidebar links include consent and activity for both roles and staff only for an authorized owner', () => {

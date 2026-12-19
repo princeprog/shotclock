@@ -8,5 +8,5 @@ import { setSidebarOpen } from '@/lib/ui-slice'
 export function AppSidebarProvider({ children }: { children: ReactNode }) {
   const open = useAppSelector((state) => state.ui.sidebarOpen)
   const dispatch = useAppDispatch()
-  return <SidebarProvider open={open} onOpenChange={(value) => dispatch(setSidebarOpen(value))} style={{ '--sidebar-width': 'calc(var(--spacing) * 72)', '--header-height': 'calc(var(--spacing) * 12)' } as React.CSSProperties}>{children}</SidebarProvider>
+  return <SidebarProvider open={open} onOpenChange={(value) => dispatch(setSidebarOpen(value))} style={{ '--sidebar-width': 'calc(var(--spacing) * 68)', '--header-height': 'calc(var(--spacing) * 12)' } as React.CSSProperties}>{children}</SidebarProvider>
 }
