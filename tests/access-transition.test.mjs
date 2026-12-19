@@ -190,6 +190,31 @@ test('roster throttling preserves the draft and cache, without retrying the writ
   client.clear()
 })
 
+const legalLinks = load('components/legal-links.tsx', {
+  'next/link': { default: 'a' }, '@/lib/league-website': { websiteUrl: () => 'https://shotclock.test' },
+})
+
+test('a throttled sign-in shows the remaining wait without resetting the form or navigating away', async () => {
+  const updates = []
+  const form = { reset: assert.fail }
+  const { LoginForm } = load('components/login-form.tsx', {
+    react: { useSyncExternalStore: () => '', useState: initial => [initial, value => updates.push(value)] },
+    'next/link': { default: 'a' }, 'next/navigation': { useRouter: () => ({ replace: assert.fail }) },
+    '@tanstack/react-query': { useQueryClient: () => ({ clear: assert.fail }) },
+    '@/components/legal-links': legalLinks,
+    '@/components/app-providers': { AccessLink: () => null },
+    '@/components/ui/button': { Button: 'button' }, '@/components/ui/input': { Input: 'input' },
+    '@/components/ui/field': { Field: 'div', FieldGroup: 'div', FieldLabel: 'label', FieldDescription: 'p', FieldError: 'p' },
+    '@/lib/store-hooks': { useAppDispatch: () => assert.fail },
+    '@/lib/league-cache': {}, '@/lib/organization-selection': selection, '@/lib/pending-invitation': {}, '@/lib/ui-slice': {},
+  }, {
+    FormData: class { constructor(element) { assert.equal(element, form) } get() { return 'example' } },
+    fetch: async () => new Response(null, { status: 429, headers: { 'Retry-After': '17' } }),
+  })
+  await LoginForm({}).props.onSubmit({ preventDefault() {}, currentTarget: form })
+  assert.deepEqual(updates, [true, '', 'Too many requests. Please try again in 17 seconds.', false])
+})
+
 test('the invitation screen binds account creation to the invited email and gates existing accounts', async () => {
   let data = { type: 'onboarding', email: 'invited@example.org', organizationName: 'Club', status: 'pending', accountExists: false }
   const accepted = []
@@ -204,6 +229,7 @@ test('the invitation screen binds account creation to the invited email and gate
     'next/link': { default: 'a' }, 'next/navigation': { useRouter: () => ({ replace: (path) => accepted.push(path), refresh() {} }) },
     '@tanstack/react-query': { useQuery: () => ({ isSuccess: true, data }), useQueryClient: () => ({ clear() {} }) },
     '@/components/app-providers': { AccessLink: () => null },
+    '@/components/legal-links': legalLinks,
     '@/components/ui/alert': { Alert: 'div', AlertTitle: 'h2', AlertDescription: 'p' },
     '@/components/ui/button': { Button: ({ children }) => createElement('button', {}, children) },
     '@/components/ui/field': { Field: 'div', FieldDescription: 'p', FieldLabel: 'label' },
@@ -225,6 +251,7 @@ test('the invitation screen binds account creation to the invited email and gate
   const render = (signedInEmail = null) => renderToStaticMarkup(createElement(InvitationAccept, { signedInEmail, restoring: false }))
   const signup = render()
   assert.match(signup, /Set up Club/)
+  assert.match(signup, /Legal and privacy/)
   assert.match(signup, /readOnly=""/i)
   assert.match(signup, /autocomplete="new-password"/i)
   assert.doesNotMatch(signup, /name="email"|#token=/)
