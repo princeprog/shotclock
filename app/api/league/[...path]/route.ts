@@ -5,8 +5,8 @@ import { rateLimitResponse } from '@/lib/rate-limit'
 
 const uuid = '[0-9a-fA-F-]{36}'
 const routes: Record<string, RegExp[]> = {
-  GET: [new RegExp(`^(organizations|organizations/${uuid}|organizations/${uuid}/(leagues|seasons|teams|team-seasons|venues|players|setup|staff|activity)|leagues/${uuid}|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}|seasons/${uuid}/(teams|games|standings|dashboard|divisions|consents|schedule/status)|teams/${uuid}|season-teams/${uuid}(/roster)?|games/${uuid}/schedule-history|divisions/${uuid}/schedule/status|leagues/${uuid}/scorekeepers|scorekeeping/games|games/${uuid}/live(/(events|displays|stream))?)$`)],
-  POST: [new RegExp(`^(organizations/${uuid}/(leagues|players|players/${uuid}/fork|staff/invitations(/${uuid}/resend)?)|(leagues|seasons)/${uuid}/(archive|restore)|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}/(status|teams|games|divisions|consents)|season-teams/${uuid}/roster|games/${uuid}/(score|forfeit)|divisions/${uuid}/(schedule|playoffs)(/preview)?|seasons/${uuid}/schedule(/preview)?|seasons/${uuid}/schedule/(estimate|validate|suggest)|seasons/${uuid}/schedule/calendar|leagues/${uuid}/invitations|games/${uuid}/live/(start|claim|cancel|events|participation|period|finish|reopen|displays|clock/(commands|claim|release|heartbeat))|games/${uuid}/live/events/${uuid}/(void|correct))$`)],
+  GET: [new RegExp(`^(seasons/${uuid}/reports/(schedule|standings|player-stats)|games/${uuid}/reports/scoresheet)$`), new RegExp(`^(organizations|organizations/${uuid}|organizations/${uuid}/(leagues|seasons|teams|team-seasons|venues|players|setup|staff|activity)|leagues/${uuid}|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}|seasons/${uuid}/(teams|games|standings|dashboard|divisions|consents|schedule/status)|teams/${uuid}|season-teams/${uuid}(/roster)?|games/${uuid}/schedule-history|divisions/${uuid}/schedule/status|leagues/${uuid}/scorekeepers|scorekeeping/games|games/${uuid}/live(/(events|displays|stream))?)$`)],
+  POST: [new RegExp(`^seasons/${uuid}/roster-imports(/preview)?$`), new RegExp(`^(organizations/${uuid}/(leagues|players|players/${uuid}/fork|staff/invitations(/${uuid}/resend)?)|(leagues|seasons)/${uuid}/(archive|restore)|leagues/${uuid}/(seasons|teams|venues)|seasons/${uuid}/(status|teams|games|divisions|consents)|season-teams/${uuid}/roster|games/${uuid}/(score|forfeit)|divisions/${uuid}/(schedule|playoffs)(/preview)?|seasons/${uuid}/schedule(/preview)?|seasons/${uuid}/schedule/(estimate|validate|suggest)|seasons/${uuid}/schedule/calendar|leagues/${uuid}/invitations|games/${uuid}/live/(start|claim|cancel|events|participation|period|finish|reopen|displays|clock/(commands|claim|release|heartbeat))|games/${uuid}/live/events/${uuid}/(void|correct))$`)],
   PATCH: [new RegExp(`^((organizations|leagues|seasons|teams|season-teams|rosters|games|venues|divisions|players|league-members)/${uuid}|leagues/${uuid}/publication|organizations/${uuid}/setup)$`)],
   DELETE: [new RegExp(`^(games/${uuid}/live/displays/${uuid}|(divisions|season-teams|rosters|games|teams|venues|leagues|seasons|invitations|league-members)/${uuid}|organizations/${uuid}/players/${uuid}|organizations/${uuid}/staff/(invitations/)?${uuid}|consents/${uuid})$`)],
 }
@@ -43,7 +43,8 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
       const seasonPlanning = request.method === 'POST' && new RegExp(`^seasons/${uuid}/(schedule|playoffs)/(preview|estimate|suggest)$`).test(route)
       // A batch of up to 100 live plays queued while offline.
       const livePlays = request.method === 'POST' && new RegExp(`^games/${uuid}/live/events$`).test(route)
-      const limit = saveSchedule ? (saveSchedule[1] === 'seasons' ? 2 * 1024 * 1024 : 256 * 1024) : seasonPlanning ? 2 * 1024 * 1024 : livePlays ? 64 * 1024 : 8192
+      const rosterImport = request.method === 'POST' && route.includes('/roster-imports')
+      const limit = saveSchedule ? (saveSchedule[1] === 'seasons' ? 2 * 1024 * 1024 : 256 * 1024) : seasonPlanning || rosterImport ? 2 * 1024 * 1024 : livePlays ? 64 * 1024 : 8192
       const boundedBody = await readBoundedBody(request, limit)
       if (boundedBody === null) return NextResponse.json({ error: 'Request too large' }, { status: 413 })
       body = request.method === 'DELETE' && !boundedBody ? undefined : boundedBody
@@ -72,7 +73,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
       if (!response.ok) return new NextResponse(null,{ status:response.status })
       return new NextResponse(response.body,{ headers:{'Content-Type':'text/event-stream','Cache-Control':'private, no-store','X-Accel-Buffering':'no'} })
     }
-    const query = request.method === 'GET' && new RegExp(`^(organizations|organizations/${uuid}/leagues|(leagues|organizations)/${uuid}/seasons|organizations/${uuid}/(teams|venues|players|activity)|season-teams/${uuid}/roster|seasons/${uuid}/(games|teams|standings|dashboard))$`).test(route) ? request.nextUrl.search : ''
+    const query = request.method === 'GET' && new RegExp(`^(organizations|organizations/${uuid}/leagues|(leagues|organizations)/${uuid}/seasons|organizations/${uuid}/(teams|venues|players|activity)|season-teams/${uuid}/roster|seasons/${uuid}/(games|teams|standings|dashboard)|seasons/${uuid}/reports/(schedule|standings|player-stats)|games/${uuid}/reports/scoresheet)$`).test(route) ? request.nextUrl.search : ''
     const upstream = await apiFetch(`/league/${route}${query}`, { method: request.method, headers: { authorization: `Bearer ${access}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body })
     if (upstream.status === 429) return rateLimitResponse(upstream)
     const data = await upstream.json().catch(() => ({})) as { message?: string | string[]; code?: string }

@@ -62,6 +62,7 @@ export function leagueChangeForMutation(client: QueryClient, path: string, metho
   else if (resource === 'seasons' && (!child || child === 'status')) change = { kind: 'season', action: 'edit', seasonId: id, leagueId: stringValue(value.league_id) }
   else if (resource === 'leagues' && child === 'teams') change = { kind: 'team', action: 'create', leagueId: id, seasonId: stringValue(input.seasonId), entityId: stringValue(value.id) }
   else if (resource === 'seasons' && child === 'teams') change = { kind: 'team', action: 'register', seasonId: id, leagueId: stringValue(value.league_id), entityId: stringValue(value.team_id) }
+  else if (resource === 'seasons' && child === 'roster-imports') change = { kind: 'roster', action: 'register', seasonId: id, seasonTeamId: stringValue(input.seasonTeamId) }
   else if (resource === 'season-teams' && !child) change = { kind: 'team', action: 'register', seasonId: stringValue(value.season_id), leagueId: stringValue(value.league_id), entityId: stringValue(value.team_id), seasonTeamId: id }
   else if (resource === 'teams' && !child) change = { kind: 'team', action: 'edit', entityId: id, leagueId: stringValue(value.league_id) }
   else if (resource === 'season-teams' && child === 'roster') change = { kind: 'roster', action: 'create', seasonTeamId: id }
@@ -93,6 +94,11 @@ export function isAffectedLeagueQuery(query: Query, change: LeagueChange, client
   const path = raw.split('?')[0]
   // Setup progress counts leagues, seasons, venues, teams, schedules and officials. Scoring a game never changes it.
   if (/^organizations\/[^/]+\/setup$/.test(path)) return !(change.kind === 'game' && change.action === 'score')
+  if (change.kind === 'roster' && change.action === 'register') {
+    if (/^organizations\/[^/]+\/(players|activity|team-seasons|teams)$/.test(path)) return true
+    if (path === 'seasons/' + change.seasonId + '/teams' || path === 'seasons/' + change.seasonId + '/consents') return true
+  }
+  if (path.includes('/reports/')) return ['game', 'team', 'season', 'league', 'roster', 'unknown'].includes(change.kind)
   const org = /^organizations\/([^/]+)\/(leagues|seasons|teams|team-seasons|venues)$/.exec(path)
   const league = /^leagues\/([^/]+)\/(seasons|teams|venues)$/.exec(path)
   const season = /^seasons\/([^/]+)(?:\/(teams|games|standings|dashboard))?$/.exec(path)
@@ -135,6 +141,7 @@ function publish(message: CacheMessage) {
 export function publishSessionChange() { publish({ type: 'session-change' }) }
 export async function applyLeagueMutation(client: QueryClient, path: string, method: string, body: unknown, result: unknown) {
   if (method === 'POST' && /^(divisions|seasons)\/[^/]+\/(schedule|playoffs)\/(preview|estimate|validate|calendar)(?:\?|$)/.test(path)) return
+  if (method === 'POST' && path.endsWith('/roster-imports/preview')) return
   // Pairing or revoking a display only changes the access list in the sharing dialog.
   if (/^games\/[^/]+\/live\/displays(?:\/|$)/.test(path)) return
   // Starting, skipping or finishing setup returns the new progress and changes nothing else.

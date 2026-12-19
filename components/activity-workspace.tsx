@@ -14,6 +14,8 @@ import type { Organization } from '@/lib/organization-selection'
 
 const timestamp = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const actionLabels = new Map([
+  ['roster.imported', 'Roster import saved'],
+  ['report.exported', 'Report exported'],
   ['staff.invited', 'Staff invitation created'],
   ['staff.resent', 'Staff invitation resent'],
   ['staff.cancelled', 'Staff invitation revoked'],

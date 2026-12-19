@@ -21,3 +21,15 @@ test('staff, activity and publication permission routes expose only the supporte
     assert.deepEqual(Object.keys(routes).filter(method => allowed(method, path)), verbs, path)
   }
 })
+
+test('roster import and report routes accept only their designated methods', () => {
+  for (const [path, verbs] of [
+    ['seasons/' + id + '/roster-imports', ['POST']],
+    ['seasons/' + id + '/roster-imports/preview', ['POST']],
+    ...['schedule','standings','player-stats'].map(kind => ['seasons/' + id + '/reports/' + kind, ['GET']]),
+    ['games/' + id + '/reports/scoresheet', ['GET']],
+    ['seasons/' + id + '/reports/scoresheet', []],
+    ['games/' + id + '/reports/schedule', []],
+    ['seasons/' + id + '/roster-imports/save', []],
+  ]) assert.deepEqual(Object.keys(routes).filter(method => allowed(method,path)),verbs,path)
+})
