@@ -1,5 +1,7 @@
 'use client'
 
+import { RosterImport } from '@/components/roster-import'
+
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 import Link from 'next/link'
 import { format, parseISO } from 'date-fns'
@@ -229,7 +231,10 @@ export function RosterWorkspace({ seasonTeamId, backHref }: { seasonTeamId: stri
         <div className="flex flex-col gap-5 border-b pb-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"><h2 className="break-words text-2xl font-semibold tracking-tight">{context.data.team_name} roster</h2><SeasonStatusBadge status={context.data.season_status} includeSeason /></div>
-            {editable && <Button onClick={() => setDialog({ kind: 'add' })}><PlusIcon data-icon="inline-start" />Add player</Button>}
+            {editable && <div className="flex flex-wrap items-center gap-2">
+              <RosterImport key={seasonTeamId} seasonId={context.data.season_id} seasonTeamId={seasonTeamId} teamName={context.data.team_name} seasonName={context.data.season_name} />
+              <Button onClick={() => setDialog({ kind: 'add' })}><PlusIcon data-icon="inline-start" />Add player</Button>
+            </div>}
           </div>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
             <div className="min-w-0"><dt className="text-xs text-muted-foreground">League</dt><dd className="mt-1 break-words text-sm font-medium">{context.data.league_name}</dd></div>
