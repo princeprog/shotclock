@@ -44,3 +44,16 @@ export async function sendStaffInvitation(client: QueryClient, id: string, reque
   await invalidateManagement(client, id)
   return result
 }
+
+type ActivityItem = { id: string; actorName: string | null; action: string; recordId: string | null; createdAt: string }
+type ActivityPage = { items: ActivityItem[]; total: number; page: number; pageSize: number }
+
+export function activityQuery(client: QueryClient, id: string, page: number, pageSize: number) {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+  return queryOptions({
+    queryKey: [...managementKey(id), 'activity', page, pageSize],
+    queryFn: ({ signal }) => leagueRequest<ActivityPage>(`organizations/${id}/activity?${params}`, client, 'GET', undefined, { signal }),
+    // Other staff can add entries while this page is closed or in the background.
+    staleTime: 0, gcTime: 0, retry: false,
+  })
+}

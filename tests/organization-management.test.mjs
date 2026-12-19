@@ -92,3 +92,45 @@ test('staff requests scope invitations to the selected organization and rotate b
   ])
   assert.equal(client.getQueryState(staffQuery(client, 'club').queryKey).isInvalidated, true)
 })
+
+test('owners and admins can review activity with and without a named user or record', () => {
+  const { activityQuery } = load('@/lib/organization-management')
+  const key = activityQuery(client, 'club', 1, 20).queryKey
+  client.setQueryData(key, {
+    total: 21, page: 1, pageSize: 20,
+    items: [
+      { id: 'one', action: 'game.reopened', actorName: 'Sam Lee', recordId: 'game-32', createdAt: '2026-11-06T08:35:00Z' },
+      { id: 'two', action: 'staff.resent', actorName: null, recordId: null, createdAt: '2026-11-01T02:35:00Z' },
+    ],
+  })
+  for (const role of ['owner', 'admin']) {
+    const page = render('activity', role)
+    for (const label of ['City Club', 'Game reopened', 'Sam Lee', 'game-32', 'Staff invitation resent', 'Unknown user', 'Page 1 of 2', 'Next page']) {
+      assert.ok(page.includes(label), label)
+    }
+    assert.equal(page.match(/Record ID/g)?.length, 1)
+    assert.doesNotMatch(page, /Invite admin|Remove access/)
+  }
+  client.setQueryData(key, { total: 0, page: 1, pageSize: 20, items: [] })
+  assert.match(render('activity', 'admin'), /No activity yet/)
+})
+
+test('activity pages use separate cache entries and staff changes refresh only the current organization', async () => {
+  const { activityQuery, sendStaffInvitation } = load('@/lib/organization-management')
+  const first = activityQuery(client, 'club', 1, 20)
+  const second = activityQuery(client, 'club', 2, 20)
+  const other = activityQuery(client, 'other', 1, 20)
+  await client.fetchQuery(first)
+  await client.fetchQuery(second)
+  await client.fetchQuery(other)
+  assert.deepEqual(requests.map(({ path }) => path), [
+    'organizations/club/activity?page=1&pageSize=20',
+    'organizations/club/activity?page=2&pageSize=20',
+    'organizations/other/activity?page=1&pageSize=20',
+  ])
+  assert.notDeepEqual(first.queryKey, second.queryKey)
+  assert.notDeepEqual(first.queryKey, activityQuery(client, 'club', 1, 10).queryKey)
+  await sendStaffInvitation(client, 'club', { email: 'new@example.org' })
+  for (const query of [first, second]) assert.equal(client.getQueryState(query.queryKey).isInvalidated, true)
+  assert.equal(client.getQueryState(other.queryKey).isInvalidated, false)
+})
