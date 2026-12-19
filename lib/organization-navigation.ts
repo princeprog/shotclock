@@ -39,14 +39,17 @@ export function returnDestination(value: string | null, hash = '') {
   const rosterId = roster.exec(pathname)?.[1]
   const section = /^\/manage\/([^/]+)$/.exec(pathname)?.[1]
   if (pathname === '/' || pathname === '/setup' || pathname === '/manage/games/generate' ||
-    rosterId || (section && isManagementSection(section))) {
-    return { kind: 'workspace', path, rosterId } as const
+    rosterId || section === 'staff' || section === 'activity' || section === 'consent' || (section && isManagementSection(section))) {
+    return { kind: 'workspace', path, rosterId, ownerOnly: section === 'staff' } as const
   }
 }
 
-export function organizationReturnPath(value: string | null): string {
-  const target = returnDestination(value)
-  return target?.kind === 'workspace' ? target.path : '/'
+export function organizationReturnPath(value: string | null, organization?: { id: string; role: string }, rosterOrganizationId?: string, hash = '') {
+  const target = returnDestination(value, hash)
+  if (target?.kind !== 'workspace') return '/'
+  if (target.ownerOnly && organization?.role !== 'owner') return '/'
+  if (target.rosterId && (!rosterOrganizationId || rosterOrganizationId !== organization?.id)) return '/'
+  return target.path
 }
 
 export function organizationPickerUrl(path: string): string {

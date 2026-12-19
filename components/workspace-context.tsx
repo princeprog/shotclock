@@ -33,9 +33,11 @@ function useWorkspaceValue() {
     void refetch({ cancelRefetch: false })
   }, [pathname, refetch])
 
-  const entry = useMemo(() => organizations.isFetchedAfterMount && organizations.isSuccess
-    ? workspaceEntry(organizations.data, ui.organizationId, storedOrganization) : undefined,
-  [organizations.data, organizations.isFetchedAfterMount, organizations.isSuccess, ui.organizationId, storedOrganization])
+  const entry = useMemo(
+    () => organizations.isFetchedAfterMount && organizations.isSuccess
+      ? workspaceEntry(organizations.data, ui.organizationId, storedOrganization) : undefined,
+    [organizations.data, organizations.isFetchedAfterMount, organizations.isSuccess, ui.organizationId, storedOrganization],
+  )
   const organization = entry?.kind === 'keep' ? entry.organization : undefined
   const organizationId = organization?.id ?? ''
   useEffect(() => {
@@ -110,13 +112,14 @@ function useWorkspaceValue() {
     if (nextDivisionId) dispatch(selectDivision(nextDivisionId))
     saveWorkspaceSelection(organizationId, { ...saved, leagueId: nextLeagueId, seasons: { ...saved.seasons, [nextLeagueId]: nextSeasonId }, ...(nextDivisionId ? { divisions: { ...saved.divisions, [nextSeasonId]: nextDivisionId } } : {}) })
   }
-  return { organizations, organization, leagues, league, seasons, season, divisions, division, changeLeague, changeSeason, changeDivision, changeWorkspace }
+  const checkingAccess = !organizations.isFetchedAfterMount || (pathname !== '/account' && organizations.isSuccess && !organization)
+  return { checkingAccess, organizations, organization, leagues, league, seasons, season, divisions, division, changeLeague, changeSeason, changeDivision, changeWorkspace }
 }
 
 const WorkspaceContext = createContext<ReturnType<typeof useWorkspaceValue> | null>(null)
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const value = useWorkspaceValue()
-  if (!value.organizations.isFetchedAfterMount) return <main role="status" className="p-6 text-sm text-muted-foreground">Checking organization access…</main>
+  if (value.checkingAccess) return <main role="status" className="p-6 text-sm text-muted-foreground">Checking organization access…</main>
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }
 export function useWorkspace() {

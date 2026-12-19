@@ -52,3 +52,16 @@ test('direct server redirects inherit the browser fragment, and account never re
   assert.equal(signInDestination(login.searchParams.get('returnTo')), picker)
   assert.equal(returnDestination('/manage/games?day=1', '#result')?.path, '/manage/games?day=1#result')
 })
+
+test('returning to a roster needs its verified organization and staff management needs the owner', () => {
+  const owner = { id: 'club', role: 'owner' }
+  const admin = { id: 'club', role: 'admin' }
+  const roster = `/manage/rosters/${id}?page=2#player`
+  assert.equal(organizationReturnPath(roster, owner), '/')
+  assert.equal(organizationReturnPath(roster, owner, 'another'), '/')
+  assert.equal(organizationReturnPath(roster, admin, 'club'), roster)
+  assert.equal(organizationReturnPath('/manage/staff?tab=pending', owner), '/manage/staff?tab=pending')
+  assert.equal(organizationReturnPath('/manage/staff', admin), '/')
+  assert.equal(organizationReturnPath('/manage/activity#log', admin), '/manage/activity#log')
+  assert.equal(organizationReturnPath('/manage/consent?team=1', admin), '/manage/consent?team=1')
+})
