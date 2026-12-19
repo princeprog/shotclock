@@ -204,6 +204,7 @@ function Editor({ title, path, method = 'POST', fields, submitLabel = 'Save', tr
 }
 
 function SeasonActions({ season, archived, onEdit, onDelete }: { season: Season; archived: boolean; onEdit: () => void; onDelete: () => void }) {
+  const canDelete = useWorkspace().organization?.capabilities.deletePermanently
   const client = useQueryClient()
   const archiveAction = useArchiveAction()
   const nextStatus = season.status === 'draft' ? 'active' : 'completed'
@@ -220,17 +221,18 @@ function SeasonActions({ season, archived, onEdit, onDelete }: { season: Season;
       {season.status === 'active' && <DropdownMenuItem className="py-2" disabled={busy} onClick={() => mutation.mutate('draft')}><Undo2Icon />Return to draft</DropdownMenuItem>}
       <DropdownMenuItem className="py-2" disabled={busy} onClick={() => archiveAction.mutate({ path: `seasons/${season.id}/archive`, message: 'Season archived.', undoPath: `seasons/${season.id}/restore` })}><ArchiveIcon />Archive season</DropdownMenuItem>
     </>}
-  </DropdownMenuGroup><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem variant="destructive" className="py-2" onClick={onDelete}><Trash2Icon />{archived ? 'Delete permanently' : 'Delete season'}</DropdownMenuItem></DropdownMenuGroup></DropdownMenuContent></DropdownMenu>
+  </DropdownMenuGroup>{canDelete && <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem variant="destructive" className="py-2" onClick={onDelete}><Trash2Icon />{archived ? 'Delete permanently' : 'Delete season'}</DropdownMenuItem></DropdownMenuGroup></>}</DropdownMenuContent></DropdownMenu>
 }
 
 function TeamActions({ team, roster, onEdit, onRegister, onCorrect, onRemove, onDelete, canRegister }: { team: Team; roster?: { href: string; onClick: () => void }; onEdit: () => void; onRegister: () => void; onCorrect?: () => void; onRemove?: () => void; onDelete?: () => void; canRegister: boolean }) {
+  const canDelete = useWorkspace().organization?.capabilities.deletePermanently
   return <DropdownMenu><DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={`Actions for ${team.name}`} />}><MoreVerticalIcon /></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-52 max-w-[calc(100vw-2rem)]"><DropdownMenuGroup>
     {roster && <DropdownMenuItem className="py-2" render={<Link href={roster.href} onClick={roster.onClick} />}><ClipboardListIcon />View roster</DropdownMenuItem>}
     <DropdownMenuItem className="py-2" onClick={onEdit}><PencilIcon />Edit team</DropdownMenuItem>
   </DropdownMenuGroup>{(canRegister || onCorrect) && <><DropdownMenuSeparator /><DropdownMenuGroup>
     {canRegister && <DropdownMenuItem className="py-2" onClick={onRegister}><CalendarPlusIcon />Add to division</DropdownMenuItem>}
     {onCorrect && <DropdownMenuItem className="py-2" onClick={onCorrect}><ClipboardPenLineIcon />Change division</DropdownMenuItem>}
-  </DropdownMenuGroup></>}{(onRemove || onDelete) && <><DropdownMenuSeparator /><DropdownMenuGroup>{onRemove && <DropdownMenuItem variant="destructive" className="py-2" onClick={onRemove}><Trash2Icon />Remove from division</DropdownMenuItem>}{onDelete && <DropdownMenuItem variant="destructive" className="py-2" onClick={onDelete}><Trash2Icon />Delete team</DropdownMenuItem>}</DropdownMenuGroup></>}</DropdownMenuContent></DropdownMenu>
+  </DropdownMenuGroup></>}{canDelete && (onRemove || onDelete) && <><DropdownMenuSeparator /><DropdownMenuGroup>{onRemove && <DropdownMenuItem variant="destructive" className="py-2" onClick={onRemove}><Trash2Icon />Remove from division</DropdownMenuItem>}{onDelete && <DropdownMenuItem variant="destructive" className="py-2" onClick={onDelete}><Trash2Icon />Delete team</DropdownMenuItem>}</DropdownMenuGroup></>}</DropdownMenuContent></DropdownMenu>
 }
 
 function RegisterTeamForm({ team, organizationId, seasonId, onClose }: { team: Team; organizationId: string; seasonId: string; onClose: () => void }) {
@@ -543,6 +545,7 @@ function ScheduleGameForm({ seasonId, divisions, divisionId, onDivisionChange, t
 }
 
 function GamesManager({ season, divisions, venues, timeZone }: { season: Season; divisions: Division[]; venues: Item[]; timeZone?: string | null }) {
+  const canDelete = useWorkspace().organization?.capabilities.deletePermanently
   const [dialog, setDialog] = useState<GameDialog | null>(null)
   const [pending, setPending] = useState(false)
   const [divisionFilter, setDivisionFilter] = useState('')
@@ -678,7 +681,7 @@ function GamesManager({ season, divisions, venues, timeZone }: { season: Season;
               {editable && season.status === 'draft' && row.status === 'scheduled' && <DropdownMenuItem disabled className="items-start py-2"><CircleCheckIcon className="mt-0.5" /><span className="flex flex-col gap-0.5"><span>Record final score</span><span className="text-xs text-muted-foreground">Start the season first</span></span></DropdownMenuItem>}
               {canForfeit && <DropdownMenuItem className="whitespace-nowrap py-2" onClick={() => setDialog({ kind: 'forfeit', game: row })}><FlagIcon />{row.forfeited_by_season_team_id ? 'Correct forfeit' : 'Mark as forfeit'}</DropdownMenuItem>}
               <DropdownMenuItem className="whitespace-nowrap py-2" onClick={() => setDialog({ kind: 'history', game: row })}><HistoryIcon />Schedule history</DropdownMenuItem>
-            </DropdownMenuGroup>{canEdit && <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem variant="destructive" className="whitespace-nowrap py-2" onClick={() => { removeGame.reset(); setDialog({ kind: 'remove', game: row }) }}><Trash2Icon />Remove game</DropdownMenuItem></DropdownMenuGroup></>}</>
+            </DropdownMenuGroup>{canEdit && canDelete && <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem variant="destructive" className="whitespace-nowrap py-2" onClick={() => { removeGame.reset(); setDialog({ kind: 'remove', game: row }) }}><Trash2Icon />Remove game</DropdownMenuItem></DropdownMenuGroup></>}</>
   }
   const gameAgenda = listData?.items.length ? <div className="flex flex-col gap-8">{Array.from(groups.entries()).map(([key, group], groupIndex) => <section key={key} className="flex flex-col gap-4" aria-label={group.day ? format(group.day, 'EEEE, MMMM d, yyyy') : 'Date not scheduled'}>
     <div className="flex flex-wrap items-baseline gap-3"><h3 className="text-xl font-semibold tracking-tight">{group.day ? format(group.day, 'EEEE, MMM d') : 'Date not scheduled'}</h3><span className="text-sm text-muted-foreground">{group.rows.length} {group.rows.length === 1 ? 'game' : 'games'}{listData && listData.total > listData.pageSize ? ' shown' : ''}</span></div>
@@ -785,7 +788,7 @@ function LeaguesSection({ organizationId, leagues, onDelete }: { organizationId:
   const [view, setView] = useState('')
   const [editing, setEditing] = useState('')
   const [websiteLeague, setWebsiteLeague] = useState<LeagueRow | null>(null)
-  const { changeLeague } = useWorkspace()
+  const { changeLeague, organization } = useWorkspace()
   const archiveAction = useArchiveAction()
   const guarded = useGuardedArchive()
   const showingArchived = view === 'archived'
@@ -814,15 +817,15 @@ function LeaguesSection({ organizationId, leagues, onDelete }: { organizationId:
           <TableCell className="py-3 pr-4 text-right"><DropdownMenu><DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={`Actions for ${item.name}`} disabled={archiveAction.isPending || guarded.pending} />}><MoreVerticalIcon /></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-52 max-w-[calc(100vw-2rem)]"><DropdownMenuGroup>
             {showingArchived ? <DropdownMenuItem className="py-2" onClick={() => archiveAction.mutate({ path: `leagues/${item.id}/restore`, message: 'League restored.' })}><ArchiveRestoreIcon />Restore league</DropdownMenuItem> : <>
               <DropdownMenuItem className="py-2" onClick={() => setEditing(item.id)}><PencilIcon />Edit league</DropdownMenuItem>
-              <DropdownMenuItem className="py-2" onClick={() => setWebsiteLeague(item)}><GlobeIcon />Website settings</DropdownMenuItem>
+              {organization?.capabilities.publish && <DropdownMenuItem className="py-2" onClick={() => setWebsiteLeague(item)}><GlobeIcon />Website settings</DropdownMenuItem>}
               <DropdownMenuItem className="py-2" render={<Link href="/manage/officials" />} onClick={() => changeLeague(item.id)}><UserCheckIcon />Game officials</DropdownMenuItem>
               <DropdownMenuItem className="py-2" disabled={guarded.pending} onClick={() => void guarded.archive({ kind: 'league', name: item.name, path: `leagues/${item.id}/archive`, undoPath: `leagues/${item.id}/restore`, message: 'League archived.', activeSeasonsPath: `leagues/${item.id}/seasons?status=active` })}><ArchiveIcon />Archive league</DropdownMenuItem>
             </>}
-          </DropdownMenuGroup><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem variant="destructive" className="py-2" onClick={() => deleteLeague(item)}><Trash2Icon />{showingArchived ? 'Delete permanently' : 'Delete league'}</DropdownMenuItem></DropdownMenuGroup></DropdownMenuContent></DropdownMenu></TableCell>
+          </DropdownMenuGroup>{organization?.capabilities.deletePermanently && <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem variant="destructive" className="py-2" onClick={() => deleteLeague(item)}><Trash2Icon />{showingArchived ? 'Delete permanently' : 'Delete league'}</DropdownMenuItem></DropdownMenuGroup></>}</DropdownMenuContent></DropdownMenu></TableCell>
         </TableRow>
       </Fragment>)}</AnimatedTableBody>
     </Table></CardContent></Card>}
-    <LeagueWebsiteDialog league={websiteLeague} onClose={() => setWebsiteLeague(null)} />
+    <LeagueWebsiteDialog league={organization?.capabilities.publish ? websiteLeague : null} onClose={() => setWebsiteLeague(null)} />
     <EditLeagueDialog key={editingLeague?.id ?? 'none'} league={editingLeague} onClose={() => setEditing('')} />
     {guarded.dialog}
   </section>
@@ -984,7 +987,7 @@ export function LeagueWorkspace({ section, initialTeamFilters }: { section: Sect
       {section === 'standings' && season && <div className="flex flex-wrap items-end justify-between gap-4"><Field className="w-full sm:w-56"><FieldLabel htmlFor="page-division">Division</FieldLabel><Select value={division?.id ?? null} onValueChange={(value) => { if (value) changeDivision(value) }} items={(divisions.data ?? []).map((item) => ({ value: item.id, label: item.name }))} disabled={!divisions.data?.length}><SelectTrigger id="page-division" className="w-full"><SelectValue placeholder={divisions.isLoading ? 'Loading divisions…' : divisions.isError ? 'Divisions unavailable' : divisions.data?.length ? 'Choose division' : 'No divisions'} /></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{divisions.data?.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectGroup></SelectContent></Select></Field><Button nativeButton={false} variant="outline" render={<Link href="/manage/games" />}><CalendarDaysIcon data-icon="inline-start" />View games</Button></div>}
     </div>
     {failedQuery ? <Alert variant="destructive"><AlertTitle>Couldn’t load this page</AlertTitle><AlertDescription><p>{failedQuery.error?.message}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void failedQuery.refetch()}>Try again</Button></AlertDescription></Alert> : loading ? <LoadingContent /> : <>
-    <DeleteRecordDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
+    <DeleteRecordDialog target={organization?.capabilities.deletePermanently ? deleteTarget : null} onClose={() => setDeleteTarget(null)} />
     {['dashboard', 'games'].includes(section) && selectedLeague && !selectedLeague.time_zone && <Alert><Clock3Icon /><AlertTitle>Set {selectedLeague.name}’s time zone</AlertTitle><AlertDescription><p>Until it’s set, game times follow each viewer’s device.</p><Button variant="outline" size="sm" className="mt-3" nativeButton={false} render={<Link href="/manage/leagues" />}>Set time zone</Button></AlertDescription></Alert>}
     {section === 'dashboard' && <>
       <SetupProgressCard />
