@@ -137,22 +137,38 @@ test('an authenticated invitation can retry once after refresh and never retries
   client.clear()
 })
 
-test('the invitation screen binds account creation to the invited email and gates existing accounts', () => {
+test('the invitation screen binds account creation to the invited email and gates existing accounts', async () => {
   let data = { type: 'onboarding', email: 'invited@example.org', organizationName: 'Club', status: 'pending', accountExists: false }
+  const accepted = []
+  let submit
+  const runtime = require('react/jsx-runtime')
   const { InvitationAccept } = load('components/invitation-accept.tsx', {
     react: { ...require('react'), useSyncExternalStore: () => true },
-    'next/link': { default: 'a' }, 'next/navigation': { useRouter: () => ({}) },
-    '@tanstack/react-query': { useQuery: () => ({ isSuccess: true, data }), useQueryClient: () => ({}) },
+    'react/jsx-runtime': { ...runtime, jsxs(type, props, key) {
+      if (type === 'form') submit = props.onSubmit
+      return runtime.jsxs(type, props, key)
+    } },
+    'next/link': { default: 'a' }, 'next/navigation': { useRouter: () => ({ replace: (path) => accepted.push(path), refresh() {} }) },
+    '@tanstack/react-query': { useQuery: () => ({ isSuccess: true, data }), useQueryClient: () => ({ clear() {} }) },
     '@/components/app-providers': { AccessLink: () => null },
     '@/components/ui/alert': { Alert: 'div', AlertTitle: 'h2', AlertDescription: 'p' },
     '@/components/ui/button': { Button: ({ children }) => createElement('button', {}, children) },
     '@/components/ui/field': { Field: 'div', FieldDescription: 'p', FieldLabel: 'label' },
     '@/components/ui/input': { Input: 'input' }, '@/components/ui/skeleton': {},
     '@/components/session-actions': { useSignOut: () => ({}) },
-    '@/lib/client-session': session, '@/lib/league-cache': {}, '@/lib/organization-selection': selection,
-    '@/lib/official-roles': roles, '@/lib/pending-invitation': {}, '@/lib/session-freshness': {}, '@/lib/ui-slice': {},
-    '@/lib/store-hooks': { useAppDispatch: () => () => {} },
-  }, { URLSearchParams, window: { location: { hash: '#token=example' } } })
+    '@/lib/client-session': session, '@/lib/league-cache': {},
+    '@/lib/organization-selection': { ...selection, saveOrganizationSelection: (id) => accepted.push(id) },
+    '@/lib/official-roles': roles, '@/lib/pending-invitation': { clearPendingInvitation() {} },
+    '@/lib/session-freshness': { markWorkspaceFresh() {} },
+    '@/lib/ui-slice': { resetUi: () => 'reset', selectOrganization: (id) => 'select-' + id },
+    '@/lib/store-hooks': { useAppDispatch: () => (action) => accepted.push(action) },
+  }, {
+    URLSearchParams, FormData, window: { location: { hash: '#token=example' } },
+    fetch: async (path) => {
+      accepted.push(path)
+      return Response.json({ type: data.type, role: data.role, organizationId: 'club' })
+    },
+  })
   const render = (signedInEmail = null) => renderToStaticMarkup(createElement(InvitationAccept, { signedInEmail, restoring: false }))
   const signup = render()
   assert.match(signup, /Set up Club/)
@@ -172,8 +188,21 @@ test('the invitation screen binds account creation to the invited email and gate
   data = { ...data, role: 'timekeeper' }
   assert.match(render(data.email), /Timekeeper for League/)
   assert.doesNotMatch(render(data.email), /record player stats/i)
-  for (const status of ['suspended', 'accepted', 'revoked', 'expired']) {
-    data = { ...data, status }
-    assert.doesNotMatch(render(data.email), /Accept invitation|Create account and accept/)
+  data = { ...data, type: 'staff', role: 'admin', accountExists: false }
+  assert.match(render(), /Join Club as an admin/)
+  assert.match(render(), /Create account and accept/)
+  assert.doesNotMatch(render(), /ownership|as its owner|Set up Club|Timekeeper|for League/)
+  data = { ...data, accountExists: true }
+  assert.match(render(), /Sign in to accept/)
+  assert.match(render('wrong@example.org'), /Sign out and continue/)
+  assert.doesNotMatch(render('wrong@example.org'), /Accept invitation/)
+  assert.match(render(data.email), /Accept invitation/)
+  await submit({ preventDefault() {} })
+  assert.deepEqual(accepted, ['/api/invitations/accept', 'reset', 'club', 'select-club', '/'])
+  for (const type of ['staff', 'scorekeeper']) {
+    for (const status of ['suspended', 'accepted', 'revoked', 'expired']) {
+      data = { ...data, type, status }
+      assert.doesNotMatch(render(data.email), /Accept invitation|Create account and accept/)
+    }
   }
 })
