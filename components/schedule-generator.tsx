@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addDays, differenceInCalendarDays, format as formatDate, isValid, parseISO } from 'date-fns'
@@ -53,7 +53,12 @@ type Availability = {
 }
 type Pace = 'weekly' | 'spread' | 'compact'
 type TeamUnavailabilityDraft = { id: number; teamId: string; dates: string[] }
-type StatusDivision = { id: string; name: string; teamCount: number; hasSchedule: boolean; canGeneratePreliminary: boolean; preliminaryReason?: string | null; playoffStage: 'quarterfinal' | 'semifinal' | 'final' | null; playoffReason?: string | null; teams?: { id: string; name: string }[] }
+type StatusDivision = {
+  id: string; name: string; teamCount: number; teams?: { id: string; name: string }[]
+  hasSchedule: boolean; manualPreliminaries: boolean; hasPlayoffGames: boolean
+  canGeneratePreliminary: boolean; preliminaryReason?: string | null
+  playoffStage: 'quarterfinal' | 'semifinal' | 'final' | null; playoffReason?: string | null
+}
 type PlayingWindow = {
   weekdays: number[]
   startTime: string
@@ -61,7 +66,7 @@ type PlayingWindow = {
 }
 type WindowDraft = PlayingWindow & { id: number }
 type ScheduleInput = { availability: Availability; format: 'single' | 'double'; playoffs: boolean; playoffTeams?: 4 | 8; thirdPlace?: boolean; playoffDates?: { startDate: string; endDate: string } }
-type DivisionPreview = { id: string; name: string; teamCount: number; reason?: string; roundRobin?: boolean; playoffs?: boolean; playoffTeams?: number; notice?: string; gameCount?: number; gamesPerTeam?: number }
+type DivisionPreview = { id: string; name: string; teamCount: number; reason?: string; roundRobin?: boolean; manualPreliminaries?: boolean; playoffs?: boolean; playoffTeams?: number; notice?: string; gameCount?: number; gamesPerTeam?: number }
 type Unplaced = Pick<ScheduleGame, 'divisionId' | 'divisionName' | 'homeTeamId' | 'awayTeamId' | 'homeName' | 'awayName' | 'round' | 'stage'> & { reason: string; reasonCode?: string }
 type Preview = { games: ScheduleGame[]; warnings: string[]; divisions: DivisionPreview[]; unplaced?: Unplaced[] }
 type Slot = { scheduledAt: string; venueId: string }
@@ -120,6 +125,17 @@ function formatGameSlot(value: string): string {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date)
 }
 
+function skippedDivisions(divisions: DivisionPreview[]) {
+  const skipped = divisions.filter((division) => division.reason)
+  if (!skipped.length) return null
+  return <div className="flex flex-col gap-1.5 border-t pt-4 text-xs text-muted-foreground">
+    <h4 className="font-medium text-foreground">Not included</h4>
+    <ul role="list" className="flex flex-col gap-1 wrap-anywhere">
+      {skipped.map((division) => <li key={division.id}>{division.name} · {division.reason}</li>)}
+    </ul>
+  </div>
+}
+
 // Each reason the capacity check blocks a preview, in plain terms, with the settings that would fix it.
 type CapacityFix = { text: string; action?: { kind: 'spread'; label: string } | { kind: 'courts'; label: string } | { kind: 'daily'; value: number; label: string } }
 type CapacityBlocker = { title: string; detail: string; short?: string; divisions?: string[]; fixes: CapacityFix[] }
@@ -129,8 +145,8 @@ function capacityBlockers(estimate: Estimate, context: { startDate: string; endD
   const ready = estimate.divisions.filter((division) => division.reason === undefined)
   const playoffs = estimate.playoffs
   if (estimate.required === 0 && !playoffs?.required) {
-    blockers.push({ title: 'No divisions are ready to schedule', detail: 'A round robin needs at least two teams and no existing round-robin games. Playoffs need a round robin and at least four teams.',
-      fixes: estimate.divisions.filter((division) => division.reason).map((division) => ({ text: division.name + ': ' + division.reason })) })
+    blockers.push({ title: 'No divisions are ready to schedule', detail: 'A new round robin needs at least two teams and no existing preliminary games. Playoffs need at least four registered teams and a preliminary game for every team.',
+      fixes: estimate.divisions.filter((division) => division.reason).map((division) => ({ text: division.name + ' · ' + division.reason })) })
     return blockers
   }
   const start = parseISO(context.startDate)
@@ -321,7 +337,8 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
   const [duration, setDuration] = useState('60')
   const [rest, setRest] = useState('0')
   const [format, setFormat] = useState<'single' | 'double'>('single')
-  // Playoffs bracket the top four or top eight teams of each division, on their own dates after the round robin.
+  // Playoff dates follow all preliminary games, including manually scheduled games.
+  const playoffsId = useId()
   const [includePlayoffs, setIncludePlayoffs] = useState(true)
   const [chosenPlayoffTeams, setChosenPlayoffTeams] = useState<4 | 8>(4)
   const [thirdPlace, setThirdPlace] = useState(true)
@@ -347,17 +364,23 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
   const status = useQuery({ queryKey: ['league', `seasons/${seasonId}/schedule/status`], retry: false,
     queryFn: () => leagueRequest<{ divisions: StatusDivision[]; lastPreliminaryGameAt: string | null }>(`seasons/${seasonId}/schedule/status`, client) })
   const statusDivisions = status.data?.divisions ?? []
-  // A division gets its round robin, or already has one and can add its bracket.
+  const hasManualGames = statusDivisions.some((division) => division.manualPreliminaries)
   const needsRoundRobin = statusDivisions.some((division) => division.canGeneratePreliminary)
   const playoffsAvailable = statusDivisions.some((division) => (division.canGeneratePreliminary && division.teamCount >= 4) || !!division.playoffStage)
   const playoffs = includePlayoffs && playoffsAvailable
   // A top-eight bracket needs a division with eight teams whose bracket is not started yet; smaller divisions use the top four.
-  const eightTeamsAvailable = statusDivisions.some((division) => division.teamCount >= 8 && (division.canGeneratePreliminary || division.playoffStage === 'quarterfinal' || division.playoffStage === 'semifinal'))
+  const eightTeamsAvailable = statusDivisions.some((division) => division.teamCount >= 8 && !division.hasPlayoffGames && (division.canGeneratePreliminary || !!division.playoffStage))
   const playoffTeams = eightTeamsAvailable ? chosenPlayoffTeams : 4
   const nothingToGenerate = !!status.data && !needsRoundRobin && !playoffs
+  const previewBlocker = playoffsAvailable ? 'Turn on playoffs to add a bracket.' : statusDivisions.length
+    ? 'No divisions are ready to schedule.' : 'Add a division and register teams before generating a schedule.'
+  const playoffHelp = status.data && statusDivisions.every((division) => division.teamCount < 4)
+    ? 'Playoffs need a division with at least four teams.'
+    : 'Each division needs at least four registered teams and a preliminary game for every team. Seeds fill in when all preliminary games are final.'
+  const effectivePace = needsRoundRobin ? pace : 'compact'
   const startDate = editedStart ?? seasonStart?.slice(0, 10) ?? ''
   const endDate = editedEnd ?? seasonEnd?.slice(0, 10) ?? ''
-  // Playoffs start the day after the round robin ends, and after the season's last scheduled round-robin game.
+  // Include both the proposed round robin and the season's last saved preliminary game.
   const nextDay = (date: string, days = 1) => formatDate(addDays(parseISO(date), days), 'yyyy-MM-dd')
   const afterRoundRobin = needsRoundRobin && isValid(parseISO(endDate)) ? nextDay(endDate) : ''
   const lastPreliminary = status.data?.lastPreliminaryGameAt
@@ -382,7 +405,7 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
       const unavailable = new Map<string, Set<string>>()
       for (const row of teamRows) for (const date of row.dates) if (row.teamId && date >= scheduleStart && date <= scheduleEnd) unavailable.set(row.teamId, (unavailable.get(row.teamId) ?? new Set<string>()).add(date))
       const availability: Availability = { startDate: needsRoundRobin ? startDate : playoffStart, endDate: needsRoundRobin ? endDate : playoffEnd, windows: windows.map(({ weekdays, startTime, endTime }) => ({ weekdays: [...weekdays].sort(), startTime, endTime })), timeZone, venueIds, durationMinutes: Number(duration), restMinutes: Number(rest),
-        pace, maxGamesPerTeamPerDay: Number(maxPerDay), changeoverMinutes: Number(changeover), blackoutDates: blackoutDates.filter((date) => date >= scheduleStart && date <= scheduleEnd),
+        pace: effectivePace, maxGamesPerTeamPerDay: Number(maxPerDay), changeoverMinutes: Number(changeover), blackoutDates: blackoutDates.filter((date) => date >= scheduleStart && date <= scheduleEnd),
         teamUnavailability: [...unavailable].map(([teamId, dates]) => ({ teamId, dates: [...dates].sort() })) }
       settingsKey = JSON.stringify(playoffs ? { availability, format, playoffs, playoffTeams, thirdPlace, playoffDates: { startDate: playoffStart, endDate: playoffEnd } } : { availability, format, playoffs })
     } catch { /* Wait until the time zone is valid. */ }
@@ -411,6 +434,10 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
   const estimateReady = !!settingsKey && !estimate.isFetching && !!estimate.data && !estimate.isError
   const blockerContext = { startDate, endDate, playoffStart, playoffEnd, selectedCourts: venueIds.length, totalCourts: venues.length, maxPerDay: Number(maxPerDay) }
   const blockers = estimateReady && estimate.data ? capacityBlockers(estimate.data, blockerContext) : []
+  const courtEstimates = estimate.data ? [
+    { stage: 'Round robin', required: estimate.data.required, capacity: estimate.data.capacity },
+    ...(estimate.data.playoffs ? [{ stage: 'Playoffs', ...estimate.data.playoffs }] : []),
+  ].filter((item) => item.required > 0) : []
   const validationReady = !!validationKey && settledValidation === validationKey && !validation.isFetching && !!validation.data && !validation.isError
 
   const preview = useMutation({
@@ -487,7 +514,7 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
     event.preventDefault()
     setError('')
     setDraft(null)
-    if (nothingToGenerate) { setError('Every division already has its round robin. Turn on playoffs to add brackets.'); return }
+    if (nothingToGenerate) return
     if (dateError) { if (!showDateError) setError(dateError); return }
     if (playoffDateError) { if (!showPlayoffDateError) setError(playoffDateError); return }
     const windowError = validateWindows(windows)
@@ -647,16 +674,27 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
     {showPlayoffDateError && <FieldError id="schedule-playoff-date-error" className="sm:col-span-2">{playoffDateError}</FieldError>}
   </div>
   // What generating does for each division with the current settings.
-  const divisionPlan = (division: StatusDivision) => division.canGeneratePreliminary
-    ? playoffs ? division.teamCount >= 4 ? `Round robin and playoffs · top ${playoffTeams === 8 && division.teamCount >= 8 ? 8 : 4}` : 'Round robin only · fewer than four teams' : 'Round robin'
-    : playoffs && division.playoffStage ? 'Playoffs' : (playoffs && division.hasSchedule ? division.playoffReason : division.preliminaryReason) ?? 'Not included'
+  const divisionPlan = (division: StatusDivision) => {
+    const size = playoffTeams === 8 && division.teamCount >= 8 ? 8 : 4
+    if (division.canGeneratePreliminary) {
+      if (!playoffs) return 'Round robin'
+      return division.teamCount >= 4 ? `Round robin and playoffs · top ${size}` : 'Round robin only · fewer than four teams'
+    }
+    if (division.playoffStage) {
+      if (!playoffs) return division.manualPreliminaries ? 'Manual preliminaries · playoffs off' : 'Round robin scheduled · playoffs off'
+      if (division.hasPlayoffGames) return 'Remaining playoff games'
+      return `Playoffs only · top ${size}`
+    }
+    if ((division.manualPreliminaries || division.hasSchedule) && division.playoffReason) return division.playoffReason
+    return division.preliminaryReason ?? 'Not included'
+  }
   const panel = (fallback: string) => presentation === 'page' ? 'flex flex-col gap-5 rounded-xl border bg-card p-5' : fallback
   const panelHeading = (id: string, title: string, meta?: ReactNode) => <div className="flex min-h-7 items-center justify-between gap-3"><h3 id={id} className="text-base font-semibold">{title}</h3>{meta}</div>
   const allVenuesSelected = venues.length > 0 && venues.every((venue) => venueIds.includes(venue.id))
   const unavailableTeams = teamRows.filter((row) => row.teamId && row.dates.length).length
   const optionsSummary = [timeZone, blackoutDates.length ? blackoutDates.length + ' blackout ' + (blackoutDates.length === 1 ? 'date' : 'dates') : '', unavailableTeams ? unavailableTeams + ' ' + (unavailableTeams === 1 ? 'team' : 'teams') + ' unavailable' : ''].filter(Boolean).join(' · ')
   const playingDays = weekdays.filter((_, index) => windows.some((window) => window.weekdays.includes(index)))
-  const summaryItems = [needsRoundRobin ? (format === 'single' ? 'Single round robin' : 'Double round robin') + (playoffs ? ' and playoffs' : '') : 'Playoffs', summaryDates, playingDays.length ? playingDays.join(', ') : 'No playing days', venueIds.length + ' ' + (venueIds.length === 1 ? 'court' : 'courts'), paces.find((item) => item.value === pace)?.label ?? '']
+  const summaryItems = [needsRoundRobin ? (format === 'single' ? 'Single round robin' : 'Double round robin') + (playoffs ? ' and playoffs' : '') : 'Playoffs', summaryDates, playingDays.length ? playingDays.join(', ') : 'No playing days', venueIds.length + ' ' + (venueIds.length === 1 ? 'court' : 'courts'), paces.find((item) => item.value === effectivePace)?.label ?? '']
 
   return <>
     {presentation === 'dialog' && <DialogHeader className="border-b px-6 py-5 pr-14">
@@ -671,7 +709,7 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
         <div hidden={reviewing} className={reviewing ? 'hidden' : presentation === 'page' ? 'grid grid-cols-1 items-start gap-4 lg:grid-cols-2' : 'flex flex-col gap-7'}>
         <div className={presentation === 'page' ? 'contents lg:flex lg:flex-col lg:gap-4' : 'contents'}>
         <section className={panel('flex flex-col gap-4')} aria-labelledby="schedule-format-heading">
-          {panelHeading('schedule-format-heading', 'Round robin')}
+          {panelHeading('schedule-format-heading', needsRoundRobin ? 'Round robin' : 'Divisions')}
           {status.isError ? <Alert variant="destructive"><AlertTitle>Couldn’t load the divisions</AlertTitle><AlertDescription><Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => void status.refetch()}>Try again</Button></AlertDescription></Alert>
             : !status.data ? <p role="status" className="text-sm text-muted-foreground">Loading divisions…</p>
               : needsRoundRobin ? <>
@@ -683,15 +721,24 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
             <FieldDescription>{format === 'single' ? 'Teams meet once.' : 'Teams meet twice, home and away.'}</FieldDescription>
           </Field>
                 {dateControls}
-              </> : <p className="text-sm text-muted-foreground">Every division already has its round robin.</p>}
-          {statusDivisions.length > 0 && <ul aria-label="What each division gets" className="flex flex-col divide-y border-t text-sm">
-            {statusDivisions.map((division) => <li key={division.id} className="flex items-baseline justify-between gap-4 py-2 first:pt-3"><span className="font-medium">{division.name}</span><span className="text-right text-muted-foreground">{divisionPlan(division)}</span></li>)}
+              </> : !hasManualGames && statusDivisions.length > 0 && statusDivisions.every((division) => division.hasSchedule)
+                ? <p className="text-sm text-muted-foreground">Every division already has its round robin.</p> : null}
+          {hasManualGames && <p className="text-sm text-muted-foreground">Manual preliminary games and results stay in place. Teams can play different numbers of games.</p>}
+          {statusDivisions.length > 0 && <ul role="list" aria-label="What each division gets" className="flex flex-col divide-y border-t text-sm">
+            {statusDivisions.map((division) => <li key={division.id} className="flex flex-col gap-1 py-2 wrap-anywhere first:pt-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"><span className="font-medium">{division.name}</span><span className="text-muted-foreground sm:text-right">{divisionPlan(division)}</span></li>)}
           </ul>}
+          <div role="status" className={nothingToGenerate ? 'text-sm font-medium' : 'sr-only'}>{nothingToGenerate && previewBlocker}</div>
         </section>
 
         <section className={panel('flex flex-col gap-4 border-t pt-6')} aria-labelledby="schedule-playoffs-heading">
           {panelHeading('schedule-playoffs-heading', 'Playoffs')}
-          <label className="flex items-start gap-3 text-sm"><Checkbox className="mt-0.5" checked={playoffs} disabled={pending || !playoffsAvailable} onCheckedChange={(checked) => { setIncludePlayoffs(checked); changed() }} /><span className="flex flex-col gap-0.5"><span className="font-medium">Schedule playoffs</span><span className="text-muted-foreground">{!status.data || playoffsAvailable ? 'The top teams in each division play a bracket after the round robin. Seeds fill in from the final standings.' : 'Playoffs need a division with at least four teams.'}</span></span></label>
+          <div className="flex flex-col gap-0.5 text-sm">
+            <label htmlFor={playoffsId} className="flex items-center gap-3 font-medium">
+              <Checkbox id={playoffsId} aria-describedby={`${playoffsId}-help`} checked={playoffs} disabled={pending || !playoffsAvailable} onCheckedChange={(checked) => { setIncludePlayoffs(checked); changed() }} />
+              Schedule playoffs
+            </label>
+            <p id={`${playoffsId}-help`} className="ps-7 text-muted-foreground">{playoffHelp}</p>
+          </div>
           {playoffs && <>
             {eightTeamsAvailable && <FieldSet className="gap-2 border-t pt-4"><FieldLegend variant="label" className="mb-0">Teams in the playoffs</FieldLegend>
               <ToggleGroup variant="outline" size="sm" spacing={0} disabled={pending} aria-label="Teams in the playoffs" value={[String(playoffTeams)]} onValueChange={(values) => { if (values[0] === '4' || values[0] === '8') { setChosenPlayoffTeams(Number(values[0]) as 4 | 8); changed() } }}>
@@ -759,7 +806,7 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
 
         <section className={panel('flex flex-col gap-4 border-t pt-6')} aria-labelledby="schedule-settings-heading">
           {panelHeading('schedule-settings-heading', 'Game rules')}
-          <Field><div className="flex items-center gap-1.5"><FieldLabel htmlFor="schedule-pace" required>Pacing</FieldLabel>
+          {needsRoundRobin && <Field><div className="flex items-center gap-1.5"><FieldLabel htmlFor="schedule-pace" required>Pacing</FieldLabel>
             <Popover><PopoverTrigger openOnHover delay={200} closeDelay={150} render={<Button type="button" variant="ghost" size="icon-xs" aria-label="Explain pacing options" />}><CircleHelpIcon aria-hidden="true" /></PopoverTrigger>
               <PopoverContent align="start" side="top" aria-label="Pacing options" className="w-72 gap-2 text-xs">
                 {paces.map((item) => <p key={item.value}><span className="font-medium">{item.label}:</span> {item.description}</p>)}
@@ -769,7 +816,7 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
               <SelectTrigger id="schedule-pace" aria-required="true" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent alignItemWithTrigger={false}><SelectGroup>{paces.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
             </Select>
-          </Field>
+          </Field>}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field><FieldLabel htmlFor="schedule-duration" required>Game length (min)</FieldLabel><Input id="schedule-duration" type="number" min="1" step="1" required disabled={pending} value={duration} onChange={(e) => { setDuration(e.target.value); changed() }} /></Field>
             <Field><FieldLabel htmlFor="schedule-rest" required>Minimum rest (min)</FieldLabel><Input id="schedule-rest" type="number" min="0" step="1" required disabled={pending} value={rest} onChange={(e) => { setRest(e.target.value); changed() }} /></Field>
@@ -847,11 +894,13 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
               // Round-robin rounds come first, then the playoff rounds.
               const roundKey = (game: ScheduleGame) => (game.stage === 'preliminary' ? 0 : 1000) + game.round
               const rounds = [...new Set(divisionGames.map(({ item }) => roundKey(item.game)))].sort((a, b) => a - b)
-              const note = division.roundRobin === false ? 'Playoffs' : division.playoffs ? 'Round robin and playoffs' : ''
+              const note = division.manualPreliminaries && division.playoffTeams ? `Playoffs only · top ${division.playoffTeams}`
+                : division.roundRobin === false ? 'Playoffs' : division.playoffs ? 'Round robin and playoffs' : ''
               return <section key={division.id} className="overflow-hidden rounded-xl border bg-card" aria-labelledby={'schedule-division-' + division.id}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b px-5 py-3.5">
                   <h4 id={'schedule-division-' + division.id} className="font-semibold">{division.name}</h4>
                   <p className="text-sm text-muted-foreground">{[note, plural(divisionGames.length, 'game')].filter(Boolean).join(' · ')}</p>
+                  {division.notice && <p className="w-full text-xs text-muted-foreground">{division.notice}</p>}
                 </div>
                 <div>{rounds.map((round) => {
                   const roundGames = divisionGames.filter(({ item }) => roundKey(item.game) === round)
@@ -896,14 +945,14 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
                 </div> })}</div>
               </section>
             })}
-            {draft.divisions.some((division) => division.reason !== undefined) && <p className="text-xs text-muted-foreground">Not included: {draft.divisions.filter((division) => division.reason !== undefined).map((division) => division.name + ' (' + division.reason + ')').join(', ')}</p>}
+            {skippedDivisions(draft.divisions)}
           </div>
         </section>}
 
       </div>
       {(preview.isError || error || save.isError) && <div className="border-t px-6 py-3"><Alert variant="destructive" role="alert"><AlertTitle>Unable to continue</AlertTitle><AlertDescription>{error || (preview.isError ? preview.error.message : save.error?.message)}</AlertDescription></Alert></div>}
       <DialogFooter className={presentation === 'page' ? 'sticky bottom-0 z-10 flex-row flex-wrap items-center justify-end border-t bg-background py-3 sm:py-4' : 'border-t px-6 py-4'}>
-        {presentation === 'page' && !reviewing && <p className="mr-auto hidden flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground md:flex">
+        {presentation === 'page' && !reviewing && status.data && !nothingToGenerate && <p className="mr-auto hidden flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground md:flex">
           {summaryItems.map((item, index) => <span key={index} className="flex items-center gap-2.5">{index > 0 && <span aria-hidden="true" className="size-1 rounded-full bg-border" />}<span className={index === 0 ? 'font-medium text-foreground' : undefined}>{item}</span></span>)}
         </p>}
 
@@ -920,10 +969,13 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
         </DialogHeader>
         {estimate.isFetching && <div role="status" className="flex items-center gap-2.5 px-6 pb-6 text-sm text-muted-foreground"><LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin" />This takes a moment.</div>}
         {estimateReady && estimate.data && blockers.length > 0 && <div className="flex flex-col gap-5 px-6 pb-6">
-          {estimate.data.required > 0 && <dl className="grid grid-cols-2 overflow-hidden rounded-lg bg-muted/60">
-            <div className="flex flex-col gap-1 px-4 py-3"><dt className="text-xs text-muted-foreground">Games needed</dt><dd className="text-2xl font-semibold tabular-nums">{estimate.data.required.toLocaleString('en-US')}</dd></div>
-            <div className="flex flex-col gap-1 border-l border-background px-4 py-3"><dt className="text-xs text-muted-foreground">Open court slots</dt><dd className="flex items-baseline gap-2"><span className="text-2xl font-semibold tabular-nums">{estimate.data.capacity.toLocaleString('en-US')}</span>{estimate.data.capacity < estimate.data.required ? <span className="text-xs font-medium text-destructive">{(estimate.data.required - estimate.data.capacity).toLocaleString('en-US')} short</span> : <span className="text-xs text-muted-foreground">Enough</span>}</dd></div>
-          </dl>}
+          {courtEstimates.map(({ stage, required, capacity }) => <div key={stage} className="flex flex-col gap-2">
+            {courtEstimates.length > 1 && <h4 className="text-sm font-medium">{stage}</h4>}
+            <dl className="grid grid-cols-2 overflow-hidden rounded-lg bg-muted/60">
+              <div className="flex flex-col gap-1 px-4 py-3"><dt className="text-xs text-muted-foreground">Games needed</dt><dd className="text-2xl font-semibold tabular-nums">{required.toLocaleString('en-US')}</dd></div>
+              <div className="flex flex-col gap-1 border-l border-background px-4 py-3"><dt className="text-xs text-muted-foreground">Open court slots</dt><dd className="flex flex-wrap items-baseline gap-2"><span className="text-2xl font-semibold tabular-nums">{capacity.toLocaleString('en-US')}</span>{capacity < required ? <span className="text-xs font-medium text-destructive">{(required - capacity).toLocaleString('en-US')} short</span> : <span className="text-xs text-muted-foreground">Enough</span>}</dd></div>
+            </dl>
+          </div>)}
           <ul aria-label="What’s blocking the schedule" className="flex flex-col divide-y">
             {blockers.map((blocker) => <li key={blocker.title} className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
               <div className="flex items-start justify-between gap-3">
@@ -933,15 +985,12 @@ export function ScheduleGenerator({ seasonId, seasonName, seasonStart, seasonEnd
               <p className="pl-6.5 text-sm text-muted-foreground">{blocker.detail}</p>
               {blocker.divisions && <ul aria-label="Affected divisions" className="flex flex-wrap gap-1.5 pl-6.5">{blocker.divisions.map((name) => <li key={name}><Badge variant="secondary">{name}</Badge></li>)}</ul>}
               {blocker.fixes.length > 0 && <ul aria-label="How to fix" className="mt-1 flex flex-col gap-1.5 pl-6.5">{blocker.fixes.map((fix) => <li key={fix.text} className="flex min-h-9 items-center justify-between gap-3 rounded-md bg-muted/50 py-1.5 pr-1.5 pl-3 text-sm">
-                <span>{fix.text}</span>
+                <span className="wrap-anywhere">{fix.text}</span>
                 {fix.action && <Button type="button" variant="outline" size="sm" className="shrink-0 bg-background" onClick={() => applyFix(fix.action!)}>{fix.action.label}</Button>}
               </li>)}</ul>}
             </li>)}
           </ul>
-          {estimate.data.required > 0 && estimate.data.divisions.some((division) => division.reason) && <div className="flex flex-col gap-1.5 border-t pt-4 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">Not included</p>
-            <ul className="flex flex-col gap-1">{estimate.data.divisions.filter((division) => division.reason).map((division) => <li key={division.id}>{division.name} · {division.reason}</li>)}</ul>
-          </div>}
+          {courtEstimates.length > 0 && skippedDivisions(estimate.data.divisions)}
         </div>}
         {!estimate.isFetching && (estimate.isError || blockers.length > 0) && <DialogFooter className="rounded-b-xl border-t bg-muted/40 px-6 py-4">
           {estimate.isError ? <>
