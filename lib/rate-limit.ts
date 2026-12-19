@@ -10,6 +10,17 @@ export function rateLimitMessage(seconds?: number) {
   return `Too many requests. Please try again ${wait}.`
 }
 
+export class RateLimitError extends Error {
+  readonly status = 429
+  readonly retryAfterSeconds?: number
+
+  constructor(response: Response) {
+    const seconds = retryAfterSeconds(response)
+    super(rateLimitMessage(seconds))
+    this.retryAfterSeconds = seconds
+  }
+}
+
 // Forward only the API's wait time. Upstream error bodies may contain internal details.
 export function rateLimitResponse(upstream: Response) {
   const seconds = retryAfterSeconds(upstream)

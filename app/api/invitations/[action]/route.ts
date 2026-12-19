@@ -1,3 +1,4 @@
+import { rateLimitResponse } from '@/lib/rate-limit'
 import { officialRoles } from '@/lib/official-roles'
 import { NextRequest, NextResponse } from 'next/server'
 import { ACCESS_COOKIE, apiFetch, appOrigin } from '@/lib/auth-server'
@@ -42,15 +43,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (upstream.status === 403 && data.code === 'ORGANIZATION_SUSPENDED') return json({ error: 'Organization access is suspended.', code: data.code }, 403)
       if (upstream.status === 403) return json({ error: 'Sign in with the verified email on this invitation.' }, 403)
       if (upstream.status === 401) return json({ error: 'Please sign in again.' }, 401)
-      if (upstream.status === 429) return json({ error: 'Too many attempts. Please try again later.' }, 429)
+      if (upstream.status === 429) return rateLimitResponse(upstream)
       if (upstream.status === 404 || (upstream.status === 400 && action === 'lookup')) return json({ error: 'This invitation link isn’t valid.' }, 404)
       if ([400, 409, 410].includes(upstream.status)) return json({ error: 'Couldn’t accept this invitation. Check your details and reopen the link.' }, upstream.status)
       return json({ error: 'Service unavailable' }, 503)
     }
     const { type, organizationName, leagueName, email, status, accountExists, organizationId, leagueId } = data
-    if (!['onboarding', 'transfer', 'scorekeeper'].includes(type)) return json({ error: 'Invalid invitation response' }, 503)
-    const role = type === 'scorekeeper' ? data.role : undefined
-    if (role !== undefined && !officialRoles.includes(role)) return json({ error: 'Invalid invitation role' }, 503)
+    if (!['onboarding', 'transfer', 'staff', 'scorekeeper'].includes(type)) return json({ error: 'Invalid invitation response' }, 503)
+    const role = type === 'scorekeeper' || type === 'staff' ? data.role : undefined
+    if (type === 'staff' ? role !== 'admin' : role !== undefined && !officialRoles.includes(role)) return json({ error: 'Invalid invitation role' }, 503)
     if (action !== 'lookup') return json({ type, role, organizationId, leagueId, leagueName })
     if (typeof email !== 'string' || typeof organizationName !== 'string' || typeof accountExists !== 'boolean' ||
         !['pending', 'accepted', 'expired', 'revoked', 'suspended'].includes(status)) return json({ error: 'Invalid invitation response' }, 503)

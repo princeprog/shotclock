@@ -56,6 +56,8 @@ test('gateway enforces origin and keeps rotating credentials in HTTP-only cookie
     assert.equal((await call('POST', 'register', { headers: trusted, body: '{}' })).status, 404)
     const blocked = await call('POST', 'login', { headers: { ...trusted, origin: 'http://evil.example' }, body: '{}' })
     assert.equal(blocked.status, 403)
+    const expired = await call('POST', 'refresh', { headers: trusted, body: '{"refreshToken":"ignored"}' })
+    assert.equal(expired.status, 401)
     assert.equal(calls.length, 0)
     const response = await call('POST', 'login', { headers: trusted, body: JSON.stringify({ email: 'user@example.com', password: 'a long password' }) })
     assert.equal(response.status, 200)
@@ -130,6 +132,7 @@ test('league requests and refresh preserve the remaining wait without clearing t
   try {
     const limited = accessGateway(() => Response.json({ message: 'internal detail' }, { status: 429, headers: { 'Retry-After': '13' } }))
     for (const response of [
+      await limited.call('POST', 'invitations/lookup', { token: 'invitation' }),
       await limited.call('POST', 'league/season-teams/11111111-1111-4111-8111-111111111111/roster', {}, signedIn),
       await call('POST', 'refresh', { headers: { ...trusted, cookie: 'shotclock-refresh=throttled' }, body: '{}' }),
     ]) {
@@ -223,4 +226,19 @@ test('official invitations pass through only valid league roles and owner edits 
   assert.equal((await call('PATCH', path, { role: 'timekeeper' })).status, 401)
   assert.equal((await call('PATCH', path, { role: 'timekeeper' }, signedIn)).status, 200)
   assert.deepEqual(calls.map(item => item.body), [{ role: 'timekeeper' }])
+})
+
+test('staff invitations pass through only with an organization admin role', async () => {
+  const invite = { type: 'staff', role: 'admin', email: 'staff@example.test', organizationName: 'Club', accountExists: false, status: 'pending' }
+  const { call } = accessGateway(() => Response.json(invite))
+  const found = await call('POST', 'invitations/lookup', { token: 'invite' })
+  assert.equal(found.status, 200)
+  assert.deepEqual(await found.json(), invite)
+  for (const action of ['register', 'accept']) {
+    const gateway = accessGateway(() => Response.json({ type: 'staff', role: 'admin', organizationId: 'club' }))
+    const response = await gateway.call('POST', 'invitations/' + action, { token: 'invite', name: 'Sam', password: 'test-only' }, signedIn)
+    assert.deepEqual(await response.json(), { type: 'staff', role: 'admin', organizationId: 'club' })
+  }
+  invite.role = 'owner'
+  assert.equal((await call('POST', 'invitations/lookup', { token: 'invite' })).status, 503)
 })

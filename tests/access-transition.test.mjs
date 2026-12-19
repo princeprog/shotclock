@@ -13,6 +13,8 @@ import * as session from '../lib/client-session.ts'
 import * as outbox from '../lib/live-outbox.ts'
 import * as scoring from '../lib/live-scoring.ts'
 import * as selection from '../lib/organization-selection.ts'
+import * as navigation from '../lib/organization-navigation.ts'
+import * as rateLimit from '../lib/rate-limit.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -22,7 +24,8 @@ function load(path, mocks, globals = {}) {
   const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
   const { outputText } = ts.transpileModule(source, { compilerOptions, fileName: path })
   const exports = {}
-  vm.runInNewContext(outputText, { exports, require: (name) => mocks[name] ?? require(name), ...globals })
+  const dependencies = { './organization-navigation.ts': navigation, './rate-limit.ts': rateLimit, '@/lib/rate-limit': rateLimit, ...mocks }
+  vm.runInNewContext(outputText, { exports, require: (name) => dependencies[name] ?? require(name), ...globals })
   return exports
 }
 
@@ -134,6 +137,56 @@ test('an authenticated invitation can retry once after refresh and never retries
   assert.equal(result.status, 200)
   assert.equal((await withSession(client, async () => Response.json({}, { status: 403 }))).status, 403)
   assert.deepEqual(paths, ['/api/auth/me', '/api/auth/refresh'])
+  client.clear()
+})
+
+test('expired sessions return to the current protected URL, but throttling never redirects or drops edits', async () => {
+  for (const status of [401, 429]) {
+    const client = makeQueryClient()
+    client.setQueryData(['league', 'organizations'], [{ id: 'a' }])
+    const redirects = []
+    const location = { pathname: '/manage/teams', search: '?search=Lions', hash: '#roster', replace: url => redirects.push(url) }
+    const { withSession } = load('lib/client-session.ts', {}, {
+      navigator: { locks: { request: (_key, run) => run() } },
+      window: { location },
+      fetch: async path => new Response(null, { status: path.endsWith('/me') ? 401 : status, headers: { 'Retry-After': '9' } }),
+    })
+    const request = withSession(client, async () => new Response(null, { status: 401 }))
+    if (status === 401) {
+      assert.equal((await request).status, 401)
+      assert.equal(redirects.length, 1)
+      const target = new URL(redirects[0], 'https://shotclock.test')
+      assert.equal(target.pathname, '/login')
+      assert.equal(target.searchParams.get('returnTo'), '/manage/teams?search=Lions#roster')
+      assert.equal(client.getQueryData(['league', 'organizations']), undefined)
+    } else {
+      await assert.rejects(request, { status: 429, retryAfterSeconds: 9, message: 'Too many requests. Please try again in 9 seconds.' })
+      assert.deepEqual(redirects, [])
+      assert.ok(client.getQueryData(['league', 'organizations']))
+    }
+    client.clear()
+  }
+})
+
+test('roster throttling preserves the draft and cache, without retrying the write or calling success handlers', async () => {
+  const client = makeQueryClient()
+  client.setQueryData(['league', 'season-teams/t/roster'], [{ id: 'existing' }])
+  const body = { playerId: 'new', jerseyNumber: 8 }
+  const calls = []
+  const { leagueRequest } = load('lib/league-client.ts', {
+    '@/lib/client-session': session, '@/lib/league-cache': { applyLeagueMutation: assert.fail },
+    '@/lib/live-outbox': outbox, '@/lib/organization-selection': selection,
+  }, {
+    window: { location: { replace: assert.fail } },
+    fetch: async (_url, request) => {
+      calls.push(JSON.parse(request.body))
+      return Response.json({ error: 'Service unavailable' }, { status: 429, headers: { 'Retry-After': '1' } })
+    },
+  })
+  await assert.rejects(leagueRequest('season-teams/t/roster', client, 'POST', body, { onResponse: assert.fail }),
+    { status: 429, retryAfterSeconds: 1, message: 'Too many requests. Please try again in 1 second.' })
+  assert.deepEqual(calls, [body])
+  assert.deepEqual(client.getQueryData(['league', 'season-teams/t/roster']), [{ id: 'existing' }])
   client.clear()
 })
 

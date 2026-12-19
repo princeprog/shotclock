@@ -61,6 +61,8 @@ async function mutate(request: NextRequest, action: string, method: 'POST' | 'PA
     } catch { return NextResponse.json({ error: 'Invalid request' }, { status: 400 }) }
 
     if (action === 'refresh' || action === 'logout') body = { refreshToken: request.cookies.get(REFRESH_COOKIE)?.value }
+    // An idle tab may have outlived both cookies. Don't send an empty refresh credential to the API.
+    if (action === 'refresh' && !body.refreshToken) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
     const access = request.cookies.get(ACCESS_COOKIE)?.value
     const account = accountActions.has(action)
     if (account && !access) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
