@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
+import * as rateLimit from '../lib/rate-limit.ts'
 
 const source = readFileSync(new URL('../app/api/league/[...path]/route.ts', import.meta.url), 'utf8')
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
@@ -10,6 +11,7 @@ const calls = []
 class NextResponse extends Response { static json(body, init) { return Response.json(body, init) } }
 const context = { exports: {}, Response, NextResponse, TextEncoder, TextDecoder, Uint8Array, require(name) {
   if (name === 'next/server') return { NextResponse }
+  if (name === '@/lib/rate-limit') return rateLimit
   if (name === '@/lib/auth-server') return { ACCESS_COOKIE: 'access', appOrigin: () => 'https://app.test', apiFetch: async (path, options) => { calls.push({ path, options }); return Response.json({ ok: true }) } }
   if (name === '@/lib/auth-security') return { isTrustedMutation: (origin, marker, expected) => origin === expected && marker === 'Shotclock' }
   throw new Error(`Unexpected dependency: ${name}`)

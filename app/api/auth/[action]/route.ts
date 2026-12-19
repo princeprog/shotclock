@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ACCESS_COOKIE, REFRESH_COOKIE, apiFetch, appOrigin } from '@/lib/auth-server'
 import { isTrustedMutation, trustedClientHeaders } from '@/lib/auth-security'
+import { rateLimitResponse } from '@/lib/rate-limit'
 
 const actions = new Set(['login', 'verify-email', 'resend-verification', 'forgot-password', 'reset-password', 'refresh', 'logout', 'change-password', 'change-email', 'confirm-email-change', 'sign-out-others'])
 // Account actions act on the signed-in user, so they need the session and show the API's own validation messages.
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!access) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
   try {
     const upstream = await apiFetch('/auth/me', { headers: { authorization: `Bearer ${access}` } })
+    if (upstream.status === 429) return rateLimitResponse(upstream)
     if (!upstream.ok) return NextResponse.json({ error: upstream.status === 401 ? 'Not authenticated' : 'Service unavailable' }, { status: upstream.status === 401 ? 401 : 503 })
     return NextResponse.json(await upstream.json(), { headers: { 'Cache-Control': 'no-store' } })
   } catch {
@@ -59,14 +61,17 @@ async function mutate(request: NextRequest, action: string, method: 'POST' | 'PA
     } catch { return NextResponse.json({ error: 'Invalid request' }, { status: 400 }) }
 
     if (action === 'refresh' || action === 'logout') body = { refreshToken: request.cookies.get(REFRESH_COOKIE)?.value }
+    // An idle tab may have outlived both cookies. Don't send an empty refresh credential to the API.
+    if (action === 'refresh' && !body.refreshToken) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
     const access = request.cookies.get(ACCESS_COOKIE)?.value
     const account = accountActions.has(action)
     if (account && !access) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
     const upstream = await apiFetch(`/auth/${action}`, { method, headers: { 'content-type': 'application/json', ...trustedClientHeaders(request.headers, process.env.AUTH_GATEWAY_SECRET, process.env.AUTH_TRUSTED_CLIENT_IP_HEADER), ...(access && (action === 'logout' || account) ? { authorization: `Bearer ${access}` } : {}) }, body: JSON.stringify(body) })
     if (!upstream.ok) {
-      const status = upstream.status === 429 ? 429 : upstream.status >= 500 ? 503 : upstream.status
+      if (upstream.status === 429) return rateLimitResponse(upstream)
+      const status = upstream.status >= 500 ? 503 : upstream.status
       const detail = messageActions.has(action) && (status === 400 || status === 409) ? await upstream.json().then((value: { message?: string | string[] }) => Array.isArray(value.message) ? value.message.join('. ') : value.message).catch(() => undefined) : undefined
-      const response = NextResponse.json({ error: status === 429 ? 'Too many attempts. Please try again later.' : status === 503 ? 'Service unavailable. Please try again.' : status === 401 ? 'Not authenticated' : detail || 'Unable to complete your request.' }, { status })
+      const response = NextResponse.json({ error: status === 503 ? 'Service unavailable. Please try again.' : status === 401 ? 'Not authenticated' : detail || 'Unable to complete your request.' }, { status })
       if (action === 'refresh' && upstream.status === 401) clearCookies(response)
       return response
     }

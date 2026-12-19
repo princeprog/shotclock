@@ -1,5 +1,7 @@
 'use client'
 
+import { RosterImport } from '@/components/roster-import'
+
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 import Link from 'next/link'
 import { format, parseISO } from 'date-fns'
@@ -10,7 +12,7 @@ import { leagueRequest } from '@/lib/league-client'
 import { DeleteRecordDialog, type DeleteTarget } from '@/components/record-actions'
 import { ageAtSeasonStart } from '@/lib/player-age'
 import { addRosterPlayer, playerCorrections, savePlayerAndJersey, updateOwnedPlayer, type PlayerDetails, type PlayerUpdate } from '@/lib/roster-player-flow'
-import { readOrganizationSelection, resolveSelectedOrganization, subscribeOrganizationSelection } from '@/lib/organization-selection'
+import { type Organization, readOrganizationSelection, resolveSelectedOrganization, subscribeOrganizationSelection } from '@/lib/organization-selection'
 import { useAppSelector } from '@/lib/store-hooks'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { SeasonStatusBadge } from '@/components/season-status-badge'
@@ -29,7 +31,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AnimatedTableBody, SortableHead, useTableSort } from '@/components/sortable-head'
 
-type Organization = { id: string; name: string }
 type RosterContext = { id: string; team_name: string; abbreviation: string | null; league_name: string; season_id: string; season_name: string; season_status: 'draft' | 'active' | 'completed'; organization_id: string; division_id: string; division_name: string }
 type OrganizationPlayer = { id: string; first_name: string; last_name: string; date_of_birth: string | null; position: string | null; requires_fork: boolean }
 type Player = Omit<OrganizationPlayer, 'id'> & { id: string; player_id: string; jersey_number: number | null }
@@ -215,6 +216,7 @@ export function RosterWorkspace({ seasonTeamId, backHref }: { seasonTeamId: stri
     jersey: (row: Player) => row.jersey_number,
   }), [rosterSeason.data?.start_date])
   const { sorted: sortedRoster, sort, onSort } = useTableSort(roster.data ?? noPlayers, rosterSort)
+  const canDelete = organization?.capabilities.deletePermanently
   const editable = context.data?.season_status !== 'completed'
 
   return <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 p-4 md:p-8">
@@ -229,7 +231,10 @@ export function RosterWorkspace({ seasonTeamId, backHref }: { seasonTeamId: stri
         <div className="flex flex-col gap-5 border-b pb-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"><h2 className="break-words text-2xl font-semibold tracking-tight">{context.data.team_name} roster</h2><SeasonStatusBadge status={context.data.season_status} includeSeason /></div>
-            {editable && <Button onClick={() => setDialog({ kind: 'add' })}><PlusIcon data-icon="inline-start" />Add player</Button>}
+            {editable && <div className="flex flex-wrap items-center gap-2">
+              <RosterImport key={seasonTeamId} seasonId={context.data.season_id} seasonTeamId={seasonTeamId} teamName={context.data.team_name} seasonName={context.data.season_name} />
+              <Button onClick={() => setDialog({ kind: 'add' })}><PlusIcon data-icon="inline-start" />Add player</Button>
+            </div>}
           </div>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
             <div className="min-w-0"><dt className="text-xs text-muted-foreground">League</dt><dd className="mt-1 break-words text-sm font-medium">{context.data.league_name}</dd></div>
@@ -255,12 +260,12 @@ export function RosterWorkspace({ seasonTeamId, backHref }: { seasonTeamId: stri
                 <TableCell className="hidden whitespace-normal text-muted-foreground md:table-cell">{position}</TableCell>
                 <TableCell className="hidden text-muted-foreground tabular-nums md:table-cell">{ageLabel}</TableCell>
                 <TableCell className="text-muted-foreground tabular-nums">{player.jersey_number === null ? 'Not set' : `#${player.jersey_number}`}</TableCell>
-                {editable && <TableCell className="pr-4 text-right"><DropdownMenu><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${player.first_name} ${player.last_name}`} />}><MoreVerticalIcon /></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-52 max-w-[calc(100vw-2rem)]"><DropdownMenuGroup>{context.data.season_status === 'active' && <DropdownMenuItem className="py-2" onClick={() => setDialog({ kind: 'edit', player })}><PencilIcon />Edit jersey number</DropdownMenuItem>}<DropdownMenuItem className="py-2" onClick={() => setDialog({ kind: 'details', player })}><PencilIcon />Edit player details</DropdownMenuItem></DropdownMenuGroup>{context.data.season_status === 'draft' && <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem variant="destructive" className="py-2" onClick={() => { removal.reset(); setPlayerToRemove(player) }}><UserRoundMinusIcon />Remove from roster</DropdownMenuItem><DropdownMenuItem variant="destructive" className="py-2" onClick={() => setDeleteTarget({ path: `organizations/${context.data!.organization_id}/players/${player.player_id}`, title: 'Delete player?', description: `This removes ${playerName(player)} from your organization and its draft rosters. Players on a started season’s roster can’t be deleted.`, submitLabel: 'Delete player', success: 'Player deleted.' })}><Trash2Icon />Delete player</DropdownMenuItem></DropdownMenuGroup></>}</DropdownMenuContent></DropdownMenu></TableCell>}
+                {editable && <TableCell className="pr-4 text-right"><DropdownMenu><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${player.first_name} ${player.last_name}`} />}><MoreVerticalIcon /></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-52 max-w-[calc(100vw-2rem)]"><DropdownMenuGroup>{context.data.season_status === 'active' && <DropdownMenuItem className="py-2" onClick={() => setDialog({ kind: 'edit', player })}><PencilIcon />Edit jersey number</DropdownMenuItem>}<DropdownMenuItem className="py-2" onClick={() => setDialog({ kind: 'details', player })}><PencilIcon />Edit player details</DropdownMenuItem></DropdownMenuGroup>{canDelete && context.data.season_status === 'draft' && <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuItem variant="destructive" className="py-2" onClick={() => { removal.reset(); setPlayerToRemove(player) }}><UserRoundMinusIcon />Remove from roster</DropdownMenuItem><DropdownMenuItem variant="destructive" className="py-2" onClick={() => setDeleteTarget({ path: `organizations/${context.data!.organization_id}/players/${player.player_id}`, title: 'Delete player?', description: `This removes ${playerName(player)} from your organization and its draft rosters. Players on a started season’s roster can’t be deleted.`, submitLabel: 'Delete player', success: 'Player deleted.' })}><Trash2Icon />Delete player</DropdownMenuItem></DropdownMenuGroup></>}</DropdownMenuContent></DropdownMenu></TableCell>}
               </TableRow>
             })}</AnimatedTableBody>
           </Table></CardContent></Card> : <Card><CardContent><Empty className="px-4 py-10 sm:py-14"><EmptyHeader><EmptyMedia variant="icon"><UsersIcon aria-hidden="true" /></EmptyMedia><EmptyTitle><h3>{debouncedSearch ? 'No matching players' : 'No players yet'}</h3></EmptyTitle><EmptyDescription>{debouncedSearch ? 'Try a different player name.' : editable ? 'Add players to build this team’s roster for the season.' : 'No players were added to this roster.'}</EmptyDescription></EmptyHeader>{debouncedSearch ? <EmptyContent><Button variant="outline" onClick={() => { setSearch(''); setDebouncedSearch('') }}>Clear search</Button></EmptyContent> : editable && <EmptyContent><Button onClick={() => setDialog({ kind: 'add' })}><PlusIcon data-icon="inline-start" />Add your first player</Button></EmptyContent>}</Empty></CardContent></Card>}
         </section>
-        <DeleteRecordDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
+        <DeleteRecordDialog target={canDelete ? deleteTarget : null} onClose={() => setDeleteTarget(null)} />
         <Dialog open={playerToRemove !== null} onOpenChange={(open) => { if (!open && !removal.isPending) setPlayerToRemove(null) }}><DialogContent showCloseButton={!removal.isPending}><DialogHeader><DialogTitle>Remove from roster</DialogTitle><DialogDescription>Remove {playerToRemove ? playerName(playerToRemove) : 'this player'} from this draft roster? Their player record will remain available.</DialogDescription></DialogHeader>{removal.isError && <p role="alert" className="text-sm text-destructive">{removal.error.message}</p>}<DialogFooter><Button variant="outline" disabled={removal.isPending} onClick={() => setPlayerToRemove(null)}>Cancel</Button><Button variant="destructive" disabled={removal.isPending} onClick={() => { if (playerToRemove) removal.mutate(playerToRemove.id) }}>{removal.isPending ? 'Removing…' : 'Remove player'}</Button></DialogFooter></DialogContent></Dialog>
         <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !pending) setDialog(null) }}><DialogContent showCloseButton={!pending} className={dialog?.kind !== 'edit' ? 'max-h-[90vh] overflow-y-auto sm:max-w-xl' : 'max-h-[90vh] overflow-y-auto'}><DialogHeader className="pr-8"><DialogTitle>{dialog?.kind === 'details' ? 'Edit player details' : dialog?.kind === 'edit' ? 'Edit jersey number' : 'Add a player'}</DialogTitle><DialogDescription className={dialog?.kind !== 'edit' ? 'sr-only' : undefined}>{dialog?.kind === 'details' ? `Update ${playerName(dialog.player)}’s details across the organization.` : dialog?.kind === 'edit' ? `Update the jersey number for ${playerName(dialog.player)}.` : `Add a player to ${context.data.team_name} · ${context.data.division_name} for ${context.data.season_name}.`}</DialogDescription></DialogHeader>{dialog && <PlayerForm key={dialog.kind === 'add' ? 'add' : `${dialog.kind}-${dialog.player.id}`} seasonTeamId={seasonTeamId} context={context.data} dialog={dialog} onDone={() => setDialog(null)} onCancel={() => setDialog(null)} onPendingChange={setPending} />}</DialogContent></Dialog>
       </>}

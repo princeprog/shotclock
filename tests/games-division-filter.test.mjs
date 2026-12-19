@@ -14,7 +14,7 @@ const registrations = [{ id: 'a', name: 'A', team_id: 'a1', division_id: 'd2' },
 const season = { id: 's1', name: 'Season', status: 'active', start_date: null, end_date: null }
 const divisions = divisionStatuses.map(({ id, name }) => ({ id, name, season_id: 's1', min_age: null, max_age: null }))
 
-function harness(statuses = divisionStatuses) {
+function harness(statuses = divisionStatuses, row = game, owner = true) {
   const states = []
   const formStates = []
   let activeStates = states
@@ -22,14 +22,15 @@ function harness(statuses = divisionStatuses) {
   const paths = []
   const submissions = []
   const context = { exports: {}, URLSearchParams, setTimeout, clearTimeout, FormData: class { constructor(form) { this.form = form } get(key) { return this.form[key] ?? null } }, document: { getElementById() { return null } }, require(name) {
+    if (name === '@/components/workspace-context') return { useWorkspace: () => ({ organization: { capabilities: { deletePermanently: owner } } }) }
     if (name === 'react') return { ...require('react'), useEffect() {}, useSyncExternalStore(_subscribe, getSnapshot, getServerSnapshot) { return (getServerSnapshot ?? getSnapshot)() }, useRef(initial) { const target = activeStates; const i = index++; if (!(i in target)) target[i] = { current: initial }; return target[i] }, useState(initial) { const target = activeStates; const i = index++; if (!(i in target)) target[i] = typeof initial === 'function' ? initial() : initial; return [target[i], (next) => { target[i] = typeof next === 'function' ? next(target[i]) : next }] } }
-    if (name === '@tanstack/react-query') return { useQueryClient: () => ({ getQueryData: () => undefined }), useMutation: () => ({ reset() {}, async mutateAsync(body) { submissions.push(body) } }), useQuery: ({ queryKey, enabled }) => { const path = queryKey[1]; if (enabled !== false) paths.push(path); if (path.includes('/schedule/status')) return { isSuccess: true, data: { divisions: statuses } }; if (path.includes('/teams?')) return { isSuccess: true, data: registrations }; return { isSuccess: true, data: { items: [game], total: 1, page: 1, pageSize: 10 } } } }
+    if (name === '@tanstack/react-query') return { useQueryClient: () => ({ getQueryData: () => undefined }), useMutation: () => ({ reset() {}, mutate(body) { submissions.push(body) }, async mutateAsync(body) { submissions.push(body) } }), useQuery: ({ queryKey, enabled }) => { const path = queryKey[1]; if (enabled !== false) paths.push(path); if (path.includes('/schedule/status')) return { isSuccess: true, data: { divisions: statuses } }; if (path.includes('/teams?')) return { isSuccess: true, data: registrations }; return { isSuccess: true, data: { items: [row], total: 1, page: 1, pageSize: 10 } } } }
     if (name === '@/lib/league-client') return { leagueRequest() {} }
     if (name === '@/lib/pagination') return { requirePaginatedResult: (value) => value }
     if (name === '@/lib/league-time') return require('../lib/league-time.ts')
     if (name === '@/lib/table-sort') return require('../lib/table-sort.ts')
     if (name === '@/lib/games-calendar') return require('../lib/games-calendar.ts')
-    if (name === '@/components/sortable-head') return { SortableHead: ({ children }) => require('react').createElement('th', null, children), AnimatedTableBody: ({ busy, ...props }) => require('react').createElement('tbody', props), useTableSort: (rows) => ({ sorted: [...rows], sort: null, onSort() {} }) }
+    if (name === '@/components/sortable-head') return { SortableHead: ({ children }) => require('react').createElement('th', null, children), AnimatedTableBody: ({ busy, ...props }) => require('react').createElement('tbody', { ...props, 'aria-busy': busy }), useTableSort: (rows) => ({ sorted: [...rows], sort: null, onSort() {} }) }
     if (name.startsWith('@/')) return new Proxy({}, { get: (_target, key) => key })
     if (name === 'next/link') return { __esModule: true, default: 'Link' }
     return require(name)
@@ -198,3 +199,24 @@ test('the division filter applies to final results and game actions remain avail
   assert.ok(find(tree, (node) => node.props?.children?.includes?.('Schedule history')))
 })
 
+
+test('a final needs a separate confirmation, with cancellation focused first', () => {
+  const h = harness(divisionStatuses, { ...game, live_scored: true, status: 'completed', home_score: 56, away_score: 50 })
+  const open = () => find(h.render(), (node) => node.props?.children?.includes?.('Reopen live scoring')).props.onClick()
+  open()
+  const confirm = h.render()
+  assert.deepEqual(h.submissions, [])
+  assert.match(text(confirm), /Reopen live scoring\?/)
+  const cancel = find(confirm, (node) => node.props?.children === 'Cancel' && node.props.autoFocus)
+  cancel.props.onClick()
+  assert.deepEqual(h.submissions, [])
+  open()
+  find(h.render(), (node) => node.props?.children === 'Reopen game').props.onClick()
+  assert.deepEqual(h.submissions, ['g1'])
+})
+
+test('organization admins can edit the schedule but cannot remove fixtures', () => {
+  const h = harness(divisionStatuses, game, false)
+  assert.doesNotMatch(text(h.render()), /Remove game/)
+  assert.match(text(h.render()), /Edit schedule/)
+})

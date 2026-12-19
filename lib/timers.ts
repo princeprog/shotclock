@@ -12,6 +12,9 @@ export const actions = [
   "hideShot",
   "showShot",
   "timeout",
+  "chargeTimeout",
+  "confirmTimeout",
+  "declineTimeout",
   "holdTimeout",
   "resumeTimeout",
   "cancelTimeout",
@@ -131,6 +134,13 @@ export function advance(
     case "timeout":
       pause();
       next.timeout = { ms: state.timeoutMs, since: at };
+      break;
+    case "chargeTimeout":
+    case "confirmTimeout":
+      pause();
+      next.timeout = value.timeout ? state.timeout : { ms: state.timeoutMs, since: at };
+      break;
+    case "declineTimeout":
       break;
     case "holdTimeout":
     case "resumeTimeout":

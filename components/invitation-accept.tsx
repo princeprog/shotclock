@@ -1,5 +1,6 @@
 'use client'
 
+import { LegalLinks } from '@/components/legal-links'
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -21,12 +22,31 @@ import { resetUi, selectOrganization } from '@/lib/ui-slice'
 
 import { roleDescription, roleLabel, type OfficialRole } from '@/lib/official-roles'
 
-type InvitationType = 'onboarding' | 'transfer' | 'scorekeeper'
-type Invitation = {
-  type: InvitationType; role?: OfficialRole; organizationName: string; leagueName?: string; email: string; accountExists: boolean
+type InvitationKind =
+  | { type: 'onboarding' | 'transfer' }
+  | { type: 'staff'; role: 'admin' }
+  | { type: 'scorekeeper'; role?: OfficialRole; leagueName?: string }
+type Invitation = InvitationKind & {
+  organizationName: string; email: string; accountExists: boolean
   status: 'pending' | 'expired' | 'revoked' | 'accepted' | 'suspended'
 }
-type Accepted = { type: InvitationType; organizationId?: string }
+type Accepted = InvitationKind & { organizationId?: string }
+
+function invitationCopy(data: Invitation) {
+  const { organizationName } = data
+  switch (data.type) {
+    case 'staff':
+      return { title: `Join ${organizationName} as an admin`, description: 'You’ll help manage leagues, teams and games across this organization.' }
+    case 'scorekeeper': {
+      const role = data.role ?? 'scorekeeper'
+      return { title: `${roleLabel[role]} for ${data.leagueName ?? organizationName}`, description: `${organizationName} · ${roleDescription[role]}` }
+    }
+    case 'transfer':
+      return { title: `Take ownership of ${organizationName}`, description: 'Accepting transfers ownership of the organization and its leagues to your account.' }
+    case 'onboarding':
+      return { title: `Set up ${organizationName}`, description: 'Accept to manage this organization as its owner.' }
+  }
+}
 
 const closed = {
   expired: 'This invitation has expired. Ask for a new invitation.',
@@ -126,7 +146,7 @@ function InvitationDetails({ token, email }: { token: string | null; email: stri
         saveOrganizationSelection(result.organizationId)
         dispatch(selectOrganization(result.organizationId))
         markWorkspaceFresh()
-        // A new organization starts with guided setup. Transferred ones are already running.
+        // Transfers and staff invitations open the existing organization's Overview.
         router.replace(result.type === 'onboarding' ? '/setup' : '/')
       } else router.replace('/organizations')
       router.refresh()
@@ -149,12 +169,7 @@ function InvitationDetails({ token, email }: { token: string | null; email: stri
   </div>
 
   const wrongAccount = email && email.toLowerCase() !== data.email.toLowerCase()
-  const role = data.role ?? 'scorekeeper'
-  const title = data.type === 'scorekeeper' ? `${roleLabel[role]} for ${data.leagueName ?? data.organizationName}`
-    : data.type === 'transfer' ? `Take ownership of ${data.organizationName}` : `Set up ${data.organizationName}`
-  const description = data.type === 'scorekeeper' ? `${data.organizationName} · ${roleDescription[role]}`
-    : data.type === 'transfer' ? 'Accepting transfers ownership of the organization and its leagues to your account.'
-      : 'Accept to manage this organization as its owner.'
+  const { title, description } = invitationCopy(data)
   return <div className="flex flex-col gap-6 wrap-anywhere">
     <div className="grid gap-3">
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
@@ -181,6 +196,7 @@ function InvitationDetails({ token, email }: { token: string | null; email: stri
       {email && error && <Link className="text-sm underline" href="/resend-verification">Resend verification email</Link>}
       <Button type="submit" disabled={pending}>{pending ? 'Accepting…' : email ? 'Accept invitation' : 'Create account and accept'}</Button>
     </form>}
+    <LegalLinks organizer />
     {!pending && dismiss}
   </div>
 }

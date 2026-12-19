@@ -24,9 +24,10 @@ function harness(result = response, diagnostics = {}) {
     if (name === 'react') return {
       useState(initial) { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], (value) => { state[i] = typeof value === 'function' ? value(state[i]) : value }] },
       useRef(initial) { const i = cursor++; return state[i] ??= { current: initial } },
+      useId() { return 'test-' + cursor++ },
       useEffect(effect) { effect() }, useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() },
     }
-    if (name === '@tanstack/react-query') return { useQueryClient: () => 'client', useQuery: ({ queryKey, enabled }) => ({ isFetching: queryKey[0] === 'schedule-validation' && !!diagnostics.checking, isError: queryKey[0] === 'schedule-estimate' && !!estimateError, error: estimateError, data: queryKey[0] === 'league' ? { divisions: diagnostics.statusDivisions ?? readyDivisions, lastPreliminaryGameAt: diagnostics.lastPreliminaryGameAt ?? null } : queryKey[0] === 'schedule-estimate' ? estimateData : enabled ? queryKey[0] === 'schedule-validation' ? { issues: diagnostics.issues ?? [], existingGames: diagnostics.existingGames ?? [] } : { games: [] } : undefined, async refetch() { if (diagnostics.error) { estimateError = new Error(diagnostics.error); return { error: estimateError } } estimateData = { capacity: diagnostics.capacity ?? 100, required: diagnostics.required ?? 3, divisions: diagnostics.divisions ?? [], maxGamesPerTeam: diagnostics.maxGamesPerTeam ?? null, limitedBy: diagnostics.limitedBy ?? null }; return { data: estimateData } } }), useMutation: (options) => ({ isPending: false, isError: false, reset() {}, async mutate(input) { try { const value = await options.mutationFn(input); options.onSuccess?.(value, input) } catch (error) { options.onError?.(error) } } }) }
+    if (name === '@tanstack/react-query') return { useQueryClient: () => 'client', useQuery: ({ queryKey, enabled }) => ({ isFetching: queryKey[0] === 'schedule-validation' && !!diagnostics.checking, isError: queryKey[0] === 'schedule-estimate' && !!estimateError, error: estimateError, data: queryKey[0] === 'league' ? { divisions: diagnostics.statusDivisions ?? readyDivisions, lastPreliminaryGameAt: diagnostics.lastPreliminaryGameAt ?? null } : queryKey[0] === 'schedule-estimate' ? estimateData : enabled ? queryKey[0] === 'schedule-validation' ? { issues: diagnostics.issues ?? [], existingGames: diagnostics.existingGames ?? [] } : { games: [] } : undefined, async refetch() { if (diagnostics.error) { estimateError = new Error(diagnostics.error); return { error: estimateError } } estimateData = { capacity: diagnostics.capacity ?? 100, required: diagnostics.required ?? 3, playoffs: diagnostics.playoffs ?? null, divisions: diagnostics.divisions ?? [], maxGamesPerTeam: diagnostics.maxGamesPerTeam ?? null, limitedBy: diagnostics.limitedBy ?? null }; return { data: estimateData } } }), useMutation: (options) => ({ isPending: false, isError: false, reset() {}, async mutate(input) { try { const value = await options.mutationFn(input); options.onSuccess?.(value, input) } catch (error) { options.onError?.(error) } } }) }
     if (name === '@/lib/league-client') return { leagueRequest: async (...args) => { calls.push(args); return args[0].endsWith('/preview') ? result : args[0].endsWith('/suggest') ? (diagnostics.suggestions ?? { suggestions: [] }) : {} } }
     if (name.startsWith('@/components/ui/')) return new Proxy({}, { get: (_target, key) => key })
     if (name === '@/components/schedule-preview-calendar') return { SchedulePreviewCalendar: 'SchedulePreviewCalendar' }
@@ -41,7 +42,7 @@ function harness(result = response, diagnostics = {}) {
   const render = () => { cursor = 0; context.exports.ScheduleGenerator(props); cursor = 0; return nodes(context.exports.ScheduleGenerator(props)) }
   const setup = () => {
     let tree = render()
-    tree.find((n) => n.type === 'ToggleGroup').props.onValueChange(['1'])
+    tree.find((n) => n.type === 'ToggleGroup' && n.props['aria-label']?.startsWith('Playing days')).props.onValueChange(['1'])
     tree = render()
     tree.find((n) => n.type === 'label' && nodes(n).includes('Court')).props.children[0].props.onCheckedChange(true)
   }
@@ -152,6 +153,93 @@ test('a division with its round robin already scheduled gets only playoffs, afte
   const { availability, playoffDates } = h.calls[0][3]
   assert.deepEqual(JSON.parse(JSON.stringify(playoffDates)), { startDate: '2026-01-05', endDate: '2026-01-11' })
   assert.equal(availability.startDate, '2026-01-05')
+})
+
+const manual = { ...fourTeams[0], manualPreliminaries: true, canGeneratePreliminary: false, playoffStage: 'semifinal' }
+const playoffToggle = (tree) => tree.find((n) => n.type === 'label' && nodes(n).includes('Schedule playoffs')).props.children[0]
+
+test('manual preliminaries enable a playoff-only preview and save with the selected size and third place', async () => {
+  const statusDivisions = [{ ...manual, teamCount: 8 }, { ...manual, id: 'a', name: 'Adults' }]
+  const result = { warnings: [], divisions: statusDivisions.map((division) => ({ ...division, roundRobin: false, playoffs: true, playoffTeams: division.teamCount })),
+    games: [bracketGame('quarterfinal', 1, 'b:seed-1', '1st seed', 'b:seed-8', '8th seed', '2026-01-05T01:00:00.000Z'),
+      { ...bracketGame('semifinal', 1, 'a:seed-1', '1st seed', 'a:seed-4', '4th seed', '2026-01-05T02:00:00.000Z'), divisionId: 'a', divisionName: 'Adults' }] }
+  const h = harness(result, { statusDivisions, lastPreliminaryGameAt: '2026-01-03T16:30:00Z', required: 0, playoffs: { required: 12, capacity: 15 } })
+  h.setup()
+  let tree = h.render()
+  assert.equal(dateField(tree, 'schedule-start-date'), undefined)
+  assert.equal(dateField(tree, 'schedule-playoff-start-date').props.minDate, '2026-01-05')
+  assert.equal(playoffToggle(tree).props.checked, true)
+  assert.equal(tree.some((n) => n.props?.id === 'schedule-pace'), false)
+  const help = tree.find((n) => n.type === 'p' && n.props.id === playoffToggle(tree).props['aria-describedby'])
+  assert.match(textOf(nodes(help)), /when all preliminary games are final/)
+  assert.match(textOf(tree), /Manual preliminary games and results stay in place/)
+  assert.doesNotMatch(textOf(tree), /Every division already has its round robin/)
+  tree.find((n) => n.type === 'ToggleGroup' && n.props['aria-label'] === 'Teams in the playoffs').props.onValueChange(['8'])
+  tree.find((n) => n.type === 'label' && nodes(n).includes('Include a third-place game')).props.children[0].props.onCheckedChange(true)
+  tree = h.render()
+  assert.match(textOf(tree), /Boys\s+Playoffs only · top 8/)
+  assert.match(textOf(tree), /Adults\s+Playoffs only · top 4/)
+  await h.preview()
+  assert.equal(h.calls[0][3].playoffTeams, 8)
+  assert.equal(h.calls[0][3].thirdPlace, true)
+  assert.equal(h.calls[0][3].availability.startDate, '2026-01-05')
+  assert.equal(h.calls[0][3].availability.pace, 'compact')
+  tree = h.render()
+  const review = tree.find((n) => n.type === 'section' && n.props['aria-labelledby'] === 'schedule-preview-heading')
+  assert.match(textOf(nodes(review)), /Playoffs only · top 8/)
+  tree.find((n) => n.type === 'Button' && nodes(n).includes('Save schedule')).props.onClick()
+  await new Promise(setImmediate)
+  const payload = h.calls.at(-1)[3]
+  assert.deepEqual(Array.from(payload.divisionIds), ['b', 'a'])
+  assert.deepEqual(Array.from(payload.games, (game) => game.stage), ['quarterfinal', 'semifinal'])
+  assert.equal(payload.games[0].awayTeamId, 'b:seed-8')
+})
+
+test('a manual division shows missing teams even when all playoff controls are unavailable', async () => {
+  const blocked = { ...manual, playoffStage: null, preliminaryReason: 'Existing games.', playoffReason: 'Schedule a preliminary game for Lions before adding playoffs.' }
+  const h = harness(response, { statusDivisions: [blocked] })
+  const tree = h.render()
+  assert.equal(playoffToggle(tree).props.disabled, true)
+  assert.equal(previewButton(tree).props.disabled, true)
+  assert.match(textOf(tree), /Boys\s+Schedule a preliminary game for Lions/)
+  assert.doesNotMatch(textOf(tree), /Every division already has its round robin|Playoffs need a division with at least four teams/)
+  await h.preview()
+  assert.equal(h.calls.length, 0)
+})
+
+test('turning off manual playoffs explains how to enable preview without regenerating preliminaries', async () => {
+  const h = harness(response, { statusDivisions: [manual] })
+  playoffToggle(h.render()).props.onCheckedChange(false)
+  const tree = h.render()
+  assert.equal(previewButton(tree).props.disabled, true)
+  assert.match(textOf(tree), /Turn on playoffs to add a bracket/)
+  playoffToggle(tree).props.onCheckedChange(true)
+  assert.equal(previewButton(h.render()).props.disabled, false)
+})
+
+test('a playoff-only capacity shortfall shows the court slots needed and skipped divisions', async () => {
+  const h = harness(response, { statusDivisions: [manual], lastPreliminaryGameAt: '2026-01-03T16:30:00Z',
+    required: 0, capacity: 0, playoffs: { required: 3, capacity: 2 }, divisions: [
+      { ...manual, roundRobin: false, playoffs: true }, { id: 'c', name: 'Junior', teamCount: 3, reason: 'Playoffs need at least four registered teams.' },
+    ] })
+  h.setup()
+  await h.preview()
+  const dialog = nodes(h.render().find((n) => n.type === 'Dialog'))
+  assert.match(textOf(dialog), /Not enough playoff court time/)
+  assert.match(textOf(dialog), /Games needed\s+3\s+Open court slots\s+2/)
+  assert.match(textOf(dialog), /Junior.*four registered teams/)
+  assert.equal(h.calls.length, 0)
+})
+
+test('a mixed season distinguishes available round-robin slots from a playoff shortfall', async () => {
+  const h = harness(response, { statusDivisions: [manual, { ...readyDivisions[0], id: 'c', name: 'Junior' }],
+    required: 1, capacity: 10, playoffs: { required: 3, capacity: 1 } })
+  h.setup()
+  await h.preview()
+  const dialog = nodes(h.render().find((n) => n.type === 'Dialog'))
+  assert.match(textOf(dialog), /Round robin\s+Games needed\s+1\s+Open court slots\s+10\s+Enough/)
+  assert.match(textOf(dialog), /Playoffs\s+Games needed\s+3\s+Open court slots\s+1\s+2\s+short/)
+  assert.equal(h.calls.length, 0)
 })
 
 test('preview is unavailable when every division has its round robin and playoffs are off', async () => {

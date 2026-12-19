@@ -11,6 +11,7 @@ export function proxy(request: NextRequest) {
     "img-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src 'self'${development ? ' ws: wss:' : ''}`,
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -18,6 +19,10 @@ export function proxy(request: NextRequest) {
     ...(development ? [] : ['upgrade-insecure-requests']),
   ].join('; ')
   const requestHeaders = new Headers(request.headers)
+  // Server layouts don't receive pathname or search params. Overwrite any client-supplied value.
+  const url = request.nextUrl.clone()
+  if (url.searchParams.has('_rsc')) url.searchParams.delete('_rsc')
+  requestHeaders.set('x-shotclock-path', url.pathname + url.search)
   requestHeaders.set('x-nonce', nonce)
   requestHeaders.set('Content-Security-Policy', policy)
   const response = NextResponse.next({ request: { headers: requestHeaders } })

@@ -1,9 +1,20 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { loginUrl } from './organization-navigation.ts'
+import { RateLimitError } from './rate-limit.ts'
+
+export function loginForCurrentPage() {
+  const { pathname, search, hash } = window.location
+  return loginUrl(pathname + search + hash)
+}
 
 export function checkSession(client: QueryClient, fetcher: typeof fetch = fetch): Promise<number> {
   return client.fetchQuery({
     queryKey: ['auth', 'session-status'],
-    queryFn: async () => (await fetcher('/api/auth/me', { cache: 'no-store' })).status,
+    queryFn: async () => {
+      const response = await fetcher('/api/auth/me', { cache: 'no-store' })
+      if (response.status === 429) throw new RateLimitError(response)
+      return response.status
+    },
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -22,6 +33,7 @@ export async function refreshSession(client: QueryClient, fetcher: typeof fetch 
     if (status === 200) return 'restored'
     if (status !== 401) return 'unavailable'
     const response = await fetcher('/api/auth/refresh', { method: 'POST', headers: authHeaders, body: '{}' })
+    if (response.status === 429) throw new RateLimitError(response)
     return response.ok ? 'restored' : response.status === 401 ? 'signed-out' : 'unavailable'
   })
 }
@@ -30,8 +42,10 @@ export async function refreshSession(client: QueryClient, fetcher: typeof fetch 
 export function recheckAccess(client: QueryClient) {
   return client.refetchQueries({
     type: 'active',
-    predicate: ({ queryKey: [root, path] }) => root === 'league' && typeof path === 'string' &&
-      (path === 'organizations' || path === 'organizations?archived=true' || path === 'scorekeeping/games' || /^games\/[^/]+\/live$/.test(path)),
+    predicate: ({ queryKey: [root, path] }) =>
+      (root === 'privacy' && path === 'acceptance') ||
+      (root === 'league' && typeof path === 'string' &&
+        (path === 'organizations' || path === 'organizations?archived=true' || path === 'scorekeeping/games' || /^games\/[^/]+\/live$/.test(path))),
   }, { cancelRefetch: false })
 }
 
@@ -46,7 +60,7 @@ export async function withSession(client: QueryClient, send: () => Promise<Respo
   }
   if (response.status === 401) {
     client.clear()
-    window.location.replace('/login')
+    window.location.replace(loginForCurrentPage())
   }
   return response
 }

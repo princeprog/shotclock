@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDownIcon, ChevronRightIcon, ListOrderedIcon, ClipboardListIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { redirect } from 'next/navigation'
-import { ClockPanel } from '@/components/clock-console'
+import { ClockPanel, type TimeoutControl, type TimeoutPreview } from '@/components/clock-console'
 import { VenueDisplays } from '@/components/venue-displays'
 import { useLiveUpdates } from '@/lib/use-venue-clock'
 import { clockKey, clockTime, playTime, readCommands } from '@/lib/clock-queue'
@@ -30,7 +30,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { liveAccessDenied } from '@/lib/live-outbox'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
-import { deviceId, describePlay, isCurrentScorer, fouledOut, periodLabel, withPending, type LivePlay, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
+import { deviceId, describePlay, isCurrentScorer, fouledOut, isRepeatTap, periodLabel, playTap, undoQueuedPlay, withPending, type LivePlay, type OutboxItem, type PlayKind, type PlayTap } from '@/lib/live-scoring'
 import { useLiveOutbox } from '@/lib/use-live-outbox'
 
 const noSubscription = () => () => {}
@@ -52,6 +52,10 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const [keepSelected, setKeepSelected] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [freshPlayId, setFreshPlayId] = useState<string | null>(null)
+  const lastTap = useRef<PlayTap | null>(null)
+  const timeoutControl = useRef<TimeoutControl>(null)
+  const [preview, setPreview] = useState<TimeoutPreview | null>(null)
+  const requested = useRef<string | null>(null)
   const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | 'recover' | 'cancel' | null>(null)
   const [reviewedPeriod, setReviewedPeriod] = useState<number | null>(null)
   const [boxOpen, setBoxOpen] = useState(false)
@@ -65,7 +69,20 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   useLiveUpdates(gameId,userId,saved?.status==='live')
   const isScorer = isCurrentScorer(saved, gameId, userId, device)
   const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy, rejected, dismissRejected } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
-  const view = saved ? withPending(saved, outbox) : null
+  const scored = saved ? withPending(saved, outbox) : null
+  const clock = scored?.timing && preview?.version === scored.version ? preview : null
+  const view = scored && clock && (clock.home || clock.away) ? {
+    ...scored, home: { ...scored.home, timeouts: scored.home.timeouts + clock.home },
+    away: { ...scored.away, timeouts: scored.away.timeouts + clock.away },
+  } : scored
+  const solo = isScorer && view?.permissions?.clock !== false && view?.timing?.operator?.userId === userId && view.timing.operator.deviceId === device
+
+  useEffect(() => {
+    const link = saved?.linkedTimeout
+    if (isScorer && link?.status === 'cancelled' && requested.current === link.id)
+      toast.info('Timeout request cancelled. No timeout was charged.', { id: 'timeout-cancelled' })
+    requested.current = link?.status === 'pending' ? link.id : null
+  }, [saved?.linkedTimeout, isScorer])
 
   useEffect(() => {
     // Keep scores visible when the main scoreboard scrolls away.
@@ -100,6 +117,17 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     if (!fresh.isSuccess || !recoverLegacy()) toast.error('Couldn’t recover changes. Check scoring access and device storage, then try again.')
   }
   function enqueue(item: OutboxItem) { setOutbox((current) => [...current, item]) }
+  function requestTimeout(details: { action: 'requestTimeout'; seasonTeamId: string } | { action: 'withdrawTimeout'; timeoutId: string }) {
+    if (!isScorer || !view?.timing || !view.scorer?.claimId) return
+    if (details.action === 'withdrawTimeout') {
+      requested.current = null
+      lastTap.current = null
+    } else toast.dismiss('timeout-cancelled')
+    enqueue({ type: 'timeoutRequest', command: {
+      ...details, deviceId: device, commandId: crypto.randomUUID(), scorerClaimId: view.scorer.claimId,
+      period: view.period, epoch: view.timing.epoch, revision: view.timing.revision, at: clockTime(view),
+    } })
+  }
   function record(kind: PlayKind, points?: number, teamId?: string) {
     if (!view || !isScorer) return
     const team = teamId ?? selected?.teamId
@@ -107,15 +135,27 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     // A fouled-out player gets no more plays; the pad is disabled, and this guards against a stale tap.
     const player = kind === 'timeout' ? undefined : [...view.home.players, ...view.away.players].find((item) => item.rosterId === selected?.rosterId)
     if (kind !== 'timeout' && (!player || fouledOut(player) || player.participation === 'dnp')) return
+    const tap = playTap({ kind, points, rosterId: player?.rosterId, seasonTeamId: team, period: view.period })
+    if (isRepeatTap(lastTap.current, tap)) return
+    lastTap.current = tap
+    if (kind === 'timeout' && view.timing) {
+      if (view.linkedTimeout?.status === 'pending' || clock?.active) return
+      if (!solo) return requestTimeout({ action: 'requestTimeout', seasonTeamId: team })
+      const charged = timeoutControl.current?.charge(team)
+      if (charged) setFreshPlayId(charged)
+      else toast.error('Check clock control on this tab before charging a timeout.')
+      return
+    }
     const id = crypto.randomUUID()
     setFreshPlayId(id)
     enqueue({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(kind !== 'timeout' && selected ? { rosterId: selected.rosterId } : {}), period: view.period, clockMs: playTime(view,userId,device), recordedAt: new Date().toISOString() } })
     if (!keepSelected && kind !== 'timeout') setSelected(null)
   }
-  // An unsent play is simply removed from the queue; a sent one is undone on the server.
+  // Retain an offline appearance even if we undo the player's only play.
   function undo(play: LivePlay) {
+    lastTap.current = null
     const index = outbox.findIndex((item) => item.type === 'play' && item.play.id === play.id)
-    if (index >= inFlight.current && index !== -1) setOutbox((current) => current.filter((item) => !(item.type === 'play' && item.play.id === play.id)))
+    if (index >= inFlight.current && index !== -1 && !saved?.plays.some((item) => item.id === play.id)) setOutbox((current) => undoQueuedPlay(current, play.id))
     else enqueue({ type: 'void', eventId: play.id, previous: play, sourceVersion: view?.version })
   }
   if (snapshot?.permissions?.score === false) redirect('/scorekeeping?access=changed')
@@ -124,15 +164,19 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
 
   const label = periodLabel(view.period, view.format.periodCount)
   const transition = periodTransition(view.period, view.format.periodCount, view.home.score, view.away.score)
-  const busy = direct.isPending || outbox.length > 0 || !online
+  const busy = direct.isPending || outbox.length > 0 || !!clock?.unsynced || !online
   const isLive = view.status === 'live'
   const canRecord = isScorer && !direct.isPending
+  const pendingTimeout = view.linkedTimeout?.status === 'pending' ? view.linkedTimeout.id : null
+  const timeoutLabel = !view.timing ? 'Timeout' : clock?.active ? 'Timeout active' : !solo ? 'Request timeout' : clock?.timer ? 'Link timeout' : 'Start timeout'
   // The scorer can undo a start while nothing is recorded; discarding recorded plays is the owner's call.
   const recordedPlays = view.recordedPlays ?? 0
   const canCancel = isLive && (view.role === 'owner' || (isScorer && recordedPlays === 0))
   const reviewBlocked = !isScorer ? 'Scoring moved to another device. Close this review and take over to continue.'
     : reviewedPeriod !== view.period ? 'The period changed. Close this review and check the current scoreboard.'
     : !online ? 'Reconnect before ending the period.'
+    : pendingTimeout ? 'Confirm or withdraw the timeout request before continuing.'
+    : clock?.unsynced ? 'Wait for the clock to sync.' : clock?.timer ? 'End the timeout before continuing.'
     : outbox.length ? `Saving ${outbox.length} changes. Wait for all statistics to sync.`
     : live.isError ? 'Refresh the game before continuing.' : null
   function confirmPeriod(){
@@ -157,11 +201,11 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
           <Link href="/scorekeeping" className="inline-flex min-h-11 items-center text-sm font-medium text-muted-foreground hover:text-foreground">Games</Link>
           <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
         </nav>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_8rem]">
           <h1 className="text-base leading-tight font-semibold tracking-tight break-words">{view.home.name} vs {view.away.name}</h1>
           <p className="hidden text-sm text-muted-foreground md:block">{context}</p>
         </div>
-        <LiveConnectionStatus online={online} pending={outbox.length} failed={live.isError || !!syncProblem}
+        <LiveConnectionStatus online={online} pending={outbox.length + (clock?.unsynced ?? 0)} failed={live.isError || !!syncProblem}
           receivedAt={saved.receipt?.receivedAt} />
         {isLive && view.timingAvailable && view.permissions?.displays !== false && <VenueDisplays gameId={gameId}/>}
         {isLive && <Button variant="outline" className="min-h-11 px-3" onClick={() => setBoxOpen(true)}><ListOrderedIcon aria-hidden="true" data-icon="inline-start" />Box score</Button>}
@@ -169,7 +213,9 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
       </div>
     </header>
     <div className="mx-auto flex w-full max-w-[88rem] flex-col gap-4 px-3 py-4 sm:px-6 lg:gap-5 lg:px-8 lg:py-5">
-    {isLive && view.timing && <ClockPanel game={view} user={userId} device={device} compact/>}
+    {isLive && view.timing && <ClockPanel game={view} user={userId} device={device} compact
+      timeoutControl={timeoutControl} onTimeoutPreview={setPreview}
+      onWithdraw={pendingTimeout && canRecord ? () => requestTimeout({ action: 'withdrawTimeout', timeoutId: pendingTimeout }) : undefined} />}
     {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
     {rejected.length > 0 && <Alert variant="destructive">
       <AlertTitle>{rejected.length === 1 ? 'This play wasn’t saved' : `These ${rejected.length} plays weren’t saved`}</AlertTitle>
@@ -225,7 +271,8 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
         <h2 className="text-sm font-semibold">Player statistics</h2>
         <label htmlFor="keep-player" className="flex min-h-12 cursor-pointer items-center gap-3 text-sm"><Switch id="keep-player" checked={keepSelected} onCheckedChange={setKeepSelected} />Keep selection</label>
       </div>}
-      <ScoringWorkspace view={view} selected={selected} disabled={!canRecord} readOnly={!isScorer} canUndo={canRecord} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record} onUndo={undo}
+      <ScoringWorkspace view={view} selected={dialog ? null : selected} disabled={!canRecord} readOnly={!isScorer} canUndo={canRecord} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record} onUndo={undo}
+        timeoutLabel={timeoutLabel} timeoutDisabled={!!pendingTimeout || !!clock?.active || (!!view.timing && !view.scorer?.claimId)}
         onParticipation={(rosterId, status) => { if (isScorer) enqueue({ type: 'participation', rosterId, status }) }}
         onTimeout={isScorer ? (teamId) => record('timeout', undefined, teamId) : undefined} />
       <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="rounded-xl border bg-card">
@@ -239,10 +286,10 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     </>}
     {view.status === 'completed' && <>
       <FinalBoxScore view={view} />
-      <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="rounded-xl border bg-card">
+      {view.live && !view.forfeit && <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="rounded-xl border bg-card">
         <CollapsibleTrigger render={<Button variant="ghost" className="min-h-12 w-full justify-between px-4" />}>Play and correction history<ChevronDownIcon data-icon="inline-end" /></CollapsibleTrigger>
         <CollapsibleContent className="border-t p-4"><PlayHistory view={view} enabled={historyOpen} canEdit={false} onCorrect={enqueue} onUndo={undo} /></CollapsibleContent>
-      </Collapsible>
+      </Collapsible>}
     </>}
     </div>
 

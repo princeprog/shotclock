@@ -2,13 +2,19 @@ type SelectionStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const key = 'shotclock:selected-organization'
 const eventName = 'shotclock:organization-change'
 
-export type Organization = { id: string; name: string; suspended_at: string | null }
+export type Organization = {
+  id: string
+  name: string
+  suspended_at: string | null
+  role: 'owner' | 'admin'
+  capabilities: { manageStaff: boolean; publish: boolean; deletePermanently: boolean; renameOrganization: boolean }
+}
 
 export function hasOfficialAssignment(leagues: { role: string }[]) {
   return leagues.some(({ role }) => role === 'scorekeeper' || role === 'statistician' || role === 'timekeeper')
 }
 
-export function organizationAccess(organizations: Organization[], scorekeeping?: { leagues: { role: string }[]; suspendedCount: number }) {
+export function organizationAccess<T extends Pick<Organization, 'id' | 'name' | 'suspended_at'>>(organizations: T[], scorekeeping?: { leagues: { role: string }[]; suspendedCount: number }) {
   const active = organizations.filter((item) => item.suspended_at == null)
   const restricted = active.length < organizations.length || (scorekeeping?.suspendedCount ?? 0) > 0
   const assigned = scorekeeping && hasOfficialAssignment(scorekeeping.leagues)

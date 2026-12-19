@@ -1,8 +1,8 @@
 export const officialRoles = ['scorekeeper', 'statistician', 'timekeeper'] as const
 export type OfficialRole = typeof officialRoles[number]
-export type LeagueRole = OfficialRole | 'owner'
+export type LeagueRole = OfficialRole | 'owner' | 'admin'
 export type GamePermissions = { score: boolean; clock: boolean; displays: boolean; reopen: boolean }
-export const roleLabel = { owner: 'Owner', scorekeeper: 'Scorekeeper', statistician: 'Statistician', timekeeper: 'Timekeeper' }
+export const roleLabel = { owner: 'Owner', admin: 'Admin', scorekeeper: 'Scorekeeper', statistician: 'Statistician', timekeeper: 'Timekeeper' }
 export const roleDescription = {
   scorekeeper: 'Manage scoring, player statistics, clocks and spectator displays.',
   statistician: 'Start games, record player stats, advance periods and finalize scores.',

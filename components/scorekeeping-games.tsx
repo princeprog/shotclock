@@ -180,7 +180,7 @@ export function ScorekeepingGames({ accessChanged = false }: { accessChanged?: b
   const current = data.isFetchedAfterMount && data.isSuccess ? data.data : undefined
   const leagues = current?.leagues ?? []
   const games = current?.games ?? []
-  const owns = leagues.some((league) => league.role === 'owner')
+  const canManageLeagues = leagues.some(({ role }) => role === 'owner' || role === 'admin')
   const showLeague = leagues.length > 1
   const query = search.trim().toLocaleLowerCase()
   const visible = games.filter((game) => (!division || game.division_id === division) && (!query || `${game.home_name} ${game.away_name}`.toLocaleLowerCase().includes(query)))
@@ -201,7 +201,7 @@ export function ScorekeepingGames({ accessChanged = false }: { accessChanged?: b
         <p className="text-sm text-muted-foreground">Choose a game to open your assigned controls.</p>
         {leagues.length > 0 && <ul aria-label="Your leagues" className="flex flex-wrap gap-1.5">{leagues.map((league) => <li key={league.id}><Badge variant="outline" className="font-normal">{league.name}<span className="text-muted-foreground">· {roleLabel[league.role]}</span></Badge></li>)}</ul>}
       </div>
-      {(owns || (current && !leagues.length && (accessChanged || !!current.suspendedCount))) && <Button variant="outline" nativeButton={false} render={<Link href="/organizations" />}>{owns ? 'Manage leagues' : 'Organizations'}<ArrowRightIcon data-icon="inline-end" /></Button>}
+      {(canManageLeagues || (current && !leagues.length && (accessChanged || !!current.suspendedCount))) && <Button variant="outline" nativeButton={false} render={<Link href="/organizations" />}>{canManageLeagues ? 'Manage leagues' : 'Organizations'}<ArrowRightIcon data-icon="inline-end" /></Button>}
     </div>
 
     {accessChanged && <Alert><AlertTitle>Game access changed</AlertTitle><AlertDescription>Open a game using the controls available for your role. Unsent changes remain on this device.</AlertDescription></Alert>}
@@ -213,7 +213,7 @@ export function ScorekeepingGames({ accessChanged = false }: { accessChanged?: b
         <EmptyTitle><h2>You don’t keep score for any league yet</h2></EmptyTitle>
         <EmptyDescription>Ask a league owner to invite you. You can also <Link className="underline" href="/organizations">check your organization access</Link>.</EmptyDescription>
       </EmptyHeader></Empty></CardContent></Card>
-      : !games.length ? <EmptyState title="No upcoming games" description="Games appear here once an active season has a schedule." action={owns ? <Button nativeButton={false} render={<Link href="/organizations" />}>Manage leagues</Button> : undefined} />
+      : !games.length ? <EmptyState title="No upcoming games" description="Games appear here once an active season has a schedule." action={canManageLeagues ? <Button nativeButton={false} render={<Link href="/organizations" />}>Manage leagues</Button> : undefined} />
       : <>
         <Summary live={games.filter((game) => game.status === 'live').length} today={todayCount} next={games.find((game) => game.status === 'scheduled')} />
         <div className="flex flex-col gap-2 sm:flex-row">

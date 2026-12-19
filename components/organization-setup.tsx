@@ -1,5 +1,6 @@
 'use client'
 
+import { LegalLinks } from '@/components/legal-links'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -117,6 +118,7 @@ function Shell({ title = 'Set up your organization', description, action, childr
       {action}
     </div>
     {children}
+    <LegalLinks organizer />
   </main>
 }
 

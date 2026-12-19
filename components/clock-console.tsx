@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,11 +33,18 @@ import { clockIndicators, clockText } from "@/lib/clock-queue";
 import { useLiveUpdates, useVenueClock } from "@/lib/use-venue-clock";
 import type { Action } from "@/lib/timers";
 
+export type TimeoutPreview = {
+  version: number; home: number; away: number; active: boolean; timer: boolean; unsynced: number;
+};
+export type TimeoutControl = { charge: (teamId: string) => string | false };
 type PanelProps = {
   game: LiveView;
   user: string;
   device: string;
   compact?: boolean;
+  timeoutControl?: Ref<TimeoutControl>;
+  onTimeoutPreview?: (value: TimeoutPreview) => void;
+  onWithdraw?: () => void;
   /** Full console only: page links for the top bar and a connection banner shown under it. */
   links?: ReactNode;
   banner?: ReactNode;
@@ -261,12 +268,26 @@ function PendingClockStatus({
   return slow ? count + " pending" : ownership;
 }
 
-export function ClockPanel({ game, user, device, compact, links, banner }: PanelProps) {
+export function ClockPanel({ game, user, device, compact, links, banner, timeoutControl, onTimeoutPreview, onWithdraw }: PanelProps) {
   const c = useVenueClock(game, user, device);
   const { state, current, mine, running, send } = c;
   const shot = state.shot;
   const timeout = !!current.timeout;
   const active = mine && !c.blocked && !c.busy;
+  const linked = c.linkedTimeout;
+  const pending = linked?.status === "pending";
+  const charged = linked?.status === "active" && timeout;
+  const team = linked && game[linked.side].name;
+  const { home, away } = c.charges;
+  const unsynced = c.pending;
+  // The clock queue has one writer. Let the roster buttons submit to it without
+  // re-rendering both rosters on every tick or writing a second statistics play.
+  useImperativeHandle(timeoutControl, () => ({
+    charge: (teamId: string) => send("chargeTimeout", undefined, teamId),
+  }));
+  useEffect(() => {
+    onTimeoutPreview?.({ version: game.version, home, away, active: charged, timer: timeout, unsynced });
+  }, [onTimeoutPreview, game.version, home, away, charged, timeout, unsynced]);
   const indicators = clockIndicators(state, current);
   const canStart = !timeout && !!current.game;
   const toggle = () => send(running ? "pause" : "start");
@@ -304,7 +325,7 @@ export function ClockPanel({ game, user, device, compact, links, banner }: Panel
             ? "holdShot"
             : "resumeShot"
           : undefined,
-      t: timeout ? undefined : "timeout",
+      t: timeout || pending ? undefined : "timeout",
       b: c.sound ? "buzz" : undefined,
       arrowleft: "home",
       arrowright: "away",
@@ -432,6 +453,21 @@ export function ClockPanel({ game, user, device, compact, links, banner }: Panel
       </Button>
     </>
   );
+  const timeoutName = (
+    <span role="status" className="min-w-0 wrap-anywhere">
+      {pending ? `${team} requested a timeout` : charged ? `${team} timeout` : null}
+    </span>
+  );
+  const decision = pending && active && (
+    <>
+      <Button type="button" className={compact ? compactAction : styles.timeoutButton} onClick={() => send("confirmTimeout")}>
+        {timeout ? "Confirm & link" : "Confirm & start"}
+      </Button>
+      <Button type="button" variant="outline" className={compact ? compactAction : styles.quiet} onClick={() => send("declineTimeout")}>
+        Decline
+      </Button>
+    </>
+  );
   if (compact)
     return (
       <section
@@ -499,6 +535,19 @@ export function ClockPanel({ game, user, device, compact, links, banner }: Panel
             Clock control
           </Button>
         </div>}
+        {(timeout || pending) && (
+          <div className="flex w-full flex-wrap items-center justify-center gap-2 border-t pt-2 text-sm font-medium">
+            {timeoutName}
+            {decision}
+            {pending && onWithdraw && <Button type="button" variant="outline" className={compactAction} onClick={onWithdraw}>Withdraw request</Button>}
+            {timeout && active && !pending && <>
+              <Button type="button" variant="outline" className={compactAction} onClick={() => send(state.timeout?.since == null ? "resumeTimeout" : "holdTimeout")}>
+                {state.timeout?.since == null ? "Resume timeout" : "Pause timeout"}
+              </Button>
+              <Button type="button" variant="outline" className={compactAction} onClick={() => send("cancelTimeout")}>End timeout</Button>
+            </>}
+          </div>
+        )}
         {alerts}
       </section>
     );
@@ -564,7 +613,7 @@ export function ClockPanel({ game, user, device, compact, links, banner }: Panel
               <span className={styles.side}>{side}</span>
               <h2>{game[side].name}</h2>
               <p>
-                Fouls {game[side].teamFouls} · Timeouts used {game[side].timeouts}
+                Fouls {game[side].teamFouls} · Timeouts used {game[side].timeouts + c.charges[side]}
               </p>
             </div>
             <strong className={styles.score} aria-label={game[side].name + " score " + game[side].score}>
@@ -653,16 +702,17 @@ export function ClockPanel({ game, user, device, compact, links, banner }: Panel
         )}
       </div>
       <div className={styles.lower}>
-        <section className={styles.panel} data-active={timeout || undefined} aria-label="Timeout">
+        <section className={styles.panel} data-active={timeout || pending || undefined} aria-label="Timeout">
           <div className={styles.panelHead}>
-            <span>Timeout</span>
+            {pending || charged ? timeoutName : <span>Timeout</span>}
             {timeout && pill(state.timeout?.since ? "Running" : "Paused")}
           </div>
-          <div className={styles.timeoutRow}>
+          <div className={styles.timeoutRow} data-request={pending || undefined}>
             <strong role="timer" aria-label="Timeout" className={styles.timeoutDigits}>
               {clockText(current.timeout || state.timeoutMs)}
             </strong>
-            {active && (
+            {decision}
+            {active && !pending && (
               <Button
                 className={styles.timeoutButton}
                 aria-keyshortcuts={timeout ? undefined : "T"}
@@ -684,7 +734,7 @@ export function ClockPanel({ game, user, device, compact, links, banner }: Panel
                 {!timeout && <kbd aria-hidden="true">T</kbd>}
               </Button>
             )}
-            {active && timeout && (
+            {active && timeout && !pending && (
               <>
                 <Button
                   variant="outline"

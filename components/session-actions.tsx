@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { RestoringSession } from '@/components/restoring-session'
-import { refreshSession } from '@/lib/client-session'
+import { loginForCurrentPage, refreshSession } from '@/lib/client-session'
+import { RateLimitError } from '@/lib/rate-limit'
 import { publishSessionChange } from '@/lib/league-cache'
 import { useAppDispatch } from '@/lib/store-hooks'
 import { resetUi } from '@/lib/ui-slice'
@@ -23,9 +24,9 @@ export function RestoreSession() {
     refreshSession(queryClient).then((result) => {
       if (!active) return
       if (result === 'restored') { queryClient.clear(); router.refresh() }
-      else if (result === 'signed-out') router.replace('/login')
+      else if (result === 'signed-out') router.replace(loginForCurrentPage())
       else setError('The service is unavailable. Please try again.')
-    }, () => { if (active) setError('The service is unavailable. Please try again.') })
+    }, (reason) => { if (active) setError(reason instanceof RateLimitError ? reason.message : 'The service is unavailable. Please try again.') })
     return () => { active = false }
   }, [queryClient, router])
   return <main className="flex min-h-svh items-center justify-center p-6">{error ? <div role="alert" className="flex flex-col items-center gap-4 text-center"><p>{error}</p><Button onClick={() => window.location.reload()}>Try again</Button></div> : <RestoringSession />}</main>
@@ -36,15 +37,21 @@ export function ResumeSession({ children }: { children: ReactNode }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const [signIn, setSignIn] = useState(false)
+  const [error, setError] = useState('')
   useEffect(() => {
     let active = true
     refreshSession(queryClient).then((result) => {
       if (!active) return
       if (result === 'restored') { queryClient.clear(); router.replace(pathAfterSignIn()); router.refresh() } else setSignIn(true)
-    }, () => { if (active) setSignIn(true) })
+    }, (reason) => {
+      if (!active) return
+      if (reason instanceof RateLimitError) setError(reason.message)
+      setSignIn(true)
+    })
     return () => { active = false }
   }, [queryClient, router])
-  return signIn ? children : <RestoringSession size="inline" />
+  if (!signIn) return <RestoringSession size="inline" />
+  return <>{error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}{children}</>
 }
 
 export function useSignOut(destination = '/login') {

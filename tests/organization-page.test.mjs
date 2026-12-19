@@ -12,7 +12,7 @@ test('the organization picker redirects unauthenticated visitors to sign in', { 
 test('direct entry to each workspace page requires a session', { skip: !base }, async () => {
   for (const path of [
     '/', '/account', '/setup', '/setup?step=venues', '/manage/leagues', '/manage/seasons', '/manage/divisions',
-    '/manage/teams?search=hawks', '/manage/venues', '/manage/games', '/manage/standings',
+    '/manage/teams?search=hawks', '/manage/venues', '/manage/games', '/manage/standings', '/manage/player-stats',
     '/manage/games/generate', '/manage/games/generate?returnTo=/setup', '/manage/officials', '/manage/rosters/11111111-1111-4111-8111-111111111111',
   ]) {
     const response = await fetch(new URL(path, base), { redirect: 'manual' })

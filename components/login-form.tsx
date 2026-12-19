@@ -1,5 +1,6 @@
 'use client'
 
+import { LegalLinks } from '@/components/legal-links'
 import { AccessLink } from '@/components/app-providers'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -13,6 +14,7 @@ import { useAppDispatch } from '@/lib/store-hooks'
 import { resetUi } from '@/lib/ui-slice'
 import { clearOrganizationSelection } from '@/lib/organization-selection'
 import { pathAfterSignIn } from '@/lib/pending-invitation'
+import { rateLimitMessage, retryAfterSeconds } from '@/lib/rate-limit'
 
 type Mode = 'login' | 'forgot-password' | 'resend-verification' | 'reset-password' | 'verify-email' | 'confirm-email'
 const tokenModes: Mode[] = ['verify-email', 'reset-password', 'confirm-email']
@@ -51,7 +53,11 @@ export function LoginForm({ mode = 'login', inviteOnly = false }: { mode?: Mode;
     try {
       const response = await fetch(`/api/auth/${mode === 'confirm-email' ? 'confirm-email-change' : mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'Shotclock' }, body: JSON.stringify(body) })
       if (!response.ok) {
-        const message = response.status === 429 ? 'Too many attempts. Please try again later.' : response.status >= 500 ? 'The service is unavailable. Please try again.' : mode === 'login' ? 'Unable to sign in. Check your credentials and verify your email.' : 'Unable to complete this request. Please check your details and try again.'
+        if (response.status === 429) {
+          setError(rateLimitMessage(retryAfterSeconds(response)))
+          return
+        }
+        const message = response.status >= 500 ? 'The service is unavailable. Please try again.' : mode === 'login' ? 'Unable to sign in. Check your credentials and verify your email.' : 'Unable to complete this request. Please check your details and try again.'
         const detail = mode === 'confirm-email' && response.status < 500 ? (await response.json().catch(() => ({})) as { error?: string }).error : undefined
         setError(detail || message)
       } else if (mode === 'login') {
@@ -85,6 +91,7 @@ export function LoginForm({ mode = 'login', inviteOnly = false }: { mode?: Mode;
           <Button type="submit" disabled={pending || (tokenModes.includes(mode) && !token)}>{pending ? 'Please wait…' : copy[mode].button}</Button>
         </>}
         <FieldDescription className="text-center">{mode === 'login' ? <AccessLink /> : <Link href="/login">Back to sign in</Link>}</FieldDescription>
+        <LegalLinks />
       </FieldGroup>
     </form>
   )

@@ -1,5 +1,6 @@
 'use client'
 
+import { LegalLinks } from '@/components/legal-links'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { AccessLink } from '@/components/app-providers'
 import { useRouter } from 'next/navigation'
@@ -121,6 +122,9 @@ export function AccountSettings() {
       <Button variant="outline" className="w-fit" disabled={others.isPending} onClick={() => others.mutate()}>{others.isPending ? 'Signing out…' : 'Sign out of other devices'}</Button>
     </Section>
 
+    <Section title="Privacy and terms" description="Review the current policies, request a correction or ask us to remove your information.">
+      <LegalLinks organizer account />
+    </Section>
     <Section title="Delete account" description="This permanently removes your sign-in. It can’t be undone." tone="danger">
       {!ownershipKnown ? <Skeleton className="h-9 w-48" /> : ownedOrganizations > 0 ? <div className="flex flex-col items-start gap-3 text-sm"><p className="text-muted-foreground">Transfer ownership of {ownedOrganizations === 1 ? 'your organization' : 'all your organizations'}, including any archived ones, before deleting your account.</p><AccessLink support /></div>
         : <form className="flex flex-col gap-4 sm:flex-row sm:items-end" onSubmit={(event) => { event.preventDefault(); removeAccount.mutate(deletePassword) }}>

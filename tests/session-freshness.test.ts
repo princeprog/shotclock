@@ -1,22 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { IDLE_LIMIT_MS, isWorkspaceStale } from '../lib/session-freshness.ts'
+import { workspaceEntry } from '../lib/session-freshness.ts'
 
-const now = 1_800_000_000_000
+const first = { id: 'a', suspended_at: null }
+const second = { id: 'b', suspended_at: null }
+const suspended = { id: 'c', suspended_at: '2026-12-01' }
 
-test('a reload while active keeps the current workspace', () => {
-  assert.equal(isWorkspaceStale({ now, lastActivity: now - 60_000, firstCheck: true, navigationType: 'reload' }), false)
-  assert.equal(isWorkspaceStale({ now, lastActivity: now - 60_000, firstCheck: false }), false)
+test('a valid selection survives idle periods, reloads and newly opened tabs', () => {
+  for (const [selected, stored] of [['b', ''], ['', 'b'], ['b', 'a']]) {
+    assert.deepEqual(workspaceEntry([first, second], selected, stored), { kind: 'keep', organization: second })
+  }
 })
 
-test('a fresh visit, such as a new or reopened tab, asks for an organization', () => {
-  assert.equal(isWorkspaceStale({ now, lastActivity: now - 60_000, firstCheck: true, navigationType: 'navigate' }), true)
-  assert.equal(isWorkspaceStale({ now, lastActivity: now - 60_000, firstCheck: true, navigationType: 'back_forward' }), true)
-  assert.equal(isWorkspaceStale({ now, lastActivity: 0, firstCheck: false }), true)
+test('a tab with no preference enters the sole active organization in place', () => {
+  assert.deepEqual(workspaceEntry([suspended, first], '', ''), { kind: 'select', organization: first })
+  assert.equal(workspaceEntry([first, second], '', '').kind, 'choose')
+  assert.equal(workspaceEntry([suspended], '', '').kind, 'choose')
+  assert.equal(workspaceEntry([], '', '').kind, 'choose')
 })
 
-test('returning after the idle limit asks for an organization, even after a reload', () => {
-  assert.equal(isWorkspaceStale({ now, lastActivity: now - IDLE_LIMIT_MS - 1, firstCheck: false }), true)
-  assert.equal(isWorkspaceStale({ now, lastActivity: now - IDLE_LIMIT_MS - 1, firstCheck: true, navigationType: 'reload' }), true)
-  assert.equal(isWorkspaceStale({ now, lastActivity: now - IDLE_LIMIT_MS, firstCheck: false }), false)
+test('revocation and suspension never silently switch an active workspace to another organization', () => {
+  assert.equal(workspaceEntry([first], 'b', 'a').kind, 'revoked')
+  assert.equal(workspaceEntry([first, suspended], '', 'c').kind, 'revoked')
 })

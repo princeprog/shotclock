@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deviceId, isCurrentScorer, legacyOutboxCount, recoverLegacyOutbox, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
+import { deviceId, isCurrentScorer, isRepeatTap, legacyOutboxCount, recoverLegacyOutbox, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, undoQueuedPlay, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
+import { unmarkedPlayers } from '../lib/period-review.ts'
+import { initialTimers } from '../lib/timers.ts'
 
 function memoryStorage() {
   const values = new Map<string, string>()
@@ -15,6 +17,38 @@ const state: LiveState = {
   periodScores: [], finalScore: null, bestPlayer: null, plays: [{ id: 'p1', sequence: 5, kind: 'points', points: 3, seasonTeamId: 'h', rosterId: 'h1', player: 'Ana Cruz', period: 2, clockMs: 310000, voided: false }], scorer: null, live: true,
 }
 const play = (id: string, kind: 'points' | 'foul' | 'timeout', team: string, rosterId?: string, points?: number): OutboxItem => ({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(rosterId ? { rosterId } : {}), period: 2, clockMs: 290000, recordedAt: '2026-11-22T00:00:01.000Z' } })
+
+test('overtimes share the final regulation foul count through queued plays and undo', () => {
+  const overtime = { ...state, period: 4, format: { ...state.format, periodCount: 2 } }
+  const view = withPending(overtime, [play('q2', 'foul', 'h', 'h1')])
+  assert.equal(view.home.teamFouls, 2)
+  assert.equal(view.away.inBonus, true)
+  const undone = withPending(view, [{ type: 'void', eventId: 'q2' }])
+  assert.equal(undone.home.teamFouls, 1)
+  assert.equal(undone.away.inBonus, false)
+  assert.equal(withPending({ ...state, period: 3 }, [play('q2', 'foul', 'h', 'h1')]).home.teamFouls, 1)
+})
+
+test('the 300 ms guard suppresses only repeated taps on the same statistic', () => {
+  const tap = { kind: 'points' as const, period: 1, points: 2, rosterId: 'h1', seasonTeamId: 'h', at: 1000 }
+  assert.equal(isRepeatTap(null, tap), false)
+  assert.equal(isRepeatTap(tap, { ...tap, at: 1299 }), true)
+  assert.equal(isRepeatTap(tap, { ...tap, at: 1300 }), false)
+  for (const change of [{ points: 1 }, { kind: 'foul' as const }, { rosterId: 'h2' }, { seasonTeamId: 'a' }, { period: 2 }])
+    assert.equal(isRepeatTap(tap, { ...tap, ...change }), false)
+})
+
+test('offline undo keeps the appearance and the final reminder omits DNP and played players', () => {
+  const last = { ...state, period: 4 }
+  const items = [play('one', 'foul', 'h', 'h1'), play('team', 'timeout', 'a')]
+  const queue = undoQueuedPlay(undoQueuedPlay(items, 'one'), 'team')
+  assert.deepEqual(queue, [{ type: 'participation', rosterId: 'h1', status: 'played' }])
+  assert.equal(items[0].type, 'play')
+  assert.deepEqual(unmarkedPlayers(state), [])
+  assert.deepEqual(unmarkedPlayers({ ...last, away: { ...last.away, score: last.home.score } }), [])
+  assert.deepEqual(unmarkedPlayers(withPending(last, queue)).map((group) => group.team), ['Away'])
+  assert.deepEqual(unmarkedPlayers(withPending(last, [...queue, { type: 'participation', rosterId: 'a1', status: 'dnp' }])), [])
+})
 
 test('queued plays update the score, fouls, bonus and recent plays', () => {
   const view = withPending(state, [play('q1', 'points', 'a', 'a1', 2), play('q2', 'foul', 'h', 'h1'), play('q3', 'timeout', 'a')])
@@ -68,6 +102,28 @@ test('the queues and device ID survive a reload', () => {
   assert.deepEqual(readOutbox('g', 'alice', storage), [])
   const id = deviceId(storage, () => '11111111-1111-4111-8111-111111111111')
   assert.equal(deviceId(storage, () => 'other'), id)
+})
+
+test('offline scorer requests reserve a timeout without charging or controlling the clock', () => {
+  const timing = { ...initialTimers(600000, 60), operatorOffline: false, serverNow: 1000, epoch: 3, revision: 5, operator: null, changedAt: 0 }
+  const game = { ...state, timing, scorer: { userId: 'alice', deviceId: 'A', name: 'Alice', claimId: 'claim' } }
+  const command = { action: 'requestTimeout' as const, deviceId: 'A', commandId: 'ask', period: 2, epoch: 3, revision: 5, scorerClaimId: 'claim', at: 1001, seasonTeamId: 'h' }
+  const ask: OutboxItem = { type: 'timeoutRequest', command }
+  const storage = memoryStorage()
+  saveOutbox('g', 'alice', [ask, play('basket', 'points', 'a', 'a1', 2)], storage)
+  const items = readOutbox('g', 'alice', storage)
+  assert.deepEqual(nextBatch(items)?.items, [ask])
+  const pending = withPending(game, items)
+  assert.deepEqual(pending.linkedTimeout, { id: 'ask', period: 2, side: 'home', status: 'pending' })
+  assert.equal(pending.home.timeouts, 0)
+  assert.equal(pending.away.score, 10)
+  assert.equal(pending.timing, timing)
+  assert.equal(withPending({ ...game, period: 3 }, items).linkedTimeout, undefined)
+  assert.equal(withPending({ ...game, scorer: { ...game.scorer, claimId: 'new' } }, items).linkedTimeout, undefined)
+  const withdraw: OutboxItem = { type: 'timeoutRequest', command: { ...command, action: 'withdrawTimeout', commandId: 'cancel', timeoutId: 'ask' } }
+  assert.equal(withPending(game, [ask, withdraw]).linkedTimeout?.status, 'cancelled')
+  const accepted = { ...game, linkedTimeout: { ...pending.linkedTimeout!, status: 'active' as const } }
+  assert.equal(withPending(accepted, [ask, withdraw]).linkedTimeout?.status, 'active')
 })
 
 test('clock and period labels read like a scoreboard', () => {

@@ -6,8 +6,8 @@ import { usePathname, useRouter } from 'next/navigation'
 import { leagueRequest } from '@/lib/league-client'
 import { allowWorkspaceChange } from '@/lib/schedule-navigation-guard'
 import { organizationPickerUrl, shouldChooseOrganization } from '@/lib/organization-navigation'
-import { clearOrganizationSelection, type Organization, readOrganizationSelection, resolveSelectedOrganization, subscribeOrganizationSelection } from '@/lib/organization-selection'
-import { isLeavingWorkspace } from '@/lib/session-freshness'
+import { clearOrganizationSelection, type Organization, readOrganizationSelection, saveOrganizationSelection, subscribeOrganizationSelection } from '@/lib/organization-selection'
+import { workspaceEntry } from '@/lib/session-freshness'
 import { useAppDispatch, useAppSelector } from '@/lib/store-hooks'
 import { selectOrganization, selectDivision, selectLeague, selectSeason } from '@/lib/ui-slice'
 import { parseWorkspaceSelection, readWorkspaceSelection, resolveWorkspaceDivision, resolveWorkspaceLeague, resolveWorkspaceSeason, saveWorkspaceSelection, subscribeWorkspaceSelection } from '@/lib/workspace-selection'
@@ -23,7 +23,7 @@ function useWorkspaceValue() {
   const dispatch = useAppDispatch()
   const ui = useAppSelector((state) => state.ui)
   const storedOrganization = useSyncExternalStore(subscribeOrganizationSelection, readOrganizationSelection, () => '')
-  const organizations = useQuery({ queryKey: ['league', 'organizations'], queryFn: () => leagueRequest<Organization[]>('organizations', client), retry: false })
+  const organizations = useQuery({ queryKey: ['league', 'organizations'], queryFn: () => leagueRequest<Organization[]>('organizations', client), retry: false, refetchInterval: 30_000, refetchOnWindowFocus: 'always' })
   // Mount already checks access. Revalidate later routes without resetting the shell.
   const previousPath = useRef(pathname)
   const { refetch } = organizations
@@ -33,13 +33,21 @@ function useWorkspaceValue() {
     void refetch({ cancelRefetch: false })
   }, [pathname, refetch])
 
-  const organization = organizations.isFetchedAfterMount && organizations.isSuccess
-    ? resolveSelectedOrganization(organizations.data, ui.organizationId, storedOrganization) : undefined
+  const entry = useMemo(
+    () => organizations.isFetchedAfterMount && organizations.isSuccess
+      ? workspaceEntry(organizations.data, ui.organizationId, storedOrganization) : undefined,
+    [organizations.data, organizations.isFetchedAfterMount, organizations.isSuccess, ui.organizationId, storedOrganization],
+  )
+  const organization = entry?.kind === 'keep' ? entry.organization : undefined
   const organizationId = organization?.id ?? ''
   useEffect(() => {
-    if (!organizations.isFetchedAfterMount || !shouldChooseOrganization(organizations.status, organizations.fetchStatus, !!organization)) return
-    if (isLeavingWorkspace() || pathname === '/account') return
-    if (ui.organizationId || storedOrganization) {
+    if (!entry || pathname === '/account' || !shouldChooseOrganization(organizations.status, organizations.fetchStatus, !!organization)) return
+    if (entry.kind === 'select') {
+      saveOrganizationSelection(entry.organization.id)
+      dispatch(selectOrganization(entry.organization.id))
+      return
+    }
+    if (entry.kind === 'revoked') {
       clearOrganizationSelection()
       dispatch(selectOrganization(''))
       client.clear()
@@ -48,7 +56,7 @@ function useWorkspaceValue() {
     }
     const { search, hash } = window.location
     router.replace(organizationPickerUrl(`${pathname}${search}${hash}`))
-  }, [organization, organizations.isFetchedAfterMount, organizations.fetchStatus, organizations.status, pathname, router, client, dispatch, ui.organizationId, storedOrganization])
+  }, [entry, organization, organizations.fetchStatus, organizations.status, pathname, router, client, dispatch])
   const getSnapshot = useCallback(() => readWorkspaceSelection(organizationId), [organizationId])
   const raw = useSyncExternalStore(subscribeWorkspaceSelection, getSnapshot, () => '')
   const saved = useMemo(() => parseWorkspaceSelection(raw), [raw])
@@ -104,13 +112,14 @@ function useWorkspaceValue() {
     if (nextDivisionId) dispatch(selectDivision(nextDivisionId))
     saveWorkspaceSelection(organizationId, { ...saved, leagueId: nextLeagueId, seasons: { ...saved.seasons, [nextLeagueId]: nextSeasonId }, ...(nextDivisionId ? { divisions: { ...saved.divisions, [nextSeasonId]: nextDivisionId } } : {}) })
   }
-  return { organizations, organization, leagues, league, seasons, season, divisions, division, changeLeague, changeSeason, changeDivision, changeWorkspace }
+  const checkingAccess = !organizations.isFetchedAfterMount || (pathname !== '/account' && organizations.isSuccess && !organization)
+  return { checkingAccess, organizations, organization, leagues, league, seasons, season, divisions, division, changeLeague, changeSeason, changeDivision, changeWorkspace }
 }
 
 const WorkspaceContext = createContext<ReturnType<typeof useWorkspaceValue> | null>(null)
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const value = useWorkspaceValue()
-  if (!value.organizations.isFetchedAfterMount) return <main role="status" className="p-6 text-sm text-muted-foreground">Checking organization access…</main>
+  if (value.checkingAccess) return <main role="status" className="p-6 text-sm text-muted-foreground">Checking organization access…</main>
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }
 export function useWorkspace() {
