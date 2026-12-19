@@ -23,11 +23,22 @@ function Dot({ side }: { side: Side }) {
   return <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', sideColor[side])} />
 }
 
-// A finished live-scored game: the result with its line score, the best player, team stats and each team's box score.
+// A recorded result is authoritative even when no plays were entered.
 export function FinalBoxScore({ view }: { view: LiveState }) {
-  const winner: Side = view.home.score > view.away.score ? 'home' : 'away'
+  const home = { ...view.home, score: view.finalScore?.home ?? view.home.score }
+  const away = { ...view.away, score: view.finalScore?.away ?? view.away.score }
+  const winner: Side = home.score > away.score ? 'home' : 'away'
+  const result = <Result view={{ ...view, home, away }} winner={winner} />
+  if (!view.live || view.forfeit) {
+    return <div className="flex flex-col gap-4">
+      {result}
+      <p className="text-sm text-muted-foreground">{view.forfeit
+        ? `${view[winner].name} won by forfeit.`
+        : 'The final score was entered manually. No box score was recorded.'}</p>
+    </div>
+  }
   return <div className="flex flex-col gap-4 lg:gap-5">
-    <Result view={view} winner={winner} />
+    {result}
     <div className={cn('grid gap-4 lg:gap-5', view.bestPlayer && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]')}>
       {view.bestPlayer && <BestPlayer player={view.bestPlayer} side={view.bestPlayer.seasonTeamId === view.home.seasonTeamId ? 'home' : 'away'} />}
       <TeamStats view={view} />
@@ -46,13 +57,13 @@ function Result({ view, winner }: { view: LiveState; winner: Side }) {
     <section aria-label="Final score" className="grid grid-cols-2 items-center gap-x-6 gap-y-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-8 sm:py-6">
       <FinalTeam team={view.home} side="home" won={winner === 'home'} />
       <div className="col-span-2 flex flex-col items-center gap-1.5 text-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
-        <Badge variant="secondary" className="h-6 px-2.5 text-xs font-semibold">{overtime ? `Final/${periodLabel(view.period, view.format.periodCount)}` : 'Final'}</Badge>
+        <Badge variant="secondary" className="h-6 px-2.5 text-xs font-semibold">{view.forfeit ? 'Forfeit' : overtime ? `Final/${periodLabel(view.period, view.format.periodCount)}` : 'Final'}</Badge>
         {(played || view.venueName) && <p className="text-sm text-muted-foreground">{[played, view.venueName].filter(Boolean).join(' · ')}</p>}
         <p className="text-sm text-muted-foreground">{[view.leagueName, view.divisionName, stageLabel(view.stage)].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="col-start-2 row-start-1 sm:col-start-3"><FinalTeam team={view.away} side="away" won={winner === 'away'} /></div>
     </section>
-    {view.periodScores.length > 0 && <LineScore view={view} final className="rounded-none border-0 border-t" />}
+    {view.live && !view.forfeit && view.periodScores.length > 0 && <LineScore view={view} final className="rounded-none border-0 border-t" />}
   </Card>
 }
 

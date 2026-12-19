@@ -43,6 +43,7 @@ export type LiveState = {
   away: LiveTeam
   periodScores: { period: number; home: number; away: number }[]
   finalScore: { home: number; away: number } | null
+  forfeit?: 'home' | 'away' | null
   bestPlayer: (LivePlayer & { seasonTeamId: string | null; teamName: string }) | null
   plays: LivePlay[]
   // Plays that still count, excluding period changes. Cancelling a game discards exactly this many.

@@ -286,10 +286,10 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     </>}
     {view.status === 'completed' && <>
       <FinalBoxScore view={view} />
-      <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="rounded-xl border bg-card">
+      {view.live && !view.forfeit && <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="rounded-xl border bg-card">
         <CollapsibleTrigger render={<Button variant="ghost" className="min-h-12 w-full justify-between px-4" />}>Play and correction history<ChevronDownIcon data-icon="inline-end" /></CollapsibleTrigger>
         <CollapsibleContent className="border-t p-4"><PlayHistory view={view} enabled={historyOpen} canEdit={false} onCorrect={enqueue} onUndo={undo} /></CollapsibleContent>
-      </Collapsible>
+      </Collapsible>}
     </>}
     </div>
 
