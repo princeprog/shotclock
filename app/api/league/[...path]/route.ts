@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ACCESS_COOKIE, apiFetch, appOrigin } from '@/lib/auth-server'
 import { isTrustedMutation } from '@/lib/auth-security'
+import { rateLimitResponse } from '@/lib/rate-limit'
 
 const uuid = '[0-9a-fA-F-]{36}'
 const routes: Record<string, RegExp[]> = {
@@ -67,11 +68,13 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
       const response = await fetch(apiUrl() + '/league/' + route, {
         signal: request.signal, cache:'no-store', headers:{ authorization:'Bearer ' + access, accept:'text/event-stream' },
       })
+      if (response.status === 429) return rateLimitResponse(response)
       if (!response.ok) return new NextResponse(null,{ status:response.status })
       return new NextResponse(response.body,{ headers:{'Content-Type':'text/event-stream','Cache-Control':'private, no-store','X-Accel-Buffering':'no'} })
     }
     const query = request.method === 'GET' && new RegExp(`^(organizations|organizations/${uuid}/leagues|(leagues|organizations)/${uuid}/seasons|organizations/${uuid}/(teams|venues|players)|season-teams/${uuid}/roster|seasons/${uuid}/(games|teams|standings|dashboard))$`).test(route) ? request.nextUrl.search : ''
     const upstream = await apiFetch(`/league/${route}${query}`, { method: request.method, headers: { authorization: `Bearer ${access}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body })
+    if (upstream.status === 429) return rateLimitResponse(upstream)
     const data = await upstream.json().catch(() => ({})) as { message?: string | string[]; code?: string }
     if (!upstream.ok) {
       const status = upstream.status >= 500 ? 503 : upstream.status

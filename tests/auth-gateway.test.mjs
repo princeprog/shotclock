@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import vm from 'node:vm'
 import ts from 'typescript'
+import * as rateLimit from '../lib/rate-limit.ts'
 
 const require = createRequire(import.meta.url)
 const { NextRequest } = require('next/server')
@@ -26,7 +27,11 @@ async function gateway() {
     for await (const chunk of req) body += chunk
     calls.push({ method: req.method, path: req.url, authorization: req.headers.authorization, body: body ? JSON.parse(body) : undefined })
     res.setHeader('content-type', 'application/json')
-    if (req.url === '/auth/login' || req.url === '/auth/refresh') res.end(JSON.stringify({ accessToken: 'private-access', refreshToken: 'private-refresh', user: { id: '1', email: 'user@example.com' } }))
+    if (req.url === '/auth/refresh' && JSON.parse(body).refreshToken === 'throttled') {
+      res.writeHead(429, { 'Retry-After': '13' })
+      res.end(JSON.stringify({ message: 'internal detail' }))
+    }
+    else if (req.url === '/auth/login' || req.url === '/auth/refresh') res.end(JSON.stringify({ accessToken: 'private-access', refreshToken: 'private-refresh', user: { id: '1', email: 'user@example.com' } }))
     else if (req.url === '/auth/me' && req.method === 'GET') res.end(JSON.stringify({ user: { id: '1', email: 'user@example.com' } }))
     else if (req.url === '/auth/change-password' && JSON.parse(body).currentPassword === 'wrong') { res.statusCode = 400; res.end(JSON.stringify({ message: 'Current password is incorrect' })) }
     else if (req.url === '/auth/me' && req.method === 'PATCH') res.end(JSON.stringify({ user: { id: '1', email: 'user@example.com', name: JSON.parse(body).name } }))
@@ -38,7 +43,7 @@ async function gateway() {
   process.env.AUTH_API_URL = `http://127.0.0.1:${server.address().port}`
   const security = load('lib/auth-security.ts')
   const authServer = load('lib/auth-server.ts', { 'server-only': {}, 'next/headers': {} })
-  const route = load('app/api/auth/[action]/route.ts', { 'next/server': require('next/server'), '@/lib/auth-server': authServer, '@/lib/auth-security': security })
+  const route = load('app/api/auth/[action]/route.ts', { 'next/server': require('next/server'), '@/lib/auth-server': authServer, '@/lib/auth-security': security, '@/lib/rate-limit': rateLimit })
   const call = (method, action, { headers = {}, body } = {}) => route[method](new NextRequest(`http://localhost:3100/api/auth/${action}`, { method, headers, body }), { params: Promise.resolve({ action }) })
   return { calls, call, close: async () => { server.close(); await once(server, 'close') } }
 }
@@ -96,6 +101,7 @@ test('account actions forward the session, surface upstream messages and clear c
 function accessGateway(reply) {
   const calls = []
   const mocks = {
+    '@/lib/rate-limit': rateLimit,
     '@/lib/auth-security': load('lib/auth-security.ts'),
     '@/lib/official-roles': load('lib/official-roles.ts'),
     '@/lib/auth-server': {
@@ -118,6 +124,31 @@ function accessGateway(reply) {
 }
 
 const signedIn = { ...trusted, cookie: 'test-session=example' }
+
+test('league requests and refresh preserve the remaining wait without clearing the session', async () => {
+  const { call, close } = await gateway()
+  try {
+    const limited = accessGateway(() => Response.json({ message: 'internal detail' }, { status: 429, headers: { 'Retry-After': '13' } }))
+    for (const response of [
+      await limited.call('POST', 'league/season-teams/11111111-1111-4111-8111-111111111111/roster', {}, signedIn),
+      await call('POST', 'refresh', { headers: { ...trusted, cookie: 'shotclock-refresh=throttled' }, body: '{}' }),
+    ]) {
+      assert.equal(response.status, 429)
+      assert.equal(response.headers.get('retry-after'), '13')
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+      assert.equal(response.headers.get('set-cookie'), null)
+      assert.deepEqual(await response.json(), { error: 'Too many requests. Please try again in 13 seconds.', retryAfterSeconds: 13 })
+    }
+  } finally { await close() }
+})
+
+test('a malformed retry delay is never echoed or replaced with a guessed wait', async () => {
+  const { call } = accessGateway(() => new Response(null, { status: 429, headers: { 'Retry-After': 'unknown' } }))
+  const response = await call('GET', 'league/organizations', undefined, signedIn)
+  assert.equal(response.status, 429)
+  assert.equal(response.headers.get('retry-after'), null)
+  assert.deepEqual(await response.json(), { error: 'Too many requests. Please try again shortly.' })
+})
 
 test('invitation actions enforce origin, marker, session, JSON and bounded input', async () => {
   const { calls, call } = accessGateway(() => Response.json({}))
