@@ -1,6 +1,6 @@
 # Shotclock privacy impact assessment for the Philippine pilot
 
-**Working draft · 19 December 2026 · 2026-12-19-draft.1**
+**Working draft · 19 December 2026 · 2026-12-19-draft.2**
 
 The local trial uses synthetic records. The organizer and the Shotclock operator still need to identify the parties, document the grounds for processing, approve the retention schedule and have the notices and agreement reviewed before using real player records. This assessment covers an adult league and a youth league. Revisit it before introducing another purpose, recipient or location.
 
@@ -24,6 +24,13 @@ The terms agreement and notice acknowledgement apply to the person signing in. T
 3. Collect publication decisions outside the app using the approved form. Explain the child notice in language the child understands. Check the adult’s identity and authority for a minor. Respect objections and escalate conflicting instructions. Missing age requires guardian authority in the app. If the organizer cannot verify authority, leave publication disabled.
 4. In **Player consent**, record the player, season, scope, approved fields, authority, signing date, expiry and evidence reference. Verify the relevant public and venue displays. A new season starts without grants. Reassess when a player reaches adulthood or the evidence changes.
 5. On withdrawal, withdraw the grant promptly, review public results, live feeds and connected venue displays, and check for cached content or downstream copies. Team results can remain. Offline devices, screenshots and independent copies may require follow-up outside the service.
+
+## Spreadsheet and print handling
+
+- Before import, verify authority to process the roster, including birth dates. The browser reads the source spreadsheet locally. Review sends the mapped, included rows to the API. An import receipt keeps the request fingerprint and counts for safe retries. Confirm the retention period with the organizer.
+- Default to internal copies. Restrict access to league staff who need the data and account for local downloads, browser downloads folders, shared devices and paper copies. Report files exclude birth dates. Document who handles secure disposal.
+- For shareable player reports, check current permission for names, statistics and downloadable copies. Check jersey permission separately. Existing publication grants do not authorize downloads by default. Explain that withdrawing permission prevents future inclusion and cannot recall copies already distributed.
+- Record and investigate reports sent to the wrong audience using the incident process. Activity logs show requests, so confirm with the organizer whether a copy actually left the device.
 
 ## Risk register
 

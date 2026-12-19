@@ -51,10 +51,14 @@ test('only organization managers see records for the current season', () => {
   assert.equal(query.gcTime, 0)
   client.setQueryData(query.queryKey, { today, players: [
     player, { ...player, playerId: 'p2', name: 'Second player', consentId: 'grant', approvedFields: ['name', 'stats'], expiresAt: '2099-01-01T00:00:00Z' },
+    { ...player, playerId: 'p3', consentId: 'files', approvedFields: ['name', 'stats'], allowDownloads: true, expiresAt: '2099-01-01T00:00:00Z' },
+    { ...player, playerId: 'p4', consentId: 'old', approvedFields: ['name', 'stats'], allowDownloads: true, withdrawnAt: today, expiresAt: '2099-01-01T00:00:00Z' },
   ] })
   assert.doesNotMatch(render('scorekeeper'), /Sample player|Record consent/)
   for (const role of ['owner', 'admin']) {
     const html = render(role)
+    assert.equal(html.match(/Shareable reports allowed/g)?.length, 1)
+    assert.match(html, /Shareable reports off/)
     for (const label of ['Sample player', 'Guardian required', 'No consent', 'Record consent', 'Active', 'Game statistics', 'Withdraw']) {
       assert.ok(html.includes(label), label)
     }
@@ -81,7 +85,7 @@ test('a dated permission requires approved fields, authority and a future league
   const body = submit()
   assert.deepEqual(JSON.parse(JSON.stringify(body)), {
     playerId: 'p1', approvedFields: ['stats', 'name'], consentDate: today, authority: 'guardian',
-    evidenceReference: 'REF-001', expiresAt: '2026-12-01T10:00:00.000Z',
+    allowDownloads: false, evidenceReference: 'REF-001', expiresAt: '2026-12-01T10:00:00.000Z',
   })
   form.set('expiry', '2025-01-01T18:00')
   assert.throws(submit, /future expiry/)
@@ -93,6 +97,27 @@ test('a dated permission requires approved fields, authority and a future league
     { path: 'seasons/cup/consents', method: 'POST', body },
     { path: 'consents/grant', method: 'DELETE', body: undefined },
   ])
+})
+
+test('report opt-in needs explicit permission alongside name, statistics and valid authority', () => {
+  const form = new FormData()
+  form.set('consentDate', today)
+  form.set('evidenceReference', 'REF-002')
+  form.set('expiry', '2026-12-01T18:00')
+  form.set('authority', 'guardian')
+  form.set('allowDownloads', 'true')
+  const submit = () => recordData(player, form, 'Asia/Manila', now)
+  form.set('approvedFields', 'name')
+  assert.throws(submit, /name and game statistics/)
+  form.set('approvedFields', 'stats')
+  assert.throws(submit, /name and game statistics/)
+  form.append('approvedFields', 'name')
+  assert.equal(submit().allowDownloads, true)
+  form.set('authority', 'adult')
+  assert.throws(submit, /guardian/)
+  assert.equal(recordData({ ...player, needsGuardian: false }, form, 'Asia/Manila', now).allowDownloads, true)
+  form.delete('allowDownloads')
+  assert.equal(recordData({ ...player, needsGuardian: false, allowDownloads: true }, form, 'Asia/Manila', now).allowDownloads, false)
 })
 
 test('the expiry boundary and withdrawal both remove active status', () => {

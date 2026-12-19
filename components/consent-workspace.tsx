@@ -17,7 +17,7 @@ import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/co
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatGameDateTime } from '@/lib/league-time'
-import { consentQuery, consentStatus, publicationFields, recordData, saveConsent, withdrawConsent, type ConsentPlayer } from '@/lib/publication-consent'
+import { canApproveReports, consentQuery, consentStatus, publicationFields, recordData, saveConsent, withdrawConsent, type ConsentPlayer } from '@/lib/publication-consent'
 
 export function ConsentWorkspace() {
   const { organizations, organization, leagues, league, seasons, season } = useWorkspace()
@@ -43,7 +43,7 @@ export function ConsentWorkspace() {
   return <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-8">
     <div className="flex flex-col gap-2 border-b pb-6">
       <h2 className="text-2xl font-semibold tracking-tight">Publication consent</h2>
-      <p className="max-w-3xl text-sm text-muted-foreground">Record permission before showing player details on the public website or venue scoreboard. Team scores always include every player.</p>
+      <p className="max-w-3xl text-sm text-muted-foreground">Record permission for the public website and venue scoreboard. Shareable reports require a separate choice. To change an active permission, withdraw it and record fresh evidence.</p>
     </div>
     {content}
   </main>
@@ -118,7 +118,13 @@ function SeasonConsents({ seasonId, scope, zone }: SeasonProps) {
                 <td className="max-md:text-right md:px-4 md:py-3"><Badge variant={active ? 'secondary' : 'outline'}>{status}</Badge>
                   {player.needsGuardian && !active && <p className="mt-1 text-xs text-muted-foreground">Guardian required</p>}
                 </td>
-                <td className="col-span-2 md:max-w-56 md:px-4 md:py-3"><span aria-hidden className="mr-2 text-muted-foreground md:hidden">Approved fields</span>{active && player.approvedFields ? player.approvedFields.map(key => publicationFields[key]).join(', ') : 'None'}</td>
+                <td className="col-span-2 md:max-w-56 md:px-4 md:py-3">
+                  <span aria-hidden className="mr-2 text-muted-foreground md:hidden">Approved fields</span>
+                  {active && player.approvedFields ? player.approvedFields.map(key => publicationFields[key]).join(', ') : 'None'}
+                  {active && <span className="mt-1 block text-xs font-medium text-muted-foreground">
+                    {player.allowDownloads ? 'Shareable reports allowed' : 'Shareable reports off'}
+                  </span>}
+                </td>
                 <td className="col-span-2 tabular-nums md:px-4 md:py-3"><span aria-hidden className="mr-2 text-muted-foreground md:hidden">Expires</span>{player.expiresAt && !player.withdrawnAt
                   ? <time dateTime={player.expiresAt}>{formatGameDateTime(player.expiresAt, zone)}</time> : '—'}</td>
                 <td className="col-span-2 text-right md:px-4 md:py-3">
@@ -192,21 +198,23 @@ function ConsentAction({ player, active, today, seasonId, scope, zone }: ActionP
     <DialogTrigger render={<Button variant="outline" className="relative min-h-11 max-md:w-full md:min-h-9" />}>
       {action}<span className="sr-only"> for {player.name}</span>
     </DialogTrigger>
-    <DialogContent initialFocus={active ? cancel : undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" showCloseButton={!mutation.isPending}>
+    <DialogContent initialFocus={active ? cancel : undefined} className="max-h-[90dvh] grid-cols-1 overflow-y-auto max-sm:px-4 sm:max-w-lg" showCloseButton={!mutation.isPending}>
       <DialogHeader>
-        <DialogTitle>{active ? 'Withdraw consent?' : 'Record publication consent'}</DialogTitle>
+        <DialogTitle className="pr-8 leading-snug">{active ? 'Withdraw consent?' : 'Record publication consent'}</DialogTitle>
         <DialogDescription className="wrap-anywhere">{player.name} · {player.team}<br />{scope}</DialogDescription>
       </DialogHeader>
       <form method="post" onSubmit={submit} onInput={clearIssue}
         onBlur={event => validateInput(event.target)} onInvalid={event => validateInput(event.target)}
         className="flex flex-col gap-5 text-left">
         {active ? <>
-          <p>Withdrawing consent hides this player’s details from public results, live updates and venue scoreboards for this season. Team scores stay the same.</p>
+          <p>Withdrawing consent hides this player’s details from public results, live updates, venue scoreboards and future shareable reports for this season. Team scores stay the same.</p>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg bg-muted p-4 wrap-anywhere">
             <dt>Consent date</dt><dd>{player.consentDate}</dd>
             <dt>Given by</dt><dd>{player.authority === 'adult' ? 'Adult player' : 'Guardian'}</dd>
             <dt>Reference</dt><dd>{player.evidenceReference}</dd>
+            <dt>Shareable reports</dt><dd>{player.allowDownloads ? 'Allowed' : 'Off'}</dd>
           </dl>
+          <p className="text-sm text-muted-foreground">You cannot recall downloaded or printed copies. To change permissions, record new consent with fresh evidence after withdrawal.</p>
         </> : <ConsentFields today={today} zone={zone} needsGuardian={player.needsGuardian} invalid={invalidField} errorId={errorId} />}
         {issue && <p role="alert" id={errorId} className="text-sm text-destructive">{issue}</p>}
         <DialogFooter>
@@ -224,6 +232,13 @@ function ConsentFields({ today, zone, needsGuardian, invalid, errorId }: {
   today: string; zone: string; needsGuardian: boolean; invalid: string; errorId: string
 }) {
   const id = useId()
+  const [reports, setReports] = useState<'unavailable' | 'off' | 'allowed'>('unavailable')
+  function updateReportChoice(form: HTMLFormElement | null) {
+    if (!form) return
+    const eligible = canApproveReports(new FormData(form).getAll('approvedFields'))
+    // Removing a prerequisite revokes the selection, even if that field is checked again.
+    setReports(current => !eligible ? 'unavailable' : current === 'allowed' ? 'allowed' : 'off')
+  }
   const feedback = (name: string, hint?: string) => ({
     'aria-invalid': invalid === name,
     'aria-describedby': [hint, invalid === name && errorId].filter(Boolean).join(' ') || undefined,
@@ -249,11 +264,24 @@ function ConsentFields({ today, zone, needsGuardian, invalid, errorId }: {
       <FieldDescription>Select only the fields covered by the record. Player stats require a name on the website and a jersey number on venue screens. Named plays also require play attribution.</FieldDescription>
       <div className="grid sm:grid-cols-2">
         {Object.entries(publicationFields).map(([key, label]) => <label key={key} htmlFor={id + key} className="flex min-h-11 items-center gap-2">
-          <input type="checkbox" id={id + key} name="approvedFields" {...feedback('approvedFields')} value={key} className="size-4 accent-primary" />
+          <input type="checkbox" id={id + key} name="approvedFields" {...feedback('approvedFields')} value={key} className="size-4 accent-primary"
+            onChange={event => updateReportChoice(event.currentTarget.form)} />
           {label}
         </label>)}
       </div>
     </FieldSet>
+    <div className="rounded-lg border bg-muted/30 px-3 pb-3">
+      <label htmlFor={id + 'reports'} className="flex min-h-11 items-center gap-2 text-sm font-medium has-disabled:text-muted-foreground">
+        <input id={id + 'reports'} type="checkbox" name="allowDownloads" value="true" className="size-4 shrink-0 accent-primary"
+          checked={reports === 'allowed'} disabled={reports === 'unavailable'} aria-describedby={id + 'reports-help'}
+          onChange={event => setReports(event.currentTarget.checked ? 'allowed' : 'off')} />
+        Allow downloadable reports
+      </label>
+      <FieldDescription id={id + 'reports-help'}>
+        Only select this if the signed record separately allows sharing the player’s name and game statistics in reports. Downloaded and printed copies cannot be recalled.
+      </FieldDescription>
+      {reports === 'unavailable' && <p className="mt-2 text-xs font-medium">Requires Player name and Game statistics.</p>}
+    </div>
     <Field>
       <FieldLabel htmlFor={id + 'reference'} required>Evidence reference</FieldLabel>
       <FieldDescription id={id + 'hint'}>Enter a record code only. Keep documents, names and contact details out of this field.</FieldDescription>

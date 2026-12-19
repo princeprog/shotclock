@@ -17,6 +17,7 @@ export type ConsentPlayer = {
   needsGuardian: boolean
   consentId: string | null
   approvedFields: Field[] | null
+  allowDownloads: boolean
   authority: 'adult' | 'guardian' | null
   consentDate: string | null
   evidenceReference: string | null
@@ -46,10 +47,18 @@ export function consentQuery(client: QueryClient, seasonId: string) {
   }
 }
 
+export function canApproveReports(fields: FormDataEntryValue[]) {
+  return fields.includes('name') && fields.includes('stats')
+}
+
 export function recordData(player: ConsentPlayer, form: FormData, zone: string, now: number) {
   const approvedFields = form.getAll('approvedFields').filter((key): key is Field =>
     typeof key === 'string' && Object.hasOwn(publicationFields, key))
   if (!approvedFields.length) throw new Error('Select at least one approved field.')
+  const allowDownloads = form.get('allowDownloads') === 'true'
+  if (allowDownloads && !canApproveReports(approvedFields)) {
+    throw new Error('Shareable reports require permission for player name and game statistics.')
+  }
   const authority = form.get('authority')
   if (authority !== 'guardian' && (player.needsGuardian || authority !== 'adult')) {
     throw new Error('Choose who gave consent. A guardian must give consent for minors.')
@@ -58,11 +67,11 @@ export function recordData(player: ConsentPlayer, form: FormData, zone: string, 
   if (!evidenceReference) throw new Error('Enter the reference for the signed record.')
   const expiresAt = resolveZonedTime(String(form.get('expiry')), zone)
   if (!expiresAt || Date.parse(expiresAt) <= now) throw new Error('Choose a future expiry with an unambiguous local time.')
-  return { playerId: player.playerId, authority, approvedFields, consentDate: form.get('consentDate'), evidenceReference, expiresAt }
+  return { playerId: player.playerId, authority, approvedFields, allowDownloads, consentDate: form.get('consentDate'), evidenceReference, expiresAt }
 }
 
 export function saveConsent(client: QueryClient, seasonId: string, data: ReturnType<typeof recordData>) {
-  return leagueRequest<{ id: string }>(path(seasonId), client, 'POST', data)
+  return leagueRequest<{ id: string; allowDownloads: boolean }>(path(seasonId), client, 'POST', data)
 }
 
 export function withdrawConsent(client: QueryClient, consentId: string) {
