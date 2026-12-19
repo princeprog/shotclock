@@ -1,0 +1,206 @@
+/* Sized for the common printable area of portrait A4 and US Letter.
+   Borders and type carry all meaning when background printing is off. */
+.page {
+  --line: 0.2mm solid #808080;
+  --rule: 0.35mm solid #181818;
+  width: 100%;
+  max-width: 190mm;
+  margin-inline: auto;
+  color-scheme: light;
+  color: #111;
+  background: white;
+  font: 9pt/1.16 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.page + .page { break-before: page; }
+.page :is(h1, h2, p) { margin: 0; }
+.page :is(h1, h2, b, strong) { font-weight: 700; }
+
+.masthead, .footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.masthead {
+  border-block: 0.85mm solid #111;
+  padding-block: 1.3mm;
+  margin-bottom: 1.6mm;
+}
+
+.masthead strong {
+  font-size: 13pt;
+  font-style: italic;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+}
+
+.masthead h1 {
+  font-size: 12pt;
+  letter-spacing: -0.025em;
+}
+
+.masthead span, .page h2 span, .result span, .footer, .page thead {
+  font-size: 7.7pt;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.masthead span {
+  border: var(--rule);
+  padding: 0.8mm 1.4mm;
+}
+
+.header p + p { margin-top: 0.6mm; color: #333; }
+.stage { text-transform: capitalize; }
+.page .hint { font-size: 8pt; margin: 1.7mm 0 1mm; color: #333; }
+.page h2 { font-size: 10pt; min-width: 0; }
+.page h2 span { margin-right: 1mm; color: #444; }
+
+.page table {
+  table-layout: fixed;
+  border-collapse: collapse;
+  width: 100%;
+  border: var(--rule);
+  text-align: center;
+  font-size: 8.5pt;
+}
+
+.page tr { break-inside: avoid; }
+.page :is(th, td) { border: var(--line); vertical-align: middle; padding: 0 0.5mm; height: 5.5mm; }
+.page thead { background-color: #eee; border-bottom: var(--rule); }
+.page .player {
+  width: 70mm;
+  text-align: left;
+  padding-inline: 1.3mm;
+}
+
+.page tbody .player {
+  font: 8pt/1.04 Arial, sans-serif;
+  word-break: break-word;
+}
+
+.jersey { width: 10mm; }
+.foul { width: 8mm; }
+.total { width: 13mm; }
+
+.roster { margin-top: 2.7mm; }
+.roster h2 { margin-bottom: 1mm; }
+.roster tbody tr { height: 5.95mm; }
+.roster tbody tr:nth-child(5n) { border-bottom: var(--rule); }
+.roster :is(td, th):is(:nth-child(4), :nth-child(9)) { border-left: var(--rule); }
+
+.timeouts {
+  display: grid;
+  grid-template-columns: auto repeat(8, 1fr);
+  border: var(--rule);
+  border-top: 0;
+  font-size: 8pt;
+}
+
+.timeouts b { padding: 0 2mm; line-height: 6.6mm; }
+.timeouts span { border-left: var(--line); }
+.running + .timeouts { margin-top: 2mm; border-top: var(--rule); }
+
+.teams, .result {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4mm;
+  margin-top: 2mm;
+}
+
+.running {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1mm;
+}
+
+.running :is(td, th) { height: 5.25mm; }
+.running tbody th { border-inline: var(--rule); font-size: 8pt; background: #f3f3f3; }
+.running tbody tr:nth-child(6n) { border-bottom: var(--rule); }
+
+.fouls {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1mm;
+  font-size: 7.5pt;
+  text-align: center;
+}
+
+.fouls > div {
+  display: grid;
+  grid-template-columns: 8mm 1fr;
+  border: var(--rule);
+}
+
+.fouls > div > b {
+  grid-row: span 2;
+  align-self: center;
+}
+
+.fouls > div > div { display: flex; line-height: 4.6mm; }
+.fouls > div > div + div { border-top: var(--line); }
+.fouls > div > div > * { flex: 1; border-left: var(--line); }
+
+.periods :is(th, td):first-child { width: 19mm; }
+.periods :is(th, td):last-child { width: 18mm; border-left: var(--rule); font-weight: 700; }
+.periods tbody tr { height: 6.8mm; }
+
+.winner {
+  display: flex;
+  gap: 2mm;
+  font-weight: 700;
+  margin: 3mm 0;
+}
+
+.winner::after { content: ''; border-bottom: var(--rule); flex: 1; }
+.signatures {
+  display: flex;
+  gap: 7mm;
+  margin-top: 11mm;
+  text-align: center;
+  font-size: 8pt;
+  break-inside: avoid;
+}
+
+.signatures span { flex: 1; border-top: var(--rule); padding-top: 1mm; }
+.footer {
+  border-top: var(--rule);
+  margin-top: 3mm;
+  padding-top: 1.5mm;
+  font-weight: 400;
+}
+
+.result { margin-block: 4mm 3mm; }
+.result > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1mm 2mm;
+  border-block: var(--rule);
+  padding-block: 2.5mm;
+}
+
+.result strong {
+  grid-area: 1 / 2 / span 2;
+  font-size: 22pt;
+  letter-spacing: -0.05em;
+}
+
+.result h2 { font-size: 12pt; }
+.page .note { margin-top: 3mm; line-height: 1.3; }
+.box { margin-top: 3mm; }
+.box .player { width: 76mm; }
+.box :is(th, td) { height: 5mm; }
+.box tbody td:nth-child(3) { font-weight: 700; }
+.box tfoot { border-top: var(--rule); font-weight: 700; }
+.box tfoot th { text-align: left; padding-left: 1.3mm; }
+
+.page[data-compact] :is(.header p, h2) { font-size: 7.5pt; line-height: 1.06; }
+.page[data-compact] .running :is(td, th) { height: 4.6mm; }
+.page[data-compact] .roster tbody tr { height: 5.5mm; }
+.page[data-compact] .box :is(td, th) { height: 4mm; }
+.page[data-compact] .note { font-size: 8pt; }

@@ -39,7 +39,7 @@ export function returnDestination(value: string | null, hash = '') {
   const rosterId = roster.exec(pathname)?.[1]
   const section = /^\/manage\/([^/]+)$/.exec(pathname)?.[1]
   if (pathname === '/' || pathname === '/setup' || pathname === '/manage/games/generate' ||
-    rosterId || section === 'staff' || section === 'activity' || section === 'consent' || (section && isManagementSection(section))) {
+    rosterId || section === 'staff' || section === 'activity' || section === 'consent' || section === 'player-stats' || (section && isManagementSection(section))) {
     return { kind: 'workspace', path, rosterId, ownerOnly: section === 'staff' } as const
   }
 }

@@ -1,10 +1,14 @@
 'use client'
 
+import { RosterImport } from '@/components/roster-import'
+import { ReportExport } from '@/components/report-export'
+import { GameScoresheetDialog } from '@/components/game-scoresheet'
+
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addDays, format, isValid, parseISO } from 'date-fns'
-import { ArchiveIcon, ArchiveRestoreIcon, AwardIcon, CalendarDaysIcon, CalendarPlusIcon, Clock3Icon, Undo2Icon, CircleCheckIcon, ClipboardListIcon, ClipboardPenLineIcon, FlagIcon, GlobeIcon, HistoryIcon, InfoIcon, LayoutGridIcon, ListIcon, MapPinIcon, MoreVerticalIcon, PencilIcon, PlayIcon, PlusIcon, TimerIcon, Trash2Icon, TrophyIcon, UserCheckIcon, UsersIcon, XIcon, CalendarRangeIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { PrinterIcon, ArchiveIcon, ArchiveRestoreIcon, AwardIcon, CalendarDaysIcon, CalendarPlusIcon, Clock3Icon, Undo2Icon, CircleCheckIcon, ClipboardListIcon, ClipboardPenLineIcon, FlagIcon, GlobeIcon, HistoryIcon, InfoIcon, LayoutGridIcon, ListIcon, MapPinIcon, MoreVerticalIcon, PencilIcon, PlayIcon, PlusIcon, TimerIcon, Trash2Icon, TrophyIcon, UserCheckIcon, UsersIcon, XIcon, CalendarRangeIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import type { DateRange } from 'react-day-picker'
 import { toast } from 'sonner'
 import { CreateLeagueDialog } from '@/components/create-league-dialog'
@@ -26,7 +30,7 @@ import { DataPagination } from '@/components/data-pagination'
 import { GamesCalendar } from '@/components/games-calendar'
 import { readGamesView, saveGamesView, subscribeGamesView, type GamesView } from '@/lib/games-view'
 import { GamesBracket } from '@/components/games-bracket'
-import { defaultAnchor, periodLabel, shiftAnchor } from '@/lib/games-calendar'
+import { calendarDays, defaultAnchor, periodLabel, shiftAnchor } from '@/lib/games-calendar'
 import { AnimatedTableBody, SortableHead, useTableSort } from '@/components/sortable-head'
 import { nextSort, sortParams, sortRows, type SortState } from '@/lib/table-sort'
 import { requirePaginatedResult, type PaginatedResult } from '@/lib/pagination'
@@ -546,6 +550,7 @@ function ScheduleGameForm({ seasonId, divisions, divisionId, onDivisionChange, t
 
 function GamesManager({ season, divisions, venues, timeZone }: { season: Season; divisions: Division[]; venues: Item[]; timeZone?: string | null }) {
   const canDelete = useWorkspace().organization?.capabilities.deletePermanently
+  const [sheetGame, setSheetGame] = useState<string | null>(null)
   const [dialog, setDialog] = useState<GameDialog | null>(null)
   const [pending, setPending] = useState(false)
   const [divisionFilter, setDivisionFilter] = useState('')
@@ -587,6 +592,15 @@ function GamesManager({ season, divisions, venues, timeZone }: { season: Season;
   }
   const gamesQuery = (gamePath: string) => ({ queryKey: ['league', gamePath], queryFn: async () => requirePaginatedResult<Game>(await leagueRequest<unknown>(gamePath, client)), retry: false })
   const path = gamesPath(status, page, pageSize)
+  const listParams = new URLSearchParams(path.split('?')[1])
+  const days = gamesView === 'week' || gamesView === 'month' ? calendarDays(calendarView, calendarAnchor) : null
+  const reportRange = days ? {
+    from: zonedDayStart(days[0], timeZone),
+    to: zonedDayStart(format(addDays(parseISO(days.at(-1)!), 1), 'yyyy-MM-dd'), timeZone),
+  } : gamesView === 'list' ? {
+    from: listParams.get('from') || undefined,
+    to: listParams.get('to') || undefined,
+  } : {}
   // While a filter or page change loads, keep showing this tab's current list instead of a loading state.
   // Live games refresh every 10 seconds so their running score keeps up.
   const games = useQuery({ ...gamesQuery(path), enabled: gamesView === 'list', refetchInterval: (query) => query.state.data?.items.some((game) => game.status === 'live') ? 10_000 : false, placeholderData: (previous: PaginatedResult<Game> | undefined, previousQuery?: { queryKey: readonly unknown[] }) => previousQuery && new URLSearchParams(String(previousQuery.queryKey[1]).split('?')[1]).get('status') === status ? previous : undefined })
@@ -673,6 +687,7 @@ function GamesManager({ season, divisions, venues, timeZone }: { season: Season;
     const canScoreLive = !waiting && season.status === 'active' && (row.status === 'scheduled' || row.status === 'live')
     return <><DropdownMenuGroup>
               {canEdit && <DropdownMenuItem className="whitespace-nowrap py-2" onClick={() => setDialog({ kind: 'edit', game: row })}><PencilIcon />Edit schedule</DropdownMenuItem>}
+              {row.status !== 'live' && <DropdownMenuItem className="whitespace-nowrap py-2" onClick={() => setSheetGame(row.id)}><PrinterIcon />{row.status === 'completed' ? 'Print final scoresheet' : 'Print scoresheet'}</DropdownMenuItem>}
               {canScoreLive && <DropdownMenuItem className="whitespace-nowrap py-2" render={<Link href={`/scorekeeping/games/${row.id}`} />}><TimerIcon />{row.status === 'live' ? 'Open live scoring' : 'Score live'}</DropdownMenuItem>}
               {row.live_scored && row.status === 'completed' && season.status === 'active' && <DropdownMenuItem className="whitespace-nowrap py-2" disabled={reopenLive.isPending} onClick={() => { reopenLive.reset(); setDialog({ kind: 'reopen', game: row }) }}><Undo2Icon />Reopen live scoring</DropdownMenuItem>}
               {row.live_scored && row.status === 'completed' && <DropdownMenuItem className="whitespace-nowrap py-2" render={<Link href={`/scorekeeping/games/${row.id}`} />}><ClipboardListIcon />Box score</DropdownMenuItem>}
@@ -717,8 +732,10 @@ function GamesManager({ season, divisions, venues, timeZone }: { season: Season;
             {timeZone && timeZone !== browserTimeZone() && <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Clock3Icon aria-hidden="true" className="size-3.5" />Times in {timeZone.replaceAll('_', ' ')}</span>}
             {editable && season.status === 'draft' && <Button type="button" variant="ghost" size="sm" disabled={startSeason.isPending} onClick={() => { startSeason.reset(); setConfirmStart(true) }}><PlayIcon data-icon="inline-start" />Start season</Button>}
           </div>
-          {editable && <div className="flex flex-wrap items-center gap-2">
-            {(() => {
+          <div className="flex flex-wrap items-center gap-2">
+            <ReportExport kind="schedule" seasonId={season.id} divisionId={divisionFilter || undefined}
+              status={gamesView === 'list' ? status === 'completed' ? 'completed' : 'scheduled' : undefined} {...reportRange} />
+            {editable && <>{(() => {
               const generate = <Button variant="outline" nativeButton={false} render={<Link href="/manage/games/generate" />} className="data-disabled:pointer-events-none data-disabled:opacity-50" disabled={!scheduleStatus.isSuccess || scheduleStatus.isFetching || !scheduleDivisions.some(canGenerate)}><CalendarDaysIcon data-icon="inline-start" />Generate schedule</Button>
               // A disabled control receives no hover events, so a focusable wrapper explains why generation is unavailable.
               if (!scheduleStatus.isSuccess || !scheduleDivisions.length || scheduleDivisions.some(canGenerate)) return generate
@@ -727,8 +744,8 @@ function GamesManager({ season, divisions, venues, timeZone }: { season: Season;
                 <TooltipContent side="bottom" align="start" className="block max-w-sm px-3 py-2.5 text-left leading-relaxed">{generationBlockers(scheduleDivisions.map((item) => ({ name: item.name, reason: (item.hasSchedule ? item.playoffReason : item.preliminaryReason) || 'Not eligible for schedule generation.' })))}</TooltipContent>
               </Tooltip>
             })()}
-            <Button onClick={openSchedule} disabled={!divisions.length}><PlusIcon data-icon="inline-start" />Schedule game</Button>
-          </div>}
+            <Button onClick={openSchedule} disabled={!divisions.length}><PlusIcon data-icon="inline-start" />Schedule game</Button></>}
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           {gamesView === 'list' ? <TabsList className="relative"><TabsIndicator /><TabsTrigger value="scheduled" className="z-[1] data-active:bg-transparent group-data-[variant=default]/tabs-list:data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-transparent">Scheduled</TabsTrigger><TabsTrigger value="completed" className="z-[1] data-active:bg-transparent group-data-[variant=default]/tabs-list:data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-transparent">Final results</TabsTrigger></TabsList> : gamesView === 'bracket' ? <h3 className="text-base font-semibold tracking-tight">Playoff brackets</h3> : <div className="flex flex-wrap items-center gap-2">
@@ -751,6 +768,7 @@ function GamesManager({ season, divisions, venues, timeZone }: { season: Season;
       </div>
       {gamesView === 'list' ? <TabsContent value={status} className="pt-5"><div key={status} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out motion-reduce:animate-none">{games.isError ? <Alert variant="destructive"><AlertTitle>Couldn’t load games</AlertTitle><AlertDescription><p>{games.error.message}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void games.refetch()}>Try again</Button></AlertDescription></Alert> : showSkeleton ? <div className="flex flex-col gap-8"><GamesSkeleton />{paging && pageMeta ? <DataPagination meta={pageMeta} onPageChange={goToPage} onPageSizeChange={(size) => { setPage(1); setPageSize(size) }} /> : <PaginationSkeleton />}</div> : gameAgenda}</div></TabsContent> : <div className="pt-5"><div key={gamesView} className="animate-in fade-in-0 duration-200 ease-out motion-reduce:animate-none">{gamesView === 'bracket' ? <GamesBracket seasonId={season.id} divisions={divisions} divisionId={divisionFilter} timeZone={timeZone} renderActions={gameActions} /> : <GamesCalendar seasonId={season.id} view={calendarView} anchor={calendarAnchor} todayKey={todayKey} timeZone={timeZone} divisionId={divisionFilter} onOpenWeek={openWeek} renderActions={gameActions} />}</div></div>}
     </Tabs>
+    {sheetGame && <GameScoresheetDialog gameId={sheetGame} open onClose={() => setSheetGame(null)} />}
     <Dialog open={confirmStart} onOpenChange={(open) => { if (!startSeason.isPending) setConfirmStart(open) }}>
       <DialogContent showCloseButton={!startSeason.isPending} className="sm:max-w-md">
         <DialogHeader><DialogTitle>Start {season.name}?</DialogTitle><DialogDescription>Final scores can be recorded once the season starts. Team registrations can no longer be corrected or removed.</DialogDescription></DialogHeader>
@@ -967,7 +985,7 @@ export function LeagueWorkspace({ section, initialTeamFilters }: { section: Sect
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-2"><h2 className="text-2xl font-semibold tracking-tight">{pageCopy[section].title}</h2><p className="text-sm text-muted-foreground">{pageCopy[section].description}</p></div>
         {section === 'dashboard' && <ResumeSetupButton />}
-        {section === 'teams' && league && season && !loading && !failedQuery && <div className="flex flex-wrap gap-2">{season.status !== 'completed' && <Button variant="outline" onClick={() => setRegisterExistingOpen(true)}>Register existing team</Button>}<Button onClick={() => setCreateTeamOpen(true)}><PlusIcon data-icon="inline-start" />Create team</Button></div>}
+        {section === 'teams' && league && season && !loading && !failedQuery && <div className="flex flex-wrap gap-2">{season.status !== 'completed' && <RosterImport key={season.id} seasonId={season.id} seasonName={season.name} />}{season.status !== 'completed' && <Button variant="outline" onClick={() => setRegisterExistingOpen(true)}>Register existing team</Button>}<Button onClick={() => setCreateTeamOpen(true)}><PlusIcon data-icon="inline-start" />Create team</Button></div>}
       </div>
       {section === 'seasons' ? <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <Field className="w-full sm:w-64"><FieldLabel htmlFor="season-search">Search seasons</FieldLabel><Input id="season-search" type="search" placeholder="Search by name" maxLength={120} value={seasonSearch} onChange={(event) => { setSeasonPageNumber(1); setSeasonPageSize(10); setSeasonSearch(event.target.value) }} /></Field>
@@ -984,7 +1002,7 @@ export function LeagueWorkspace({ section, initialTeamFilters }: { section: Sect
           </div>
         </div>
       </div> : null}
-      {section === 'standings' && season && <div className="flex flex-wrap items-end justify-between gap-4"><Field className="w-full sm:w-56"><FieldLabel htmlFor="page-division">Division</FieldLabel><Select value={division?.id ?? null} onValueChange={(value) => { if (value) changeDivision(value) }} items={(divisions.data ?? []).map((item) => ({ value: item.id, label: item.name }))} disabled={!divisions.data?.length}><SelectTrigger id="page-division" className="w-full"><SelectValue placeholder={divisions.isLoading ? 'Loading divisions…' : divisions.isError ? 'Divisions unavailable' : divisions.data?.length ? 'Choose division' : 'No divisions'} /></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{divisions.data?.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectGroup></SelectContent></Select></Field><Button nativeButton={false} variant="outline" render={<Link href="/manage/games" />}><CalendarDaysIcon data-icon="inline-start" />View games</Button></div>}
+      {section === 'standings' && season && <div className="flex flex-wrap items-end justify-between gap-4"><Field className="w-full sm:w-56"><FieldLabel htmlFor="page-division">Division</FieldLabel><Select value={division?.id ?? null} onValueChange={(value) => { if (value) changeDivision(value) }} items={(divisions.data ?? []).map((item) => ({ value: item.id, label: item.name }))} disabled={!divisions.data?.length}><SelectTrigger id="page-division" className="w-full"><SelectValue placeholder={divisions.isLoading ? 'Loading divisions…' : divisions.isError ? 'Divisions unavailable' : divisions.data?.length ? 'Choose division' : 'No divisions'} /></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{divisions.data?.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectGroup></SelectContent></Select></Field><div className="flex flex-wrap items-center gap-2"><ReportExport key={season.id} kind="standings" seasonId={season.id} divisionId={division?.id} /><Button nativeButton={false} variant="outline" render={<Link href="/manage/games" />}><CalendarDaysIcon data-icon="inline-start" />View games</Button></div></div>}
     </div>
     {failedQuery ? <Alert variant="destructive"><AlertTitle>Couldn’t load this page</AlertTitle><AlertDescription><p>{failedQuery.error?.message}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void failedQuery.refetch()}>Try again</Button></AlertDescription></Alert> : loading ? <LoadingContent /> : <>
     <DeleteRecordDialog target={organization?.capabilities.deletePermanently ? deleteTarget : null} onClose={() => setDeleteTarget(null)} />

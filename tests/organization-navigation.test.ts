@@ -65,3 +65,7 @@ test('returning to a roster needs its verified organization and staff management
   assert.equal(organizationReturnPath('/manage/activity#log', admin), '/manage/activity#log')
   assert.equal(organizationReturnPath('/manage/consent?team=1', admin), '/manage/consent?team=1')
 })
+
+test('preserves links to the player statistics workspace', () => {
+  assert.equal(organizationReturnPath('/manage/player-stats'), '/manage/player-stats')
+})
