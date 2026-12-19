@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deviceId, isCurrentScorer, legacyOutboxCount, recoverLegacyOutbox, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
+import { deviceId, isCurrentScorer, isRepeatTap, legacyOutboxCount, recoverLegacyOutbox, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, undoQueuedPlay, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
+import { unmarkedPlayers } from '../lib/period-review.ts'
 
 function memoryStorage() {
   const values = new Map<string, string>()
@@ -15,6 +16,38 @@ const state: LiveState = {
   periodScores: [], finalScore: null, bestPlayer: null, plays: [{ id: 'p1', sequence: 5, kind: 'points', points: 3, seasonTeamId: 'h', rosterId: 'h1', player: 'Ana Cruz', period: 2, clockMs: 310000, voided: false }], scorer: null, live: true,
 }
 const play = (id: string, kind: 'points' | 'foul' | 'timeout', team: string, rosterId?: string, points?: number): OutboxItem => ({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(rosterId ? { rosterId } : {}), period: 2, clockMs: 290000, recordedAt: '2026-11-22T00:00:01.000Z' } })
+
+test('overtimes share the final regulation foul count through queued plays and undo', () => {
+  const overtime = { ...state, period: 4, format: { ...state.format, periodCount: 2 } }
+  const view = withPending(overtime, [play('q2', 'foul', 'h', 'h1')])
+  assert.equal(view.home.teamFouls, 2)
+  assert.equal(view.away.inBonus, true)
+  const undone = withPending(view, [{ type: 'void', eventId: 'q2' }])
+  assert.equal(undone.home.teamFouls, 1)
+  assert.equal(undone.away.inBonus, false)
+  assert.equal(withPending({ ...state, period: 3 }, [play('q2', 'foul', 'h', 'h1')]).home.teamFouls, 1)
+})
+
+test('the 300 ms guard suppresses only repeated taps on the same statistic', () => {
+  const tap = { kind: 'points' as const, period: 1, points: 2, rosterId: 'h1', seasonTeamId: 'h', at: 1000 }
+  assert.equal(isRepeatTap(null, tap), false)
+  assert.equal(isRepeatTap(tap, { ...tap, at: 1299 }), true)
+  assert.equal(isRepeatTap(tap, { ...tap, at: 1300 }), false)
+  for (const change of [{ points: 1 }, { kind: 'foul' as const }, { rosterId: 'h2' }, { seasonTeamId: 'a' }, { period: 2 }])
+    assert.equal(isRepeatTap(tap, { ...tap, ...change }), false)
+})
+
+test('offline undo keeps the appearance and the final reminder omits DNP and played players', () => {
+  const last = { ...state, period: 4 }
+  const items = [play('one', 'foul', 'h', 'h1'), play('team', 'timeout', 'a')]
+  const queue = undoQueuedPlay(undoQueuedPlay(items, 'one'), 'team')
+  assert.deepEqual(queue, [{ type: 'participation', rosterId: 'h1', status: 'played' }])
+  assert.equal(items[0].type, 'play')
+  assert.deepEqual(unmarkedPlayers(state), [])
+  assert.deepEqual(unmarkedPlayers({ ...last, away: { ...last.away, score: last.home.score } }), [])
+  assert.deepEqual(unmarkedPlayers(withPending(last, queue)).map((group) => group.team), ['Away'])
+  assert.deepEqual(unmarkedPlayers(withPending(last, [...queue, { type: 'participation', rosterId: 'a1', status: 'dnp' }])), [])
+})
 
 test('queued plays update the score, fouls, bonus and recent plays', () => {
   const view = withPending(state, [play('q1', 'points', 'a', 'a1', 2), play('q2', 'foul', 'h', 'h1'), play('q3', 'timeout', 'a')])

@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
-import { periodTransition } from '@/lib/period-review'
+import { periodTransition, unmarkedPlayers } from '@/lib/period-review'
 import type { LiveState } from '@/lib/live-scoring'
 
 export function PeriodReview({ view, pending, blocked, onCancel, onConfirm }: {
@@ -8,6 +8,7 @@ export function PeriodReview({ view, pending, blocked, onCancel, onConfirm }: {
 }) {
   const transition = periodTransition(view.period, view.format.periodCount, view.home.score, view.away.score)
   const line = view.periodScores.find((item) => item.period === view.period)
+  const unmarked = unmarkedPlayers(view)
   return <>
     <DialogHeader>
       <DialogTitle>{transition.action === 'finish' ? 'Review the final score' : `End ${transition.current.toLowerCase()}?`}</DialogTitle>
@@ -24,9 +25,17 @@ export function PeriodReview({ view, pending, blocked, onCancel, onConfirm }: {
       <p className="font-medium">Next: {transition.next}</p>
       <p className="mt-1 text-muted-foreground">{transition.action === 'finish'
         ? 'The result and player statistics will be saved. Only players marked Played count as appearances.'
+        : view.period >= view.format.periodCount ? 'Team fouls and bonus status carry into every overtime.'
         : 'Team fouls reset for the new period. The score, player statistics and personal fouls carry forward.'}</p>
       {transition.action === 'period' && view.period >= view.format.periodCount && <p className="mt-2 font-medium">The scores are tied. Overtime is required.</p>}
     </div>
+    {unmarked.length > 0 && <div className="grid gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+      <p className="font-semibold">Check unmarked players</p>
+      {unmarked.map(({ team, players }) => <p key={players[0].rosterId} className="wrap-anywhere">
+        <strong>{team} ({players.length})</strong> · {players.map((p) => p.jersey === null ? p.name : `#${p.jersey}`).join(', ')}
+      </p>)}
+      <p>Go back and mark anyone who played without recording a statistic as Played. You can finish with the others unmarked.</p>
+    </div>}
     {blocked && <p role="status" className="text-sm text-amber-700 dark:text-amber-400">{blocked}</p>}
     <DialogFooter><Button autoFocus variant="outline" disabled={pending} onClick={onCancel}>Back to scoring</Button><Button disabled={pending || !!blocked} onClick={onConfirm}>{pending ? 'Saving…' : transition.confirm}</Button></DialogFooter>
   </>

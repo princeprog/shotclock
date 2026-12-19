@@ -141,7 +141,7 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
           <Stepper id="format-periods" label="Periods" value={format.periodCount} min={1} max={8} description={`${format.periodCount} ${unit}`} onChange={setFormatValue('periodCount')} />
           <Stepper id="format-minutes" label="Minutes per period" value={format.periodMinutes} min={1} max={30} onChange={setFormatValue('periodMinutes')} />
           <Stepper id="format-overtime" label="Overtime minutes" value={format.overtimeMinutes} min={1} max={15} onChange={setFormatValue('overtimeMinutes')} />
-          <Stepper id="format-bonus" label="Bonus after team fouls" value={format.bonusFouls} min={1} max={10} description="Team fouls per period" onChange={setFormatValue('bonusFouls')} />
+          <Stepper id="format-bonus" label="Bonus after team fouls" value={format.bonusFouls} min={1} max={10} description="Team fouls carry into overtime" onChange={setFormatValue('bonusFouls')} />
         </FieldGroup>
         {view.timingAvailable && <fieldset className="mt-5 grid gap-4 border-t pt-3">
           <legend className="pr-3 text-sm font-semibold">Timing</legend>

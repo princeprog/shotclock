@@ -55,6 +55,24 @@ export const SCORER_MOVED = 'This game is being scored on another device.'
 // A player's fifth personal foul disqualifies them: no more plays can be recorded for them unless a foul is undone.
 export const FOUL_LIMIT = 5
 export const fouledOut = (player: Pick<LivePlayer, 'fouls'>) => player.fouls >= FOUL_LIMIT
+export type PlayTap = Pick<PendingPlay, 'kind' | 'points' | 'seasonTeamId' | 'rosterId' | 'period'> & { at: number }
+export function playTap(play: Omit<PlayTap, 'at'>): PlayTap {
+  return { ...play, at: performance.now() }
+}
+export function isRepeatTap(last: PlayTap | null, tap: PlayTap) {
+  return !!last && tap.at - last.at < 300 && last.period === tap.period && last.kind === tap.kind &&
+    last.points === tap.points && last.seasonTeamId === tap.seasonTeamId && last.rosterId === tap.rosterId
+}
+
+// Match an undo after sync. The player's appearance survives even if their only
+// statistic was removed before it reached the server. Later DNP edits still win.
+export function undoQueuedPlay(queue: OutboxItem[], id: string) {
+  const index = queue.findIndex((item) => item.type === 'play' && item.play.id === id)
+  const item = queue[index]
+  if (item?.type !== 'play') return queue
+  if (!item.play.rosterId) return queue.toSpliced(index, 1)
+  return queue.with(index, { type: 'participation', rosterId: item.play.rosterId, status: 'played' })
+}
 const statKey = { points: 'points', rebound: 'rebounds', assist: 'assists', steal: 'steals', block: 'blocks', turnover: 'turnovers', foul: 'fouls' } as const
 
 type QueueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -130,12 +148,12 @@ export function nextBatch(outbox: OutboxItem[]) {
   return { items: outbox.slice(0, Math.min(end === -1 ? outbox.length : end, 100)) }
 }
 
-function addPlay(team: LiveTeam, play: PendingPlay, period: number, sign: 1 | -1): LiveTeam {
+function addPlay(team: LiveTeam, play: PendingPlay, state: LiveState, sign: 1 | -1): LiveTeam {
   const points = play.kind === 'points' ? (play.points ?? 0) * sign : 0
   return {
     ...team,
     score: team.score + points,
-    teamFouls: team.teamFouls + (play.kind === 'foul' && play.period === period ? sign : 0),
+    teamFouls: team.teamFouls + (play.kind === 'foul' && play.period >= Math.min(state.period, state.format.periodCount) && play.period <= state.period ? sign : 0),
     timeouts: team.timeouts + (play.kind === 'timeout' ? sign : 0),
     players: team.players.map((player) => {
       if (player.rosterId !== play.rosterId || play.kind === 'timeout') return player
@@ -168,8 +186,8 @@ export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
     }
     if (item.type === 'play') {
       if (plays.some((play) => play.id === item.play.id)) continue
-      if (item.play.seasonTeamId === home.seasonTeamId) home = addPlay(home, item.play, state.period, 1)
-      else away = addPlay(away, item.play, state.period, 1)
+      if (item.play.seasonTeamId === home.seasonTeamId) home = addPlay(home, item.play, state, 1)
+      else away = addPlay(away, item.play, state, 1)
       addPeriodPoints(item.play, 1)
       plays = [{ id: item.play.id, sequence: 0, kind: item.play.kind, points: item.play.points ?? null, seasonTeamId: item.play.seasonTeamId, rosterId: item.play.rosterId ?? null, player: playerName(item.play.rosterId), period: item.play.period, clockMs: item.play.clockMs, voided: false, pending: true }, ...plays]
       continue
@@ -180,12 +198,12 @@ export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
     if (!target || target.voided || target.kind === 'period_end' || !target.seasonTeamId) continue
     if (item.type === 'correct' && (target.revision ?? 0) !== item.expectedRevision) continue
     const reversed: PendingPlay = { id: target.id, kind: target.kind, points: target.points ?? undefined, seasonTeamId: target.seasonTeamId, rosterId: target.rosterId ?? undefined, period: target.period, clockMs: target.clockMs ?? 0, recordedAt: '' }
-    if (target.seasonTeamId === home.seasonTeamId) home = addPlay(home, reversed, state.period, -1)
-    else away = addPlay(away, reversed, state.period, -1)
+    if (target.seasonTeamId === home.seasonTeamId) home = addPlay(home, reversed, state, -1)
+    else away = addPlay(away, reversed, state, -1)
     addPeriodPoints(reversed, -1)
     if (item.type === 'correct') {
-      if (item.event.seasonTeamId === home.seasonTeamId) home = addPlay(home, item.event, state.period, 1)
-      else away = addPlay(away, item.event, state.period, 1)
+      if (item.event.seasonTeamId === home.seasonTeamId) home = addPlay(home, item.event, state, 1)
+      else away = addPlay(away, item.event, state, 1)
       addPeriodPoints(item.event, 1)
       const corrected: LivePlay = { ...target, ...item.event, points: item.event.points ?? null, rosterId: item.event.rosterId ?? null,
         player: playerName(item.event.rosterId), revision: item.expectedRevision + 1, pending: true }

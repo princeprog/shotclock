@@ -30,7 +30,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { liveAccessDenied } from '@/lib/live-outbox'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
-import { deviceId, describePlay, isCurrentScorer, fouledOut, periodLabel, withPending, type LivePlay, type OutboxItem, type PlayKind } from '@/lib/live-scoring'
+import { deviceId, describePlay, isCurrentScorer, fouledOut, isRepeatTap, periodLabel, playTap, undoQueuedPlay, withPending, type LivePlay, type OutboxItem, type PlayKind, type PlayTap } from '@/lib/live-scoring'
 import { useLiveOutbox } from '@/lib/use-live-outbox'
 
 const noSubscription = () => () => {}
@@ -52,6 +52,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const [keepSelected, setKeepSelected] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [freshPlayId, setFreshPlayId] = useState<string | null>(null)
+  const lastTap = useRef<PlayTap | null>(null)
   const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | 'recover' | 'cancel' | null>(null)
   const [reviewedPeriod, setReviewedPeriod] = useState<number | null>(null)
   const [boxOpen, setBoxOpen] = useState(false)
@@ -107,6 +108,9 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     // A fouled-out player gets no more plays; the pad is disabled, and this guards against a stale tap.
     const player = kind === 'timeout' ? undefined : [...view.home.players, ...view.away.players].find((item) => item.rosterId === selected?.rosterId)
     if (kind !== 'timeout' && (!player || fouledOut(player) || player.participation === 'dnp')) return
+    const tap = playTap({ kind, points, rosterId: player?.rosterId, seasonTeamId: team, period: view.period })
+    if (isRepeatTap(lastTap.current, tap)) return
+    lastTap.current = tap
     const id = crypto.randomUUID()
     setFreshPlayId(id)
     enqueue({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(kind !== 'timeout' && selected ? { rosterId: selected.rosterId } : {}), period: view.period, clockMs: playTime(view,userId,device), recordedAt: new Date().toISOString() } })
@@ -114,8 +118,9 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   }
   // An unsent play is simply removed from the queue; a sent one is undone on the server.
   function undo(play: LivePlay) {
+    lastTap.current = null
     const index = outbox.findIndex((item) => item.type === 'play' && item.play.id === play.id)
-    if (index >= inFlight.current && index !== -1) setOutbox((current) => current.filter((item) => !(item.type === 'play' && item.play.id === play.id)))
+    if (index >= inFlight.current && index !== -1 && !saved?.plays.some((item) => item.id === play.id)) setOutbox((current) => undoQueuedPlay(current, play.id))
     else enqueue({ type: 'void', eventId: play.id, previous: play, sourceVersion: view?.version })
   }
   if (snapshot?.permissions?.score === false) redirect('/scorekeeping?access=changed')
