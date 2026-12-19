@@ -1,6 +1,5 @@
 'use client'
 
-import { useWorkspace } from '@/components/workspace-context'
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 import Link from 'next/link'
 import { format, parseISO } from 'date-fns'
@@ -11,7 +10,7 @@ import { leagueRequest } from '@/lib/league-client'
 import { DeleteRecordDialog, type DeleteTarget } from '@/components/record-actions'
 import { ageAtSeasonStart } from '@/lib/player-age'
 import { addRosterPlayer, playerCorrections, savePlayerAndJersey, updateOwnedPlayer, type PlayerDetails, type PlayerUpdate } from '@/lib/roster-player-flow'
-import { readOrganizationSelection, resolveSelectedOrganization, subscribeOrganizationSelection } from '@/lib/organization-selection'
+import { type Organization, readOrganizationSelection, resolveSelectedOrganization, subscribeOrganizationSelection } from '@/lib/organization-selection'
 import { useAppSelector } from '@/lib/store-hooks'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { SeasonStatusBadge } from '@/components/season-status-badge'
@@ -30,7 +29,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AnimatedTableBody, SortableHead, useTableSort } from '@/components/sortable-head'
 
-type Organization = { id: string; name: string }
 type RosterContext = { id: string; team_name: string; abbreviation: string | null; league_name: string; season_id: string; season_name: string; season_status: 'draft' | 'active' | 'completed'; organization_id: string; division_id: string; division_name: string }
 type OrganizationPlayer = { id: string; first_name: string; last_name: string; date_of_birth: string | null; position: string | null; requires_fork: boolean }
 type Player = Omit<OrganizationPlayer, 'id'> & { id: string; player_id: string; jersey_number: number | null }
@@ -185,7 +183,6 @@ function PlayerForm({ seasonTeamId, context, dialog, onDone, onCancel, onPending
 const noPlayers: Player[] = []
 
 export function RosterWorkspace({ seasonTeamId, backHref }: { seasonTeamId: string; backHref: string }) {
-  const { organizations } = useWorkspace()
   const client = useQueryClient()
   const storedOrganization = useSyncExternalStore(subscribeOrganizationSelection, readOrganizationSelection, () => '')
   const selectedOrganization = useAppSelector((state) => state.ui.organizationId)
@@ -217,7 +214,7 @@ export function RosterWorkspace({ seasonTeamId, backHref }: { seasonTeamId: stri
     jersey: (row: Player) => row.jersey_number,
   }), [rosterSeason.data?.start_date])
   const { sorted: sortedRoster, sort, onSort } = useTableSort(roster.data ?? noPlayers, rosterSort)
-  const canDelete = organizations.data?.find((org) => org.id === context.data?.organization_id)?.capabilities.deletePermanently
+  const canDelete = organization?.capabilities.deletePermanently
   const editable = context.data?.season_status !== 'completed'
 
   return <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 p-4 md:p-8">

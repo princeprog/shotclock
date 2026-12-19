@@ -13,7 +13,7 @@ const success = (data) => ({ data, isSuccess: true, isLoading: false, isFetching
 function harness() {
   const states = [], effects = [], timers = new Map(), paths = [], queries = []
   let index = 0, timerId = 0, view = 'table', total = 31
-  const workspace = { organizations: success([]), organization: { id: 'o1' }, leagues: success([{ id: 'l1', name: 'League' }]), league: { id: 'l1' }, seasons: success([]), season: { id: 's1', name: 'Season', status: 'draft' }, divisions: success([{ id: 'd1', name: 'Open' }, { id: 'd2', name: 'Youth' }]), changeWorkspace() {}, changeDivision() {} }
+  const workspace = { organizations: success([]), organization: { id: 'o1', role: 'owner', capabilities: { deletePermanently: true, publish: true } }, leagues: success([{ id: 'l1', name: 'League' }]), league: { id: 'l1' }, seasons: success([]), season: { id: 's1', name: 'Season', status: 'draft' }, divisions: success([{ id: 'd1', name: 'Open' }, { id: 'd2', name: 'Youth' }]), changeWorkspace() {}, changeDivision() {} }
   const context = { exports: {}, URLSearchParams, window: { setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id }, clearTimeout(id) { timers.delete(id) }, history: { state: null, replaceState() {} } }, require(name) {
     if (name === 'react') return { ...require('react'), useState(initial) { const i = index++; if (!(i in states)) states[i] = typeof initial === 'function' ? initial() : initial; return [states[i], (next) => { states[i] = typeof next === 'function' ? next(states[i]) : next }] }, useEffect(fn, deps) { const i = index++; if (!effects[i] || deps.some((value, j) => !Object.is(value, effects[i].deps[j]))) { effects[i]?.cleanup?.(); effects[i] = { deps, pending: fn } } }, useRef(initial) { const i = index++; if (!(i in states)) states[i] = { current: initial }; return states[i] }, useSyncExternalStore: () => view }
     if (name === '@tanstack/react-query') return { useQueryClient: () => ({ getQueryData: () => undefined }), useMutation: () => ({ reset() {} }), useQuery: ({ queryKey, enabled, queryFn }) => { const path = queryKey[1]; if (enabled !== false) { paths.push(path); queries.push({ path, queryFn }) } if (path.startsWith('organizations/') && path.includes('/teams?')) { const q = new URLSearchParams(path.split('?')[1]); if (!q.has('page')) return success([]); const pageSize = Number(q.get('pageSize') || 10); const page = Math.min(Number(q.get('page') || 1), Math.max(1, Math.ceil(total / pageSize))); return { ...success({ items: total ? [row] : [], page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) }), queryFn } } return success([]) } }
@@ -25,7 +25,7 @@ function harness() {
     if (name === '@/lib/pagination') return { requirePaginatedResult: (value) => { if (!Array.isArray(value.items)) throw Error('invalid page'); return value } }
     if (name === '@/lib/league-time') return require('../lib/league-time.ts')
     if (name === '@/lib/table-sort') return require('../lib/table-sort.ts')
-    if (name === '@/components/sortable-head') return { SortableHead: ({ children }) => require('react').createElement('th', null, children), AnimatedTableBody: ({ busy, ...props }) => require('react').createElement('tbody', props), useTableSort: (rows) => ({ sorted: [...rows], sort: null, onSort() {} }) }
+    if (name === '@/components/sortable-head') return { SortableHead: ({ children }) => require('react').createElement('th', null, children), AnimatedTableBody: ({ busy, ...props }) => require('react').createElement('tbody', { ...props, 'aria-busy': busy }), useTableSort: (rows) => ({ sorted: [...rows], sort: null, onSort() {} }) }
     if (name.startsWith('@/')) return new Proxy({}, { get: (_target, key) => key })
     if (name === 'next/link') return { __esModule: true, default: 'Link' }
     return require(name)
@@ -67,7 +67,7 @@ test('workspace changes start on page one and server clamping updates canonical 
   h.setTotal(21); tree = h.render(); assert.equal(pagination(tree).props.meta.page, 3)
   tree = h.render(); assert.equal(params(h).get('page'), '3')
   h.setTotal(40); tree = h.render(); assert.equal(params(h).get('page'), '3')
-  for (const change of [() => { h.workspace.season = { ...h.workspace.season, id: 's2' } }, () => { h.workspace.league = { id: 'l2' } }, () => { h.workspace.organization = { id: 'o2' } }]) {
+  for (const change of [() => { h.workspace.season = { ...h.workspace.season, id: 's2' } }, () => { h.workspace.league = { id: 'l2' } }, () => { h.workspace.organization = { ...h.workspace.organization, id: 'o2' } }]) {
     pagination(tree).props.onPageChange(2); h.flushTimers(); tree = h.render(); change(); tree = h.render(); assert.equal(params(h).get('page'), '1'); tree = h.render(); assert.equal(params(h).get('page'), '1')
   }
 })
