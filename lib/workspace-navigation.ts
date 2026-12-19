@@ -18,6 +18,9 @@ export function isManagementSection(section: string): section is keyof typeof se
 export function workspaceTitle(pathname: string) {
   if (pathname === '/account') return 'Account'
   if (pathname === '/setup') return 'Setup'
+  if (pathname === '/manage/staff') return 'Staff'
+  if (pathname === '/manage/activity') return 'Activity'
+  if (pathname === '/manage/consent') return 'Player consent'
   if (pathname === '/manage/games/generate') return 'Generate schedule'
   if (pathname.startsWith('/manage/rosters/')) return 'Team roster'
   const section = pathname.split('/')[2]

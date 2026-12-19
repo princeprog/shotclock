@@ -14,6 +14,11 @@ const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } })
 const requests = []
 const workspace = { organizations: {}, organization }
 const modules = new Map([
+  ['next/navigation', { usePathname: () => '/manage/activity' }],
+  ['@/hooks/use-mobile', { useIsMobile: () => false }],
+  ['@/components/session-actions', { useSignOut: () => ({}) }],
+  ['@/components/shotclock-logo', { ShotclockLogo: () => null }],
+  ['@/lib/use-organization-setup', { useOrganizationSetup: () => ({}) }],
   ['@/components/workspace-context', { useWorkspace: () => workspace }],
   ['@/lib/league-client', { leagueRequest: async (path, queryClient, method, body) => {
     assert.equal(queryClient, client)
@@ -46,6 +51,26 @@ test.beforeEach(() => {
   client.clear()
   requests.length = 0
   workspace.organizations = {}
+})
+
+test('sidebar links include consent and activity for both roles and staff only for an authorized owner', () => {
+  const { SidebarProvider } = load('@/components/ui/sidebar')
+  const { AppSidebar } = load('@/components/app-sidebar')
+  function sidebar(role, manageStaff) {
+    workspace.organization = { ...organization, role, capabilities: { manageStaff } }
+    return renderToStaticMarkup(createElement(SidebarProvider, {}, createElement(AppSidebar, { user: { email: 'user@example.org' } })))
+  }
+  const owner = sidebar('owner', true)
+  const admin = sidebar('admin', false)
+  for (const page of [owner, admin]) {
+    assert.match(page, /href="\/manage\/consent"/)
+    assert.match(page, /aria-label="Player consent"/)
+    assert.match(page, /href="\/manage\/activity"/)
+    assert.match(page, /aria-label="Activity" aria-current="page"/)
+  }
+  assert.match(owner, /href="\/manage\/staff"/)
+  assert.doesNotMatch(admin, /href="\/manage\/staff"/)
+  assert.doesNotMatch(sidebar('owner', false), /href="\/manage\/staff"/)
 })
 
 test('only the owner can mount staff controls or read cached staff data, even on a direct visit', () => {
@@ -91,6 +116,20 @@ test('staff requests scope invitations to the selected organization and rotate b
     { path: 'organizations/club/staff/invitations/invite/resend', method: 'POST', body: {} },
   ])
   assert.equal(client.getQueryState(staffQuery(client, 'club').queryKey).isInvalidated, true)
+})
+
+test('revoking an invitation and removing an admin use different resources and refresh the staff list', async () => {
+  const { staffQuery, removeStaffAccess } = load('@/lib/organization-management')
+  const key = staffQuery(client, 'club').queryKey
+  for (const kind of ['invitation', 'member']) {
+    client.setQueryData(key, { members: [], invitations: [] })
+    await removeStaffAccess(client, 'club', { kind, id: 'entry', email: 'staff@example.org' })
+    assert.equal(client.getQueryState(key).isInvalidated, true)
+  }
+  assert.deepEqual(requests, [
+    { path: 'organizations/club/staff/invitations/entry', method: 'DELETE', body: undefined },
+    { path: 'organizations/club/staff/entry', method: 'DELETE', body: undefined },
+  ])
 })
 
 test('owners and admins can review activity with and without a named user or record', () => {

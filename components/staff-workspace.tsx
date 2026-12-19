@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MailIcon, RotateCwIcon, UserCogIcon, UserPlusIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { LoadError, OrganizationManagement } from '@/components/organization-management'
-import { DeleteRecordDialog, type DeleteTarget } from '@/components/record-actions'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { invalidateManagement, sendStaffInvitation, staffPath, staffQuery, type InvitationRequest, type StaffInvitation, type StaffMember } from '@/lib/organization-management'
+import { removeStaffAccess, sendStaffInvitation, staffQuery, type InvitationRequest, type StaffRemoval } from '@/lib/organization-management'
 import type { Organization } from '@/lib/organization-selection'
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
@@ -28,7 +28,8 @@ function StaffList({ organization }: { organization: Organization }) {
   const client = useQueryClient()
   const { id } = organization
   const staff = useQuery(staffQuery(client, id))
-  const [removing, setRemoving] = useState<DeleteTarget | null>(null)
+  const [removing, setRemoving] = useState<StaffRemoval | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const emailInput = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const invite = useMutation({
@@ -36,12 +37,20 @@ function StaffList({ organization }: { organization: Organization }) {
     onSuccess: ({ deliveryStatus }, { email, invitationId }) => {
       if (!invitationId && emailInput.current) emailInput.current.value = ''
       if (deliveryStatus === 'failed') toast.error(`The email to ${email} failed. Resend it from Invitations.`)
-      else if (deliveryStatus === 'pending') toast(`Invitation queued for ${email}.`)
+      else if (deliveryStatus === 'pending') toast(`Email delivery pending for ${email}.`)
       else toast.success(`Invitation sent to ${email}.`)
     },
     onError: (error, { invitationId }) => {
       if (invitationId) toast.error(error.message)
       else setError(error.message)
+    },
+  })
+  const remove = useMutation({
+    mutationFn: (target: StaffRemoval) => removeStaffAccess(client, id, target),
+    onSuccess: (_, target) => {
+      toast.success(target.kind === 'invitation' ? 'Invitation revoked.' : 'Admin access removed.')
+      setConfirmOpen(false)
+      setError('')
     },
   })
 
@@ -50,7 +59,7 @@ function StaffList({ organization }: { organization: Organization }) {
   </div>
   if (staff.isError) return <LoadError subject="staff" error={staff.error} retry={() => void staff.refetch()} />
   const { members, invitations } = staff.data
-  const path = staffPath(id)
+  const revoking = removing?.kind === 'invitation'
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,20 +77,10 @@ function StaffList({ organization }: { organization: Organization }) {
     invite.mutate({ email })
   }
 
-  function remove(member: StaffMember) {
-    setRemoving({
-      path: `${path}/${member.id}`, title: 'Remove admin access?',
-      description: `${member.name?.trim() || member.email} will lose admin access to ${organization.name}.`,
-      submitLabel: 'Remove access', success: 'Admin access removed.',
-    })
-  }
-
-  function revoke(invitation: StaffInvitation) {
-    setRemoving({
-      path: `${path}/invitations/${invitation.id}`, title: 'Revoke invitation?',
-      description: `The invitation to ${invitation.email} will no longer grant access to ${organization.name}.`,
-      submitLabel: 'Revoke invitation', success: 'Invitation revoked.',
-    })
+  function confirmRemoval(kind: StaffRemoval['kind'], { id, email }: { id: string; email: string }) {
+    remove.reset()
+    setRemoving({ kind, id, email })
+    setConfirmOpen(true)
   }
 
   return <>
@@ -127,7 +126,7 @@ function StaffList({ organization }: { organization: Organization }) {
               </div>
             </div>
             <p className="text-xs text-muted-foreground">Joined <time dateTime={member.createdAt}>{date.format(new Date(member.createdAt))}</time></p>
-            <Button variant="outline" className="self-start sm:self-auto" disabled={invite.isPending} onClick={() => remove(member)}>
+            <Button variant="outline" className="self-start sm:self-auto" aria-haspopup="dialog" disabled={invite.isPending} onClick={() => confirmRemoval('member', member)}>
               Remove access<span className="sr-only"> for {member.email}</span>
             </Button>
           </li>)}
@@ -155,7 +154,7 @@ function StaffList({ organization }: { organization: Organization }) {
                 <RotateCwIcon data-icon="inline-start" aria-hidden="true" />
                 {invite.isPending && invite.variables.invitationId === item.id ? 'Resending…' : 'Resend'}<span className="sr-only"> invitation to {item.email}</span>
               </Button>
-              <Button variant="ghost" disabled={invite.isPending} onClick={() => revoke(item)}>
+              <Button variant="ghost" aria-haspopup="dialog" disabled={invite.isPending} onClick={() => confirmRemoval('invitation', item)}>
                 Revoke<span className="sr-only"> invitation to {item.email}</span>
               </Button>
             </div>
@@ -164,6 +163,23 @@ function StaffList({ organization }: { organization: Organization }) {
       </CardContent>
     </Card>}
 
-    <DeleteRecordDialog target={removing} onClose={() => setRemoving(null)} onDeleted={() => void invalidateManagement(client, id)} />
+    <AlertDialog open={confirmOpen} onOpenChange={(open) => { if (!remove.isPending) setConfirmOpen(open) }}
+      onOpenChangeComplete={(open) => { if (!open) setRemoving(null) }}>
+      {removing && <AlertDialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto wrap-anywhere" finalFocus={remove.isSuccess ? emailInput : undefined}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{revoking ? 'Revoke invitation?' : 'Remove admin access?'}</AlertDialogTitle>
+          <AlertDialogDescription>{revoking
+            ? `The invitation to ${removing.email} will no longer grant access to ${organization.name}.`
+            : `${removing.email} will lose admin access to ${organization.name}.`}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {remove.isError && <p role="alert" className="text-sm text-destructive">{remove.error.message}</p>}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={remove.isPending}>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(removing)}>
+            {remove.isPending ? 'Removing…' : revoking ? 'Revoke invitation' : 'Remove access'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>}
+    </AlertDialog>
   </>
 }

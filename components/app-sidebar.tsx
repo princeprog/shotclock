@@ -3,10 +3,11 @@
 import Link from "next/link"
 import { useEffect } from "react"
 import { usePathname } from "next/navigation"
-import { ArrowLeftRightIcon, Building2Icon, CalendarDaysIcon, ClipboardListIcon, LayoutDashboardIcon, ListChecksIcon, ListOrderedIcon, LayersIcon, LogOutIcon, MapPinIcon, UserCogIcon, UserCheckIcon, MoreVerticalIcon, TrophyIcon, UsersIcon, CalendarRangeIcon } from "lucide-react"
+import { ArrowLeftRightIcon, Building2Icon, CalendarDaysIcon, ClipboardListIcon, FileCheck2Icon, HistoryIcon, LayoutDashboardIcon, ListChecksIcon, ListOrderedIcon, LayersIcon, LogOutIcon, MapPinIcon, UserCogIcon, UserCheckIcon, MoreVerticalIcon, TrophyIcon, UsersIcon, UsersRoundIcon, CalendarRangeIcon } from "lucide-react"
 import { useSignOut } from "@/components/session-actions"
 import { ShotclockLogo } from "@/components/shotclock-logo"
 import { useWorkspace } from "@/components/workspace-context"
+import { canManageStaff } from "@/lib/organization-management"
 import { useOrganizationSetup } from "@/lib/use-organization-setup"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -21,6 +22,7 @@ import type { AuthUser } from "@/lib/auth-server"
 export function AppSidebar({ user, ...props }: React.ComponentProps<typeof Sidebar> & { user: AuthUser }) {
   const pathname = usePathname()
   const { organization, organizations } = useWorkspace()
+  const isOrganizer = organization?.role === 'owner' || organization?.role === 'admin'
   const { view: setup } = useOrganizationSetup()
   const { isMobile, state, setOpenMobile } = useSidebar()
   useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
@@ -36,10 +38,13 @@ export function AppSidebar({ user, ...props }: React.ComponentProps<typeof Sideb
     { href: '/manage/seasons', label: 'Seasons', icon: CalendarRangeIcon },
     { href: '/manage/divisions', label: 'Divisions', icon: LayersIcon },
     { href: '/manage/teams', label: 'Teams & rosters', icon: UsersIcon },
+    ...(isOrganizer ? [{ href: '/manage/consent', label: 'Player consent', icon: FileCheck2Icon }] : []),
     { href: '/manage/venues', label: 'Venues', icon: MapPinIcon },
     { href: '/manage/officials', label: 'Game officials', icon: UserCheckIcon },
     { href: '/manage/games', label: 'Games', icon: CalendarDaysIcon },
     { href: '/manage/standings', label: 'Standings', icon: ListOrderedIcon },
+    ...(canManageStaff(organization) ? [{ href: '/manage/staff', label: 'Staff', icon: UsersRoundIcon }] : []),
+    ...(isOrganizer ? [{ href: '/manage/activity', label: 'Activity', icon: HistoryIcon }] : []),
     { href: '/scorekeeping', label: 'Scorekeeping', icon: ClipboardListIcon },
   ]
   return (
@@ -47,7 +52,7 @@ export function AppSidebar({ user, ...props }: React.ComponentProps<typeof Sideb
       <SidebarHeader className="overflow-hidden p-4 transition-[padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none group-data-[collapsible=icon]:p-2">
         <Link href="/" aria-label="Shotclock overview"><ShotclockLogo compactInSidebar /></Link>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="group-data-[collapsible=icon]:overflow-y-auto">
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>

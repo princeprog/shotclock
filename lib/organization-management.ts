@@ -3,8 +3,8 @@ import { leagueRequest } from '@/lib/league-client'
 import type { Organization } from '@/lib/organization-selection'
 
 type DeliveryStatus = 'pending' | 'sent' | 'failed'
-export type StaffMember = { id: string; userId: string; name: string | null; email: string; createdAt: string }
-export type StaffInvitation = {
+type StaffMember = { id: string; userId: string; name: string | null; email: string; createdAt: string }
+type StaffInvitation = {
   id: string
   email: string
   createdAt: string
@@ -14,6 +14,7 @@ export type StaffInvitation = {
 }
 type StaffList = { members: StaffMember[]; invitations: StaffInvitation[] }
 export type InvitationRequest = { email: string; invitationId?: string }
+export type StaffRemoval = { kind: 'invitation' | 'member'; id: string; email: string }
 
 export function canManageStaff(organization?: Organization) {
   return organization?.role === 'owner' && organization.capabilities.manageStaff
@@ -21,9 +22,9 @@ export function canManageStaff(organization?: Organization) {
 
 // Both the staff list and activity history change when access changes.
 const managementKey = (id: string) => ['organization-management', id] as const
-export const staffPath = (id: string) => `organizations/${id}/staff`
+const staffPath = (id: string) => `organizations/${id}/staff`
 
-export function invalidateManagement(client: QueryClient, id: string) {
+function invalidateManagement(client: QueryClient, id: string) {
   return client.invalidateQueries({ queryKey: managementKey(id) })
 }
 
@@ -43,6 +44,12 @@ export async function sendStaffInvitation(client: QueryClient, id: string, reque
     : await leagueRequest<{ deliveryStatus: DeliveryStatus }>(path, client, 'POST', { email: request.email })
   await invalidateManagement(client, id)
   return result
+}
+
+export async function removeStaffAccess(client: QueryClient, id: string, target: StaffRemoval) {
+  const path = target.kind === 'invitation' ? `${staffPath(id)}/invitations` : staffPath(id)
+  await leagueRequest(`${path}/${target.id}`, client, 'DELETE')
+  await invalidateManagement(client, id)
 }
 
 type ActivityItem = { id: string; actorName: string | null; action: string; recordId: string | null; createdAt: string }
