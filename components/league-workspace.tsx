@@ -468,7 +468,7 @@ function StandingsView({ season, division, rows }: { season: Season; division: D
   </section>
 }
 
-type GameDialog = { kind: 'schedule' } | { kind: 'edit' | 'score' | 'remove' | 'forfeit' | 'history'; game: Game }
+type GameDialog = { kind: 'schedule' } | { kind: 'edit' | 'score' | 'remove' | 'forfeit' | 'history' | 'reopen'; game: Game }
 
 function ScheduleGameForm({ seasonId, divisions, divisionId, onDivisionChange, teams, teamsLoading, teamsError, onRetryTeams, venues, onClose, onSaved, onPendingChange, timeZone }: {
   seasonId: string; divisions: Division[]; divisionId: string; onDivisionChange: (id: string) => void; teams: SeasonTeam[]; teamsLoading: boolean; teamsError: string | null; onRetryTeams: () => void; venues: Item[]; onClose: () => void; onSaved: () => void; onPendingChange: (pending: boolean) => void; timeZone?: string | null
@@ -598,8 +598,7 @@ function GamesManager({ season, divisions, venues, timeZone }: { season: Season;
   const openSchedule = () => { setScheduleDivision(divisionFilter); setDialog({ kind: 'schedule' }) }
   const reopenLive = useMutation({
     mutationFn: (id: string) => leagueRequest(`games/${id}/live/reopen`, client, 'POST', {}),
-    onSuccess: (_result, id) => { toast.success(<span>Game reopened. <Link href={`/scorekeeping/games/${id}`} className="font-medium underline underline-offset-4">Open live scoring</Link> to correct it.</span>) },
-    onError: (error) => toast.error(error.message),
+    onSuccess: (_result, id) => { setDialog(null); toast.success(<span>Game reopened. <Link href={`/scorekeeping/games/${id}`} className="font-medium underline underline-offset-4">Open live scoring</Link> to correct it.</span>) },
   })
   const removeGame = useMutation({
     mutationFn: (id: string) => leagueRequest(`games/${id}`, client, 'DELETE'),
@@ -672,7 +671,7 @@ function GamesManager({ season, divisions, venues, timeZone }: { season: Season;
     return <><DropdownMenuGroup>
               {canEdit && <DropdownMenuItem className="whitespace-nowrap py-2" onClick={() => setDialog({ kind: 'edit', game: row })}><PencilIcon />Edit schedule</DropdownMenuItem>}
               {canScoreLive && <DropdownMenuItem className="whitespace-nowrap py-2" render={<Link href={`/scorekeeping/games/${row.id}`} />}><TimerIcon />{row.status === 'live' ? 'Open live scoring' : 'Score live'}</DropdownMenuItem>}
-              {row.live_scored && row.status === 'completed' && season.status === 'active' && <DropdownMenuItem className="whitespace-nowrap py-2" disabled={reopenLive.isPending} onClick={() => reopenLive.mutate(row.id)}><Undo2Icon />Reopen live scoring</DropdownMenuItem>}
+              {row.live_scored && row.status === 'completed' && season.status === 'active' && <DropdownMenuItem className="whitespace-nowrap py-2" disabled={reopenLive.isPending} onClick={() => { reopenLive.reset(); setDialog({ kind: 'reopen', game: row }) }}><Undo2Icon />Reopen live scoring</DropdownMenuItem>}
               {row.live_scored && row.status === 'completed' && <DropdownMenuItem className="whitespace-nowrap py-2" render={<Link href={`/scorekeeping/games/${row.id}`} />}><ClipboardListIcon />Box score</DropdownMenuItem>}
               {canScore && <DropdownMenuItem className="whitespace-nowrap py-2" onClick={() => setDialog({ kind: 'score', game: row })}><CircleCheckIcon />{row.status === 'completed' ? 'Correct score' : 'Record final score'}</DropdownMenuItem>}
               {waiting && season.status === 'active' && <DropdownMenuItem disabled className="items-start py-2"><CircleCheckIcon className="mt-0.5" /><span className="flex flex-col gap-0.5"><span>Record final score</span><span className="text-xs text-muted-foreground">Waiting for earlier playoff results</span></span></DropdownMenuItem>}
@@ -755,8 +754,22 @@ function GamesManager({ season, divisions, venues, timeZone }: { season: Season;
         <DialogFooter><Button type="button" variant="outline" disabled={startSeason.isPending} onClick={() => setConfirmStart(false)}>Cancel</Button><Button type="button" disabled={startSeason.isPending} onClick={() => startSeason.mutate()}>{startSeason.isPending ? 'Starting…' : 'Start season'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
-    <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !pending && !removeGame.isPending) closeDialog() }}><DialogContent showCloseButton={!pending && !removeGame.isPending} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">{dialog?.kind !== 'forfeit' && dialog?.kind !== 'history' && dialog?.kind !== 'score' && <DialogHeader><DialogTitle>{dialog?.kind === 'schedule' ? 'Schedule a game' : dialog?.kind === 'edit' ? 'Edit schedule' : dialog?.kind === 'remove' ? 'Remove game?' : game?.status === 'completed' ? 'Correct final score' : 'Record final score'}</DialogTitle><DialogDescription>{dialog?.kind === 'remove' ? `Remove ${game?.home_name} vs ${game?.away_name}? Only unplayed games can be removed.` : game && waitingForTeams(game) ? 'Teams fill in automatically when the earlier playoff results are recorded.' : 'Choose a division and two teams, then enter the local date and time.'}</DialogDescription></DialogHeader>}
+    <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !pending && !removeGame.isPending && !reopenLive.isPending) closeDialog() }}><DialogContent showCloseButton={!pending && !removeGame.isPending && !reopenLive.isPending} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">{dialog?.kind !== 'reopen' && dialog?.kind !== 'forfeit' && dialog?.kind !== 'history' && dialog?.kind !== 'score' && <DialogHeader><DialogTitle>{dialog?.kind === 'schedule' ? 'Schedule a game' : dialog?.kind === 'edit' ? 'Edit schedule' : dialog?.kind === 'remove' ? 'Remove game?' : game?.status === 'completed' ? 'Correct final score' : 'Record final score'}</DialogTitle><DialogDescription>{dialog?.kind === 'remove' ? `Remove ${game?.home_name} vs ${game?.away_name}? Only unplayed games can be removed.` : game && waitingForTeams(game) ? 'Teams fill in automatically when the earlier playoff results are recorded.' : 'Choose a division and two teams, then enter the local date and time.'}</DialogDescription></DialogHeader>}
       {dialog?.kind === 'forfeit' && <GameForfeitDialog game={{ ...dialog.game, home_season_team_id: dialog.game.home_season_team_id ?? '', away_season_team_id: dialog.game.away_season_team_id ?? '' }} onClose={closeDialog} onSaved={() => saved('Forfeit recorded.')} onPendingChange={setPending} />}
+      {dialog?.kind === 'reopen' && <>
+        <DialogHeader>
+          <DialogTitle>Reopen live scoring?</DialogTitle>
+          <DialogDescription>
+            {dialog.game.home_name} {dialog.game.home_score} – {dialog.game.away_score} {dialog.game.away_name}.
+            The final result will be removed from standings and player averages until you finish the game again. Recorded plays will be kept.
+          </DialogDescription>
+        </DialogHeader>
+        {reopenLive.isError && <p role="alert" className="text-sm text-destructive">{reopenLive.error.message}</p>}
+        <DialogFooter>
+          <Button type="button" autoFocus variant="outline" disabled={reopenLive.isPending} onClick={closeDialog}>Cancel</Button>
+          <Button type="button" variant="destructive" disabled={reopenLive.isPending} onClick={() => reopenLive.mutate(dialog.game.id)}>{reopenLive.isPending ? 'Reopening…' : 'Reopen game'}</Button>
+        </DialogFooter>
+      </>}
       {dialog?.kind === 'history' && <GameScheduleHistory gameId={dialog.game.id} timeZone={timeZone} />}
       {dialog?.kind === 'remove' && <><p className="text-sm text-muted-foreground">This removes the game from the schedule. Games with dependent playoff games or records may be blocked.</p>{removeGame.isError && <p role="alert" className="text-sm text-destructive">{removeGame.error.message}</p>}<DialogFooter><Button type="button" variant="outline" disabled={removeGame.isPending} onClick={closeDialog}>Cancel</Button><Button type="button" variant="destructive" disabled={removeGame.isPending} onClick={() => removeGame.mutate(dialog.game.id)}>{removeGame.isPending ? 'Removing…' : 'Remove game'}</Button></DialogFooter></>}
       {dialog?.kind === 'schedule' && <ScheduleGameForm seasonId={season.id} divisions={divisions} divisionId={scheduleDivision} onDivisionChange={setScheduleDivision} teams={teams} teamsLoading={!!scheduleDivision && registrations.isFetching} teamsError={registrations.isError ? registrations.error.message : null} onRetryTeams={() => void registrations.refetch()} venues={venues} onClose={closeDialog} onSaved={() => saved('Game scheduled.')} onPendingChange={setPending} timeZone={timeZone} />}
