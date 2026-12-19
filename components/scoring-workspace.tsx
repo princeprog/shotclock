@@ -120,7 +120,8 @@ function PlayReceipt({ view, canUndo, freshPlayId, onUndo }: { view: LiveState; 
   </div>
 }
 
-function RosterPanel({ team, side, selected, disabled, onSelect, onTimeout }: {
+function RosterPanel({ team, side, selected, disabled, onSelect, onTimeout, timeoutLabel = 'Timeout', timeoutDisabled }: {
+  timeoutLabel?: string; timeoutDisabled?: boolean
   team: LiveTeam; side: Side; selected: PlayerSelection; disabled: boolean
   onSelect: (value: PlayerSelection) => void; onTimeout?: (teamId: string) => void
 }) {
@@ -133,7 +134,7 @@ function RosterPanel({ team, side, selected, disabled, onSelect, onTimeout }: {
       <CardTitle><h3 className="flex items-center gap-2 text-lg leading-tight font-semibold"><span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', sideColor[side])} />{team.name}</h3></CardTitle>
       <CardDescription>{team.players.length} players · {team.timeouts} {team.timeouts === 1 ? 'timeout' : 'timeouts'} used</CardDescription>
       {onTimeout && team.seasonTeamId && <CardAction className="self-center">
-        <Button variant="outline" className="min-h-11" disabled={disabled} aria-label={`Timeout for ${team.name}`} onClick={() => onTimeout(team.seasonTeamId!)}><TimerIcon data-icon="inline-start" />Timeout</Button>
+        <Button type="button" variant="outline" className="min-h-11" disabled={disabled || timeoutDisabled} aria-label={`${timeoutLabel} for ${team.name}`} onClick={() => onTimeout(team.seasonTeamId!)}><TimerIcon data-icon="inline-start" />{timeoutLabel}</Button>
       </CardAction>}
     </CardHeader>
     <search className="border-b px-4 py-3"><Field className="gap-1.5"><FieldLabel htmlFor={searchId} className="sr-only">Search {team.name} roster</FieldLabel>
@@ -199,7 +200,8 @@ const subscribeMobile = (callback: () => void) => {
 }
 const mobileSnapshot = () => window.matchMedia(mobileQuery).matches
 
-export function ScoringWorkspace({ view, selected, disabled, readOnly, canUndo, freshPlayId, onSelect, onPlay, onUndo, onTimeout, onParticipation }: {
+export function ScoringWorkspace({ view, selected, disabled, readOnly, canUndo, freshPlayId, onSelect, onPlay, onUndo, onTimeout, onParticipation, timeoutLabel, timeoutDisabled }: {
+  timeoutLabel?: string; timeoutDisabled?: boolean
   view: LiveState; selected: PlayerSelection; disabled: boolean; readOnly: boolean; canUndo: boolean; freshPlayId: string | null
   onSelect: (value: PlayerSelection) => void; onPlay: RecordPlay; onUndo: (play: LivePlay) => void; onTimeout?: (teamId: string) => void; onParticipation: (rosterId: string, status: Participation) => void
 }) {
@@ -208,7 +210,7 @@ export function ScoringWorkspace({ view, selected, disabled, readOnly, canUndo, 
   const team = selected?.teamId === view.home.seasonTeamId ? view.home : selected?.teamId === view.away.seasonTeamId ? view.away : null
   const player = team?.players.find((item) => item.rosterId === selected?.rosterId) ?? null
   const receipt = <PlayReceipt view={view} canUndo={canUndo} freshPlayId={freshPlayId} onUndo={onUndo} />
-  const roster = (side: Side) => <RosterPanel team={view[side]} side={side} selected={selected} disabled={disabled} onSelect={onSelect} onTimeout={onTimeout} />
+  const roster = (side: Side) => <RosterPanel team={view[side]} side={side} selected={selected} disabled={disabled} onSelect={onSelect} onTimeout={onTimeout} timeoutLabel={timeoutLabel} timeoutDisabled={timeoutDisabled} />
   if (mobile) return <div className="grid min-w-0 gap-3">
     <Tabs value={mobileSide} onValueChange={(value) => { if (value === 'home' || value === 'away') { setMobileSide(value); onSelect(null) } }}>
       <TabsList aria-label="Team roster" className="grid w-full grid-cols-2 group-data-horizontal/tabs:h-auto">

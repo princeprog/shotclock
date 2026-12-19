@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import {
   clockKey,
   project,
+  projectCommands,
   clockText,
   clockIndicators,
   type Command,
 } from "../lib/clock-queue.ts";
+type ReplayGame = NonNullable<Parameters<typeof projectCommands>[2]>;
 import { initialTimers, reading } from "../lib/timers.ts";
 const base = {
   ...initialTimers(600000, 60, 24, 14),
@@ -80,6 +82,42 @@ test("positive time never displays as zero", () => {
   assert.equal(clockText(1), "0.1");
   assert.equal(clockText(60000), "01:00");
   assert.equal(clockText(5000, true), "5");
+});
+
+test("one offline charge projects both clocks and does not double count a lost acknowledgement", () => {
+  const timing = { ...base, operator: { userId: "user", deviceId: "A", name: "Operator", seenAt: null } };
+  const game = {
+    period: 2, role: "owner", scorer: { ...timing.operator, claimId: "claim" },
+    home: { seasonTeamId: "home" }, away: { seasonTeamId: "away" },
+  } satisfies ReplayGame;
+  const charge: Command = {
+    ...pause, action: "chargeTimeout", scorerClaimId: "claim", period: 2, seasonTeamId: "away",
+  };
+  const result = projectCommands(timing, [run, charge], game);
+  assert.deepEqual(result.charges, { home: 0, away: 1 });
+  assert.deepEqual(result.linkedTimeout, { id: "two", period: 2, side: "away", status: "active" });
+  assert.deepEqual(reading(result.state, 9000), { game: 597000, shot: 21000, timeout: 55000 });
+  assert.deepEqual(projectCommands(result.state, [charge], { ...game, linkedTimeout: result.linkedTimeout }).charges, { home: 0, away: 0 });
+  assert.throws(() => projectCommands(timing, [run, charge, { ...charge, revision: 2 }], game), /already/);
+  assert.throws(() => projectCommands(timing, [run, charge], { ...game, period: 3 }), /period/);
+  assert.throws(() => projectCommands(timing, [run, charge], { ...game, scorer: null }), /Scoring/);
+  const end: Command = { ...run, action: "cancelTimeout", revision: 2, at: 10000, commandId: "end" };
+  assert.equal(projectCommands(timing, [run, charge, end], game).linkedTimeout?.status, "completed");
+});
+
+test("only an exact pending request can be confirmed and linked without resetting the countdown", () => {
+  const game = { role: "timekeeper", period: 2, linkedTimeout: { id: "request", side: "home", period: 2, status: "pending" } } satisfies ReplayGame;
+  const start: Command = { ...run, action: "timeout" };
+  const confirm: Command = { ...pause, action: "confirmTimeout", timeoutId: "request", period: 2 };
+  const result = projectCommands(base, [start, confirm], game);
+  assert.equal(result.state.timeout?.since, start.at);
+  assert.equal(result.linkedTimeout?.status, "active");
+  assert.equal(result.charges.home, 1);
+  assert.throws(() => projectCommands(base, [start, { ...confirm, timeoutId: "wrong" }], game), /changed/);
+  const declined = projectCommands(base, [{ ...confirm, action: "declineTimeout", revision: 0 }], game);
+  assert.equal(declined.state.timeout, null);
+  assert.equal(declined.linkedTimeout?.status, "cancelled");
+  assert.equal(declined.charges.home, 0);
 });
 
 test("the operator sees what is running, held, or expired independently", () => {

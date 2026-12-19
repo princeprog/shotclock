@@ -70,6 +70,7 @@ function CorrectionForm({ play, view, disabled, onCancel, onSave }: {
   const [teamId, setTeamId] = useState(play.seasonTeamId ?? '')
   const [rosterId, setRosterId] = useState(play.rosterId ?? '')
   const [kind, setKind] = useState<PlayKind>(play.kind === 'period_end' ? 'points' : play.kind)
+  const timedTimeout = !!view.timing && play.kind === 'timeout'
   const team = [view.home, view.away].find((side) => side.seasonTeamId === teamId)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -84,15 +85,15 @@ function CorrectionForm({ play, view, disabled, onCancel, onSave }: {
     <Field><FieldLabel htmlFor={`${id}-team`}>Team</FieldLabel><NativeSelect id={`${id}-team`} name="team" className={selectClass} required value={teamId} onChange={(e) => { setTeamId(e.target.value); setRosterId('') }}>
       {[view.home, view.away].map((side) => <NativeSelectOption key={side.seasonTeamId} value={side.seasonTeamId ?? ''}>{side.name}</NativeSelectOption>)}
     </NativeSelect></Field>
-    <Field><FieldLabel htmlFor={`${id}-kind`}>Statistic</FieldLabel><NativeSelect id={`${id}-kind`} name="kind" className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as PlayKind)}>
-      {kinds.map(([value, name]) => <NativeSelectOption key={value} value={value}>{name}</NativeSelectOption>)}
+    <Field><FieldLabel htmlFor={`${id}-kind`}>Statistic</FieldLabel><NativeSelect id={`${id}-kind`} name="kind" className={selectClass} value={kind} disabled={timedTimeout} onChange={(e) => setKind(e.target.value as PlayKind)}>
+      {kinds.filter(([value]) => !view.timing || timedTimeout || value !== 'timeout').map(([value, name]) => <NativeSelectOption key={value} value={value}>{name}</NativeSelectOption>)}
     </NativeSelect></Field>
     {kind !== 'timeout' && <Field><FieldLabel htmlFor={`${id}-player`}>Player</FieldLabel><NativeSelect id={`${id}-player`} name="player" className={selectClass} required value={rosterId} onChange={(e) => setRosterId(e.target.value)}>
       <NativeSelectOption value="" disabled>Choose a player</NativeSelectOption>{team?.players.map((player) => <NativeSelectOption key={player.rosterId} value={player.rosterId} disabled={player.participation === 'dnp'}>#{player.jersey ?? '–'} {player.name}{player.participation === 'dnp' ? ' · DNP' : ''}</NativeSelectOption>)}
     </NativeSelect></Field>}
     {kind === 'points' && <Field><FieldLabel htmlFor={`${id}-points`}>Points</FieldLabel><NativeSelect id={`${id}-points`} name="points" className={selectClass} defaultValue={play.points ?? 2}>{[1, 2, 3].map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}</NativeSelect></Field>}
     <div className="grid grid-cols-1 gap-3">
-      <Field><FieldLabel htmlFor={`${id}-period`}>Period</FieldLabel><Input id={`${id}-period`} name="period" className="min-h-12" type="number" inputMode="numeric" required min={1} max={view.period} step={1} defaultValue={play.period} /></Field>
+      <Field><FieldLabel htmlFor={`${id}-period`}>Period</FieldLabel><Input id={`${id}-period`} name="period" className="min-h-12" type="number" inputMode="numeric" required min={1} max={view.period} step={1} readOnly={timedTimeout} defaultValue={play.period} /></Field>
     </div>
     <Field><FieldLabel htmlFor={`${id}-reason`}>Reason (optional)</FieldLabel><Input id={`${id}-reason`} name="reason" className="min-h-12" maxLength={240} placeholder="For example, wrong jersey number" /></Field>
     <DialogFooter><Button type="button" className="min-h-12" variant="outline" onClick={onCancel}>Cancel</Button><Button type="submit" className="min-h-12" disabled={disabled}>Save correction</Button></DialogFooter>

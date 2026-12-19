@@ -74,7 +74,9 @@ export function useLiveOutbox({ gameId, userId, device, client, enabled }: {
     const send = async () => {
       const first = batch.items[0]
       try {
-        const result = first.type === 'play'
+        const result = first.type === 'timeoutRequest'
+          ? await liveRequest(`${path}/clock/commands`, client, userId, 'POST', first.command)
+          : first.type === 'play'
           ? await liveRequest(`${path}/events`, client, userId, 'POST', { deviceId: device, events: batch.items.map((item) => item.type === 'play' ? item.play : null) })
           : first.type === 'void'
             ? await liveRequest(`${path}/events/${first.eventId}/void`, client, userId, 'POST', { deviceId: device })

@@ -34,7 +34,7 @@ export function PeriodReview({ view, pending, blocked, onCancel, onConfirm }: {
       {unmarked.map(({ team, players }) => <p key={players[0].rosterId} className="wrap-anywhere">
         <strong>{team} ({players.length})</strong> · {players.map((p) => p.jersey === null ? p.name : `#${p.jersey}`).join(', ')}
       </p>)}
-      <p>Go back and mark anyone who played without recording a statistic as Played. You can finish with the others unmarked.</p>
+      <p>If anyone played without recording a statistic, go back and mark them Played. You can finish with the others unmarked.</p>
     </div>}
     {blocked && <p role="status" className="text-sm text-amber-700 dark:text-amber-400">{blocked}</p>}
     <DialogFooter><Button autoFocus variant="outline" disabled={pending} onClick={onCancel}>Back to scoring</Button><Button disabled={pending || !!blocked} onClick={onConfirm}>{pending ? 'Saving…' : transition.confirm}</Button></DialogFooter>

@@ -10,7 +10,8 @@ export type LivePlayer = { participation?: Participation; rosterId: string; name
 export type LiveTeam = { seasonTeamId: string | null; name: string; score: number; teamFouls: number; timeouts: number; inBonus: boolean; players: LivePlayer[] }
 export type LivePlay = { revision?: number; corrections?: PlayCorrection[]; id: string; sequence: number; kind: PlayKind | 'period_end'; points: number | null; seasonTeamId: string | null; rosterId: string | null; player: string | null; period: number; clockMs: number | null; voided: boolean; pending?: boolean }
 type ClockSide = Pick<LiveTeam, 'name' | 'score' | 'teamFouls' | 'timeouts' | 'inBonus'>
-export type TimekeeperState = Pick<LiveState, 'gameId' | 'status' | 'version' | 'leagueName' | 'divisionName' | 'seasonName' | 'format' | 'period' | 'timing' | 'timingAvailable' | 'receipt' | 'finalScore'> & {
+export type LinkedTimeout = { id: string; side: 'home' | 'away'; period: number; status: 'pending' | 'active' | 'completed' | 'cancelled' }
+export type TimekeeperState = Pick<LiveState, 'gameId' | 'status' | 'version' | 'leagueName' | 'divisionName' | 'seasonName' | 'format' | 'period' | 'timing' | 'linkedTimeout' | 'timingAvailable' | 'receipt' | 'finalScore'> & {
   role: 'timekeeper'
   permissions: GamePermissions
   home: ClockSide
@@ -23,6 +24,7 @@ export type LiveState = {
   // Browser-only measurements; never sent back to the API or persisted with plays.
   timingAvailable?: boolean
   timing?: GameTiming | null
+  linkedTimeout?: LinkedTimeout | null
   receipt?: { receivedAt: number; roundTripMs: number }
   gameId: string
   status: 'scheduled' | 'live' | 'completed'
@@ -45,11 +47,14 @@ export type LiveState = {
   plays: LivePlay[]
   // Plays that still count, excluding period changes. Cancelling a game discards exactly this many.
   recordedPlays?: number
-  scorer: { userId: string | null; deviceId: string; name: string | null } | null
+  scorer: { userId: string | null; deviceId: string; name: string | null; claimId?: string } | null
   live: boolean
 }
 export type PendingPlay = { id: string; kind: PlayKind; points?: number; seasonTeamId: string; rosterId?: string; period: number; clockMs: number | null; recordedAt: string }
-export type OutboxItem = { type: 'play'; play: PendingPlay } | { type: 'void'; eventId: string; previous?: LivePlay; sourceVersion?: number } | { type: 'participation'; rosterId: string; status: Participation } | { type: 'correct'; eventId: string; commandId: string; expectedRevision: number; previous: LivePlay; sourceVersion?: number; event: PendingPlay; reason?: string }
+export type TimeoutRequest = {
+  deviceId: string; commandId: string; period: number; epoch: number; revision: number; scorerClaimId: string; at: number
+} & ({ action: 'requestTimeout'; seasonTeamId: string } | { action: 'withdrawTimeout'; timeoutId: string })
+export type OutboxItem = { type: 'play'; play: PendingPlay } | { type: 'void'; eventId: string; previous?: LivePlay; sourceVersion?: number } | { type: 'participation'; rosterId: string; status: Participation } | { type: 'correct'; eventId: string; commandId: string; expectedRevision: number; previous: LivePlay; sourceVersion?: number; event: PendingPlay; reason?: string } | { type: 'timeoutRequest'; command: TimeoutRequest }
 // Matches the API's conflict message when another device has taken over the game.
 export const SCORER_MOVED = 'This game is being scored on another device.'
 // A player's fifth personal foul disqualifies them: no more plays can be recorded for them unless a foul is undone.
@@ -103,7 +108,8 @@ const outboxKey = (gameId: string, userId: string) => `shotclock:live-outbox:${u
 function readQueue(key: string, storage?: QueueStorage): OutboxItem[] {
   try {
     const value: unknown = JSON.parse(storage?.getItem(key) ?? '[]')
-    return Array.isArray(value) ? value.filter((item) => item && ['play', 'void', 'participation', 'correct'].includes(item.type)) as OutboxItem[] : []
+    return Array.isArray(value) ? value.filter((item) => item && (['play', 'void', 'participation', 'correct'].includes(item.type) ||
+      (item.type === 'timeoutRequest' && ['requestTimeout', 'withdrawTimeout'].includes(item.command?.action)))) as OutboxItem[] : []
   } catch { return [] }
 }
 
@@ -165,6 +171,7 @@ function addPlay(team: LiveTeam, play: PendingPlay, state: LiveState, sign: 1 | 
 
 // Shows queued statistics changes on top of the last state the API sent.
 export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
+  let linkedTimeout = state.linkedTimeout
   let home = state.home
   let away = state.away
   let plays = state.plays
@@ -178,6 +185,19 @@ export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
   }
   const playerName = (rosterId?: string) => [...state.home.players, ...state.away.players].find((player) => player.rosterId === rosterId)?.name ?? null
   for (const item of outbox) {
+    if (item.type === 'timeoutRequest') {
+      const c = item.command
+      if (!state.timing || c.scorerClaimId !== state.scorer?.claimId || c.deviceId !== state.scorer?.deviceId ||
+        c.epoch !== state.timing.epoch || c.period !== state.period) continue
+      if (c.action === 'withdrawTimeout') {
+        if (linkedTimeout?.id === c.timeoutId && linkedTimeout.status === 'pending')
+          linkedTimeout = { ...linkedTimeout, status: 'cancelled' }
+      } else if (c.commandId !== linkedTimeout?.id && state.timing.revision === c.revision &&
+        linkedTimeout?.status !== 'pending' && linkedTimeout?.status !== 'active') {
+        linkedTimeout = { id: c.commandId, period: c.period, side: c.seasonTeamId === home.seasonTeamId ? 'home' : 'away', status: 'pending' }
+      }
+      continue
+    }
     if (item.type === 'participation') {
       const update = (team: LiveTeam) => ({ ...team, players: team.players.map((player) => player.rosterId === item.rosterId ? { ...player, participation: item.status } : player) })
       home = update(home)
@@ -209,12 +229,13 @@ export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
         player: playerName(item.event.rosterId), revision: item.expectedRevision + 1, pending: true }
       plays = plays.some((play) => play.id === item.eventId) ? plays.map((play) => play.id === item.eventId ? corrected : play) : [corrected, ...plays]
     } else {
+      if (linkedTimeout?.id === target.id) linkedTimeout = { ...linkedTimeout, status: 'cancelled' }
       const undone = { ...target, voided: true, pending: true }
       plays = plays.some((play) => play.id === item.eventId) ? plays.map((play) => play.id === item.eventId ? undone : play) : [undone, ...plays]
     }
   }
   const bonus = state.format.bonusFouls
-  return { ...state, plays, periodScores, home: { ...home, inBonus: away.teamFouls >= bonus }, away: { ...away, inBonus: home.teamFouls >= bonus } }
+  return { ...state, linkedTimeout, plays, periodScores, home: { ...home, inBonus: away.teamFouls >= bonus }, away: { ...away, inBonus: home.teamFouls >= bonus } }
 }
 
 // Minutes and seconds, with tenths in the last minute like a game clock.

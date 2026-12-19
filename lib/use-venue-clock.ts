@@ -8,7 +8,7 @@ import { retryableLiveError } from "./live-outbox";
 import {
   clockKey,
   clockTime,
-  project,
+  projectCommands,
   readCommands,
   type Command,
 } from "./clock-queue";
@@ -102,11 +102,13 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
 
   const mine = owns && exclusive;
   let state = base;
+  let linkedTimeout = game.linkedTimeout;
+  let charges = { home: 0, away: 0 };
   let conflict = "";
   try {
     if (commands.length && !owns)
       throw new Error("Clock control moved to another device.");
-    state = project(base, commands);
+    ({ state, linkedTimeout, charges } = projectCommands(base, commands, game));
   } catch (error) {
     conflict = (error as Error).message;
   }
@@ -236,26 +238,35 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
     }
   }
 
-  function send(action: Action, ms?: number) {
-    if (!mine || blocked || busy) return;
+  function send(action: Action, ms?: number, seasonTeamId?: string): string | false {
+    if (!mine || blocked || busy) return false;
     try {
-      const next = project(base, queue.current);
-      const command = {
+      const next = projectCommands(base, queue.current, game);
+      const command: Command = {
         action,
         ms,
         at: clockTime(game),
         epoch: base.epoch,
         deviceId: device,
-        revision: next.revision,
+        revision: next.state.revision,
         commandId: crypto.randomUUID(),
+        ...(action === "chargeTimeout" && game.role !== "timekeeper" && {
+          scorerClaimId: game.scorer?.claimId, seasonTeamId, period: game.period,
+        }),
+        ...((action === "confirmTimeout" || action === "declineTimeout") && {
+          timeoutId: linkedTimeout?.id, period: game.period,
+        }),
       };
-      project(next, [command]);
-      persist([...queue.current, command]);
+      const updated = [...queue.current, command];
+      projectCommands(base, updated, game);
+      setWarning("");
+      persist(updated);
       const context = venueAudio();
       if (action === "buzz" && context && sound) playSignal(context, "horn");
-      setWarning("");
+      return command.commandId;
     } catch (error) {
       setWarning((error as Error).message);
+      return false;
     }
   }
   async function control(kind: "claim" | "release") {
@@ -295,6 +306,8 @@ export function useVenueClock(game: LiveView, user: string, device: string) {
   }
   return {
     state,
+    linkedTimeout,
+    charges,
     current,
     mine,
     owns,

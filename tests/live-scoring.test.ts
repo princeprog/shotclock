@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { deviceId, isCurrentScorer, isRepeatTap, legacyOutboxCount, recoverLegacyOutbox, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, undoQueuedPlay, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
 import { unmarkedPlayers } from '../lib/period-review.ts'
+import { initialTimers } from '../lib/timers.ts'
 
 function memoryStorage() {
   const values = new Map<string, string>()
@@ -101,6 +102,28 @@ test('the queues and device ID survive a reload', () => {
   assert.deepEqual(readOutbox('g', 'alice', storage), [])
   const id = deviceId(storage, () => '11111111-1111-4111-8111-111111111111')
   assert.equal(deviceId(storage, () => 'other'), id)
+})
+
+test('offline scorer requests reserve a timeout without charging or controlling the clock', () => {
+  const timing = { ...initialTimers(600000, 60), operatorOffline: false, serverNow: 1000, epoch: 3, revision: 5, operator: null, changedAt: 0 }
+  const game = { ...state, timing, scorer: { userId: 'alice', deviceId: 'A', name: 'Alice', claimId: 'claim' } }
+  const command = { action: 'requestTimeout' as const, deviceId: 'A', commandId: 'ask', period: 2, epoch: 3, revision: 5, scorerClaimId: 'claim', at: 1001, seasonTeamId: 'h' }
+  const ask: OutboxItem = { type: 'timeoutRequest', command }
+  const storage = memoryStorage()
+  saveOutbox('g', 'alice', [ask, play('basket', 'points', 'a', 'a1', 2)], storage)
+  const items = readOutbox('g', 'alice', storage)
+  assert.deepEqual(nextBatch(items)?.items, [ask])
+  const pending = withPending(game, items)
+  assert.deepEqual(pending.linkedTimeout, { id: 'ask', period: 2, side: 'home', status: 'pending' })
+  assert.equal(pending.home.timeouts, 0)
+  assert.equal(pending.away.score, 10)
+  assert.equal(pending.timing, timing)
+  assert.equal(withPending({ ...game, period: 3 }, items).linkedTimeout, undefined)
+  assert.equal(withPending({ ...game, scorer: { ...game.scorer, claimId: 'new' } }, items).linkedTimeout, undefined)
+  const withdraw: OutboxItem = { type: 'timeoutRequest', command: { ...command, action: 'withdrawTimeout', commandId: 'cancel', timeoutId: 'ask' } }
+  assert.equal(withPending(game, [ask, withdraw]).linkedTimeout?.status, 'cancelled')
+  const accepted = { ...game, linkedTimeout: { ...pending.linkedTimeout!, status: 'active' as const } }
+  assert.equal(withPending(accepted, [ask, withdraw]).linkedTimeout?.status, 'active')
 })
 
 test('clock and period labels read like a scoreboard', () => {
