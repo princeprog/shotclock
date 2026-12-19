@@ -1,5 +1,6 @@
 'use client'
 
+import { LegalLinks } from '@/components/legal-links'
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -195,6 +196,7 @@ function InvitationDetails({ token, email }: { token: string | null; email: stri
       {email && error && <Link className="text-sm underline" href="/resend-verification">Resend verification email</Link>}
       <Button type="submit" disabled={pending}>{pending ? 'Accepting…' : email ? 'Accept invitation' : 'Create account and accept'}</Button>
     </form>}
+    <LegalLinks organizer />
     {!pending && dismiss}
   </div>
 }

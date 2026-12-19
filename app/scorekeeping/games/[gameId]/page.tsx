@@ -1,3 +1,4 @@
+import { PrivacyGate } from '@/components/privacy-gate'
 import { redirect } from 'next/navigation'
 import { redirectToLogin } from '@/lib/auth-redirect'
 import { ScorekeeperConsole } from '@/components/scorekeeper-console'
@@ -11,6 +12,6 @@ export default async function ScorekeeperConsolePage({ params }: { params: Promi
   if (session.state === 'unavailable') return <main className="flex min-h-svh items-center justify-center p-6">Authentication is temporarily unavailable. Please try again later.</main>
   const { gameId } = await params
   if (!/^[0-9a-f-]{36}$/i.test(gameId)) redirect('/scorekeeping')
-  return <ScorekeeperConsole gameId={gameId} userId={session.user.id} />
+  return <PrivacyGate user={session.user}><ScorekeeperConsole gameId={gameId} userId={session.user.id} /></PrivacyGate>
 }
 

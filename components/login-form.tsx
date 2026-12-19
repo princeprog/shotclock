@@ -1,5 +1,6 @@
 'use client'
 
+import { LegalLinks } from '@/components/legal-links'
 import { AccessLink } from '@/components/app-providers'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -90,6 +91,7 @@ export function LoginForm({ mode = 'login', inviteOnly = false }: { mode?: Mode;
           <Button type="submit" disabled={pending || (tokenModes.includes(mode) && !token)}>{pending ? 'Please wait…' : copy[mode].button}</Button>
         </>}
         <FieldDescription className="text-center">{mode === 'login' ? <AccessLink /> : <Link href="/login">Back to sign in</Link>}</FieldDescription>
+        <LegalLinks />
       </FieldGroup>
     </form>
   )

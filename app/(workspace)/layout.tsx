@@ -1,3 +1,4 @@
+import { PrivacyGate } from '@/components/privacy-gate'
 import type { ReactNode } from "react"
 import { redirectToLogin } from "@/lib/auth-redirect"
 import { AppSidebar } from "@/components/app-sidebar"
@@ -17,16 +18,18 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   if (session.state === "unavailable") return <main className="flex min-h-svh items-center justify-center p-6">Authentication is temporarily unavailable. Please try again later.</main>
 
   return (
-    <TooltipProvider>
-      <AppSidebarProvider>
-        <WorkspaceProvider>
-          <AppSidebar user={session.user} variant="inset" />
-          <SidebarInset className="min-w-0">
-            <SiteHeader />{children}
-          </SidebarInset>
-        </WorkspaceProvider>
-      </AppSidebarProvider>
-      <Toaster />
-    </TooltipProvider>
+    <PrivacyGate user={session.user}>
+      <TooltipProvider>
+        <AppSidebarProvider>
+          <WorkspaceProvider>
+            <AppSidebar user={session.user} variant="inset" />
+            <SidebarInset className="min-w-0">
+              <SiteHeader />{children}
+            </SidebarInset>
+          </WorkspaceProvider>
+        </AppSidebarProvider>
+        <Toaster />
+      </TooltipProvider>
+    </PrivacyGate>
   )
 }
