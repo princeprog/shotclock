@@ -1,3 +1,5 @@
+import { signInDestination } from './organization-navigation.ts'
+
 type InvitationStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 const key = 'shotclock:pending-invitation'
@@ -38,8 +40,11 @@ export function clearPendingInvitation(storage = browserStorage()) {
   try { storage?.removeItem(key) } catch { /* Nothing to clear. */ }
 }
 
-// Where to go after signing in: back to a pending invitation, otherwise to organization selection.
-export function pathAfterSignIn(storage = browserStorage()) {
-  return readPendingInvitation(Date.now(), storage) ? '/invitations/accept' : '/organizations'
+// Login and session restoration share the same precedence. Never copy an invitation fragment.
+export function pathAfterSignIn(storage = browserStorage(), location: Pick<Location, 'pathname' | 'search' | 'hash'> | undefined = typeof window === 'undefined' ? undefined : window.location) {
+  if (readPendingInvitation(Date.now(), storage)) return '/invitations/accept'
+  if (location?.pathname !== '/login') return '/organizations'
+  const targets = new URLSearchParams(location.search).getAll('returnTo')
+  return signInDestination(targets.length === 1 ? targets[0] : null, location.hash)
 }
 

@@ -29,5 +29,16 @@ test('signing in returns to a pending invitation', () => {
   const storage = memoryStorage()
   savePendingInvitation('token-value-123', Date.now(), storage)
   assert.equal(pathAfterSignIn(storage), '/invitations/accept')
+  assert.equal(pathAfterSignIn(storage, { pathname: '/login', search: '?returnTo=/account', hash: '#settings' }), '/invitations/accept')
+})
+
+test('sign-in keeps the target and inherited fragment without copying action tokens', () => {
+  const storage = memoryStorage()
+  const login = { pathname: '/login', search: '?returnTo=%2Fsetup%3Fstep%3Dvenues', hash: '#court' }
+  const picker = new URL(pathAfterSignIn(storage, login), 'https://shotclock.test')
+  assert.equal(picker.pathname, '/organizations')
+  assert.equal(picker.searchParams.get('returnTo'), '/setup?step=venues#court')
+  assert.equal(pathAfterSignIn(storage, { ...login, search: '?returnTo=/account&returnTo=/setup' }), '/organizations')
+  assert.equal(pathAfterSignIn(storage, { ...login, pathname: '/invitations/accept', hash: '#token=example' }), '/organizations')
 })
 
