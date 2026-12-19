@@ -42,8 +42,10 @@ export async function refreshSession(client: QueryClient, fetcher: typeof fetch 
 export function recheckAccess(client: QueryClient) {
   return client.refetchQueries({
     type: 'active',
-    predicate: ({ queryKey: [root, path] }) => root === 'league' && typeof path === 'string' &&
-      (path === 'organizations' || path === 'organizations?archived=true' || path === 'scorekeeping/games' || /^games\/[^/]+\/live$/.test(path)),
+    predicate: ({ queryKey: [root, path] }) =>
+      (root === 'privacy' && path === 'acceptance') ||
+      (root === 'league' && typeof path === 'string' &&
+        (path === 'organizations' || path === 'organizations?archived=true' || path === 'scorekeeping/games' || /^games\/[^/]+\/live$/.test(path))),
   }, { cancelRefetch: false })
 }
 

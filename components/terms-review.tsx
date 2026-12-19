@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink } from 'lucide-react'
 import { AuthLayout } from '@/components/auth-layout'
 import { SignOut } from '@/components/session-actions'
@@ -10,27 +11,69 @@ import { Button } from '@/components/ui/button'
 import type { AuthUser } from '@/lib/auth-server'
 import { websiteUrl } from '@/lib/league-website'
 import { validAcceptance, type Acceptance } from '@/lib/privacy'
+import { publishAcceptanceChange } from '@/lib/league-cache'
 import { privacyRequest } from '@/lib/privacy-client'
+
+function sameReview(current: Acceptance | null, record: Acceptance | null | undefined) {
+  return !!current && !!record && current.userId === record.userId &&
+    current.termsVersion === record.termsVersion && current.noticeVersion === record.noticeVersion
+}
 
 export function TermsReview({ user, acceptance }: { user: AuthUser; acceptance: Acceptance | null }) {
   const router = useRouter()
   const client = useQueryClient()
+  const accepted = !!acceptance?.acceptedAt
+  const pendingReview = acceptance?.acceptedAt === null
+
+  // The server already checked on entry. Only a still-open form needs to
+  // recheck when the tab resumes or another tab confirms these documents.
+  const { data: latest, refetch } = useQuery({
+    queryKey: ['privacy', 'acceptance', user.id, acceptance?.termsVersion, acceptance?.noticeVersion],
+    enabled: pendingReview,
+    initialData: acceptance,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false, // AppProviders already rechecks active access queries on focus.
+    networkMode: 'always',
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    queryFn: async () => {
+      const record = await privacyRequest<unknown>(client, 'acceptance', user.id)
+      return validAcceptance(record, user.id) ? record : null
+    },
+  })
+  const needsRefresh = pendingReview && (!sameReview(acceptance, latest) || !!latest?.acceptedAt)
+
+  useEffect(() => {
+    if (needsRefresh) router.refresh()
+  }, [needsRefresh, router])
+
   const submit = useMutation({
     retry: false,
+    networkMode: 'always',
     mutationFn: async (form: FormData) => {
       if (!acceptance) throw new Error('Reload to review the current documents.')
-      const result = await privacyRequest<Acceptance>(client, 'acceptance', user.id, {
+      const result = await privacyRequest<unknown>(client, 'acceptance', user.id, {
         termsVersion: acceptance.termsVersion,
         noticeVersion: acceptance.noticeVersion,
         acceptTerms: form.has('terms'),
         acknowledgeNotice: form.has('notice'),
       })
-      if (!validAcceptance(result, user.id) || !result.acceptedAt)
+      if (!validAcceptance(result, user.id) || !result.acceptedAt || !sameReview(acceptance, result)) {
         throw new Error('Reload to check your acceptance.')
+      }
     },
-    onSuccess: () => router.refresh(),
+    // A response can be lost after the database write. Check once, never replay the POST.
+    onError: async () => {
+      const { data, isSuccess } = await refetch()
+      if (isSuccess && data?.acceptedAt && sameReview(acceptance, data)) publishAcceptanceChange()
+    },
+    onSuccess: () => {
+      publishAcceptanceChange()
+      router.refresh()
+    },
   })
-  const accepted = !!acceptance?.acceptedAt
+  const checking = submit.isPending || submit.isSuccess || needsRefresh
   return (
     <AuthLayout>
       <div className="space-y-6">
@@ -54,7 +97,7 @@ export function TermsReview({ user, acceptance }: { user: AuthUser; acceptance: 
             className="space-y-5"
             onSubmit={(event) => {
               event.preventDefault()
-              if (!accepted && !submit.isPending) submit.mutate(new FormData(event.currentTarget))
+              if (!accepted && !checking) submit.mutate(new FormData(event.currentTarget))
             }}
           >
             <p className="text-sm leading-relaxed">
@@ -65,7 +108,7 @@ export function TermsReview({ user, acceptance }: { user: AuthUser; acceptance: 
                     dateStyle: 'long',
                   }) +
                   '.'
-                : 'Read both documents to use the workspace or score games.'}{' '}
+                : 'Review both documents once for this account. We’ll only ask again if a version changes.'}{' '}
               Player publication needs a separate decision.
             </p>
             {(
@@ -105,9 +148,11 @@ export function TermsReview({ user, acceptance }: { user: AuthUser; acceptance: 
                 )}
               </div>
             ))}
-            {submit.error && (
+            {submit.error && !checking && (
               <p role="alert" className="text-sm text-destructive">
-                {submit.error.message}
+                {submit.error instanceof TypeError
+                  ? 'We couldn’t confirm your choice. Check your connection and try again.'
+                  : submit.error.message}
               </p>
             )}
             {accepted ? (
@@ -115,8 +160,8 @@ export function TermsReview({ user, acceptance }: { user: AuthUser; acceptance: 
                 Continue to Shotclock
               </Link>
             ) : (
-              <Button type="submit" disabled={submit.isPending || submit.isSuccess} className="w-full">
-                {submit.isPending || submit.isSuccess ? 'Checking acceptance…' : 'Confirm and continue'}
+              <Button type="submit" disabled={checking} className="w-full">
+                {checking ? 'Checking acceptance…' : 'Confirm and continue'}
               </Button>
             )}
           </form>

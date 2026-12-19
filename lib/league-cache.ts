@@ -133,11 +133,12 @@ export function invalidateLeagueChange(client: QueryClient, change: LeagueChange
   return client.invalidateQueries({ predicate: (query) => isAffectedLeagueQuery(query, change, client) })
 }
 
-type CacheMessage = { type: 'league-change'; change: LeagueChange } | { type: 'session-change' }
+type CacheMessage = { type: 'league-change'; change: LeagueChange } | { type: 'session-change' } | { type: 'acceptance-change' }
 function publish(message: CacheMessage) {
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return
   try { const channel = new BroadcastChannel(channelName); channel.postMessage({ ...message, senderId }); channel.close() } catch { /* The local cache remains usable when cross-tab messaging is unavailable. */ }
 }
+export function publishAcceptanceChange() { publish({ type: 'acceptance-change' }) }
 export function publishSessionChange() { publish({ type: 'session-change' }) }
 export async function applyLeagueMutation(client: QueryClient, path: string, method: string, body: unknown, result: unknown) {
   if (method === 'POST' && /^(divisions|seasons)\/[^/]+\/(schedule|playoffs)\/(preview|estimate|validate|calendar)(?:\?|$)/.test(path)) return
@@ -161,6 +162,11 @@ export function subscribeToCacheChanges(client: QueryClient, onSessionChange: ()
       const message = record(event.data)
       if (message.senderId === senderId) return
       if (message.type === 'session-change') { client.clear(); onSessionChange(); return }
+      if (message.type === 'acceptance-change') {
+        // Only open review forms recheck. A notification is never proof of acceptance.
+        void client.invalidateQueries({ queryKey: ['privacy', 'acceptance'] })
+        return
+      }
       if (message.type !== 'league-change') return
       const value = record(message.change)
       if (!['organization', 'league', 'season', 'team', 'roster', 'venue', 'game', 'official', 'unknown'].includes(String(value.kind)) || !['create', 'edit', 'register', 'score'].includes(String(value.action))) return

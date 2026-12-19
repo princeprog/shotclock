@@ -59,8 +59,15 @@ test('focus and restored sessions recheck only active access queries', async () 
     client.setQueryData(queryKey, {})
     return new QueryObserver(client, { queryKey, queryFn: async () => { calls.push(path); return {} }, refetchOnMount: false }).subscribe(() => {})
   })
+  for (const enabled of [true, false]) {
+    const queryKey = ['privacy', 'acceptance', enabled ? 'pending' : 'accepted']
+    cleanup.push(new QueryObserver(client, {
+      queryKey, enabled, initialData: {}, refetchOnMount: false,
+      queryFn: async () => { calls.push(queryKey[2]); return {} },
+    }).subscribe(() => {}))
+  }
   await session.recheckAccess(client)
-  assert.deepEqual(calls, paths.slice(0, 3))
+  assert.deepEqual(calls, [...paths.slice(0, 3), 'pending'])
   cleanup.forEach((unsubscribe) => unsubscribe())
   client.clear()
 })

@@ -17,5 +17,6 @@ export async function PrivacyGate({ user, children }: { user: AuthUser; children
   const data: unknown = response?.ok ? await response.json().catch(() => null) : null
   if (!validAcceptance(data, user.id)) return <TermsReview user={user} acceptance={null} />
   if (data.acceptedAt && children !== undefined) return <>{children}</>
-  return <TermsReview user={user} acceptance={data} />
+  // A different account or document pair needs a fresh, unchecked form.
+  return <TermsReview key={JSON.stringify([user.id, data.termsVersion, data.noticeVersion])} user={user} acceptance={data} />
 }
