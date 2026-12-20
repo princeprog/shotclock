@@ -24,7 +24,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
           <WorkspaceProvider>
             <AppSidebar user={session.user} variant="inset" />
             <SidebarInset className="min-w-0">
-              <SiteHeader />{children}
+              <SiteHeader userId={session.user.id} />{children}
             </SidebarInset>
           </WorkspaceProvider>
         </AppSidebarProvider>

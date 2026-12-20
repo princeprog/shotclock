@@ -61,6 +61,7 @@ export default async function HelpArticlePage({ params }: Props) {
             <section aria-labelledby="more-help" className="grid content-start gap-3">
               <h2 id="more-help" className="font-semibold">Still need help?</h2>
               <SupportDetails subject={'Shotclock help: ' + article.title} urgent={article.category === 'gameday'} />
+              <Link href={'/feedback?from=/help/' + article.slug} className="w-fit text-sm font-medium underline underline-offset-4">Send feedback about this guide</Link>
             </section>
             {related.length > 0 && (
               <section aria-labelledby="related" className="grid content-start gap-3">

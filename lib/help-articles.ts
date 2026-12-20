@@ -756,6 +756,49 @@ export const helpArticles: HelpArticle[] = [
     actions: [{ href: '/scorekeeping', label: 'Open Scorekeeping' }],
   },
   {
+    slug: 'getting-help',
+    title: 'Getting help and sending feedback',
+    summary: 'Report a problem, suggest an improvement, ask a question and follow our replies.',
+    category: 'support',
+    audience: ['organizer', 'scorekeeper', 'timekeeper'],
+    keywords: ['help', 'support', 'feedback', 'bug', 'problem', 'report', 'suggestion', 'idea', 'improvement', 'contact', 'error', 'reference', 'reply'],
+    sections: [
+      {
+        id: 'feedback',
+        title: 'Send feedback',
+        blocks: [
+          { type: 'p', text: 'On organizer pages, choose **Help**, then **Send feedback**. In a game console, open **Help** and select **Report a problem**. Choose whether it’s a problem, a suggestion or a question, then describe it.' },
+          {
+            type: 'list',
+            items: [
+              'Say what you were doing, what you expected and what happened instead.',
+              'Shotclock adds the page, browser, screen size and connection status unless you turn that off.',
+              'Leave out passwords and players’ personal details, such as birth dates.',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'replies',
+        title: 'Follow our replies',
+        blocks: [
+          { type: 'p', text: '**Your feedback** shows the status of everything you’ve sent and our replies. Add details to an open item with **Add details**. We also email you when we reply.' },
+        ],
+      },
+      {
+        id: 'urgent',
+        title: 'Urgent game-day problems',
+        blocks: [{ type: 'p', text: 'If something stops a game, also call or message support using the details in the Help Center, so we can help straight away.' }],
+      },
+      {
+        id: 'errors',
+        title: 'Error references',
+        blocks: [{ type: 'p', text: 'When a page fails, Shotclock shows a reference such as ERR-1A2B3C4D. Mention it in your feedback so we can find the problem quickly.' }],
+      },
+    ],
+    actions: [{ href: '/feedback', label: 'Your feedback' }],
+  },
+  {
     slug: 'faq',
     title: 'Frequently asked questions',
     summary: 'Answers to common questions about access, scoring and the public website.',

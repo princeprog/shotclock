@@ -68,6 +68,9 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
       <section aria-labelledby="contact-support" className="grid gap-3 rounded-xl border bg-muted/30 p-5 sm:p-6">
         <h2 id="contact-support" className="text-lg font-semibold">Still need help?</h2>
         <SupportDetails urgent />
+        <p className="text-sm text-muted-foreground">
+          Not urgent? <Link href="/feedback?from=/help" className="font-medium text-foreground underline underline-offset-4">Send feedback</Link> and follow our reply in Shotclock.
+        </p>
       </section>
     </main>
   )

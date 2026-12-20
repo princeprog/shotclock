@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { VenueDisplays } from "@/components/venue-displays";
 import { ConsoleHelp } from "@/components/console-help";
+import { ReportProblem } from "@/components/feedback-dialog";
 import { deviceId, periodLabel, type LiveView } from "@/lib/live-scoring";
 import { liveRequest } from "@/lib/live-request";
 import styles from "./clock-console.module.css";
@@ -89,7 +90,7 @@ export function ClockConsole({
       {game?.status === "live" && game.timingAvailable && game.permissions?.displays !== false && (
         <VenueDisplays gameId={gameId} />
       )}
-      <ConsoleHelp guide="clock-control" size="sm" />
+      <ConsoleHelp guide="clock-control" size="sm" footer={<ReportProblem userId={userId} />} />
     </>
   );
   const banner = query.isError && (

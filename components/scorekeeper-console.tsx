@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { redirect } from 'next/navigation'
 import { ClockPanel, type TimeoutControl, type TimeoutPreview } from '@/components/clock-console'
 import { ConsoleHelp } from '@/components/console-help'
+import { ReportProblem } from '@/components/feedback-dialog'
 import { VenueDisplays } from '@/components/venue-displays'
 import { useLiveUpdates } from '@/lib/use-venue-clock'
 import { clockKey, clockTime, playTime, readCommands } from '@/lib/clock-queue'
@@ -210,7 +211,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
           receivedAt={saved.receipt?.receivedAt} />
         {isLive && view.timingAvailable && view.permissions?.displays !== false && <VenueDisplays gameId={gameId}/>}
         {isLive && <Button variant="outline" className="min-h-11 px-3" onClick={() => setBoxOpen(true)}><ListOrderedIcon aria-hidden="true" data-icon="inline-start" />Box score</Button>}
-        <ConsoleHelp guide="scorekeeping" />
+        <ConsoleHelp guide="scorekeeping" footer={<ReportProblem userId={userId} />} />
         {canCancel && <Button variant="ghost" className="min-h-11 px-3 text-muted-foreground" disabled={busy || live.isError} onClick={() => setDialog('cancel')}>Cancel game</Button>}
       </div>
     </header>

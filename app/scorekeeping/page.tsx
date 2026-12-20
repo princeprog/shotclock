@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { CircleHelpIcon } from 'lucide-react'
+import { CircleHelpIcon, MessageSquarePlusIcon } from 'lucide-react'
 import { PrivacyGate } from '@/components/privacy-gate'
 import { Button } from '@/components/ui/button'
 import { redirectToLogin } from '@/lib/auth-redirect'
@@ -23,6 +23,9 @@ export default async function ScorekeepingPage({ searchParams }: { searchParams:
             <div className="flex min-w-0 items-center gap-2 sm:gap-4">
               <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-foreground" nativeButton={false} render={<Link href="/help/scorekeeping" />}>
                 <CircleHelpIcon aria-hidden="true" />Help
+              </Button>
+              <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-foreground" nativeButton={false} render={<Link href="/feedback?from=/scorekeeping" />}>
+                <MessageSquarePlusIcon aria-hidden="true" /><span className="max-sm:sr-only">Feedback</span>
               </Button>
               <span className="hidden max-w-56 truncate text-sm text-muted-foreground sm:block" title={session.user.email}>{session.user.email}</span>
               <SignOut />
