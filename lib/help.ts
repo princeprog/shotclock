@@ -119,3 +119,15 @@ export function helpForPath(pathname: string): { slug: string; section?: string 
 export function helpHref({ slug, section }: { slug: string; section?: string }) {
   return '/help/' + slug + (section ? '#' + section : '')
 }
+
+export type ConsoleGuide = 'scorekeeping' | 'clock-control'
+
+// Console quick help reuses sections of the full guides, so the console and the Help Center never disagree.
+export const consoleHelp: Record<ConsoleGuide, [slug: string, section: string][]> = {
+  scorekeeping: [['scorekeeping', 'quick'], ['scorekeeping', 'timeouts'], ['scorekeeping', 'periods'], ['game-day', 'status'], ['scorekeeping', 'offline'], ['scorekeeping', 'devices']],
+  'clock-control': [['clock-control', 'quick'], ['clock-control', 'clocks'], ['clock-control', 'timeouts'], ['clock-control', 'horns'], ['clock-control', 'control'], ['game-day', 'clock']],
+}
+
+export function consoleHelpSections(articles: HelpArticle[], guide: ConsoleGuide): HelpSection[] {
+  return consoleHelp[guide].flatMap(([slug, id]) => articles.find((article) => article.slug === slug)?.sections.filter((section) => section.id === id) ?? [])
+}

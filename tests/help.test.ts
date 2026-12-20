@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { blockText, helpForPath, helpHref, inlineParts, searchHelp } from '../lib/help.ts'
+import { blockText, consoleHelp, consoleHelpSections, helpForPath, helpHref, inlineParts, searchHelp, type ConsoleGuide } from '../lib/help.ts'
 import { helpArticles } from '../lib/help-articles.ts'
 
 const bySlug = new Map(helpArticles.map((article) => [article.slug, article]))
@@ -48,6 +48,16 @@ test('every organizer and console page has contextual help that exists', () => {
   assert.equal(helpForPath('/scorekeeping/games/x/clock')?.slug, 'clock-control')
   assert.equal(helpForPath('/manage/unknown'), null)
   assert.equal(helpHref({ slug: 'faq', section: 'access' }), '/help/faq#access')
+})
+
+test('console quick help shows existing guide sections, starting with the quick reference', () => {
+  for (const guide of Object.keys(consoleHelp) as ConsoleGuide[]) {
+    const sections = consoleHelpSections(helpArticles, guide)
+    assert.equal(sections.length, consoleHelp[guide].length, guide)
+    assert.equal(sections[0].id, 'quick')
+    assert.equal(new Set(sections.map((section) => section.title)).size, sections.length, guide)
+  }
+  assert.deepEqual(consoleHelpSections(helpArticles, 'clock-control')[0].blocks[0].type, 'keys')
 })
 
 test('search requires every term and points to the best section', () => {
