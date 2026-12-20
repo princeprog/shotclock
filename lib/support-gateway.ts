@@ -1,11 +1,14 @@
 import { isTrustedMutation } from './auth-security.ts'
 import { isUuid, validComment, validFeedback } from './feedback.ts'
+import { validPageError } from './page-error.ts'
 
 type Route = { path: string; write: boolean; checkUser: boolean; valid?: (body: unknown) => boolean }
 
 // Only these support operations reach the API. Anything else is refused before credentials are attached.
+// An error report needs no account check: it carries no identity and is grouped by the API.
 function route(method: string, segments: string[]): Route | undefined {
   const [first, id, action, ...rest] = segments
+  if (first === 'errors' && !id && method === 'POST') return { path: '/support/errors', write: true, checkUser: false, valid: validPageError }
   if (rest.length || first !== 'feedback') return
   if (method === 'GET' && !id) return { path: '/support/feedback', write: false, checkUser: false }
   if (method === 'POST' && !id) return { path: '/support/feedback', write: true, checkUser: true, valid: validFeedback }

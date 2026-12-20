@@ -49,3 +49,7 @@ Signed-in users send problems, suggestions and questions from **Help → Send fe
 The browser calls only `/api/support/feedback`, `/api/support/feedback?page=` and `/api/support/feedback/:id/comments`. `lib/support-gateway.ts` checks the origin, the `X-Requested-With` header and the current account before forwarding, validates the body against the API contract (`lib/feedback.ts`), caps it at 24 KB and strips credentials from responses. Unless the user unticks it, the form attaches the page path (never a query or fragment), browser, viewport, connection state, an error reference and `NEXT_PUBLIC_SHOTCLOCK_RELEASE` when set. Required fields use native validation, and `lib/use-user-invalid.ts` mirrors `:user-invalid` in `aria-invalid` and `aria-describedby`, announcing errors through one polite live region.
 
 Run `node --test tests/support-gateway.test.ts tests/feedback.test.ts` for the gateway and validation tests.
+
+## Page error reports
+
+`app/error.tsx` and `app/global-error.tsx` report the failure once through `POST /api/support/errors` (`lib/page-error.ts`): the error name, message (up to 1,000 characters), page path and stack, without query strings. The API removes contact details and tokens, groups repeats and returns an `ERR-XXXXXXXX` reference shown on the page, which Super Admin can look up. Reporting is best effort. It needs a signed-in session, never refreshes or redirects, and falls back to the Next.js digest. **Report this problem** opens `/feedback` with the page and reference filled in.
