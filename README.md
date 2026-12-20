@@ -33,3 +33,11 @@ Run focused state checks with `node --test tests/client-state.test.ts tests/clie
 - Serve over HTTPS with `APP_ORIGIN` and `AUTH_API_URL` set to HTTPS origins.
 - Configure `AUTH_GATEWAY_SECRET` and `AUTH_TRUSTED_CLIENT_IP_HEADER` behind an ingress that writes one verified client IP, and the matching API settings, so rate limits apply per client.
 - Keep the API reachable only from the web app's network.
+
+## Help Center and support contact
+
+`/help` lists the guides and searches them in the browser. `/help/[slug]` shows one guide. Both are readable without signing in, so officials can prepare from an invitation, and both carry `noindex`. The content is typed data in `lib/help-articles.ts`, rendered by `components/help-content.tsx`. Text in `**bold**` names an on-screen label and must match it exactly. Update a guide in the same change as the workflow it describes. `tests/help.test.ts` checks unique addresses, balanced labels, links to existing pages and contextual help for every organizer and console page.
+
+Every workspace page has a **Help** menu in the header. It opens help for the current page (`lib/help.ts` `helpForPath`) or the Help Center in a new tab, so unsaved work stays in place, and lists the support contact. The Scorekeeping list links to the scorekeeper guide.
+
+Set `SUPPORT_EMAIL`, `SUPPORT_PHONE` and `SUPPORT_HOURS` to show a support contact in the Help Center, Help menu, game consoles and error pages. The email falls back to `ACCESS_REQUEST_EMAIL`. Invalid values are ignored: a single address, a phone number of 7 to 15 digits, and hours up to 80 characters without markup.

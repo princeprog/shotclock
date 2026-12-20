@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppProviders } from "@/components/app-providers";
+import { supportContact } from "@/lib/support-contact";
 
 const fontSans = Inter({subsets:['latin'],variable:'--font-sans'});
 
@@ -33,7 +34,7 @@ export default async function RootLayout({
       <body
         className="antialiased"
       >
-        <AppProviders accessEmail={process.env.ACCESS_REQUEST_EMAIL?.trim()}><ThemeProvider nonce={nonce}>{children}</ThemeProvider></AppProviders>
+        <AppProviders accessEmail={process.env.ACCESS_REQUEST_EMAIL?.trim()} support={supportContact(process.env)}><ThemeProvider nonce={nonce}>{children}</ThemeProvider></AppProviders>
       </body>
     </html>
   );
