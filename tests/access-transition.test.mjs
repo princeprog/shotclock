@@ -15,6 +15,7 @@ import * as scoring from '../lib/live-scoring.ts'
 import * as selection from '../lib/organization-selection.ts'
 import * as navigation from '../lib/organization-navigation.ts'
 import * as rateLimit from '../lib/rate-limit.ts'
+import * as supportContact from '../lib/support-contact.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -41,13 +42,18 @@ test('request access links use only a configured mailbox and otherwise give invi
   const { AppProviders, AccessLink } = load('components/app-providers.tsx', {
     '@/lib/client-session': session, '@/lib/league-cache': {}, '@/lib/query-client': { makeQueryClient },
     '@/lib/store': { makeStore: () => ({ getState: () => ({}), subscribe: () => () => {} }) },
+    '@/lib/support-contact': supportContact,
   })
-  const render = (accessEmail) => renderToStaticMarkup(createElement(AppProviders, { accessEmail }, createElement(AccessLink)))
+  const render = (accessEmail, support) => renderToStaticMarkup(createElement(AppProviders, { accessEmail, support }, createElement(AccessLink, { support: !!support })))
   for (const address of [undefined, '', 'invalid?bcc=other@example.org']) {
     assert.doesNotMatch(render(address), /mailto:/)
     assert.match(render(address), /invitation/)
   }
   assert.match(render('help@example.org'), /mailto:help@example.org\?subject=Shotclock%20access%20request/)
+  // Support links prefer the dedicated support mailbox and fall back to the access mailbox.
+  const support = supportContact.supportContact({ SUPPORT_EMAIL: 'support@example.org' })
+  assert.match(render('help@example.org', support), /mailto:support@example.org\?subject=Shotclock%20account%20support/)
+  assert.match(render('help@example.org', { email: '', phone: '', hours: '' }), /mailto:help@example.org\?subject=Shotclock%20account%20support/)
 })
 
 test('focus and restored sessions recheck only active access queries', async () => {
