@@ -1,3 +1,5 @@
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js'
+
 const production = process.env.NODE_ENV === 'production'
 
 const securityHeaders = [
@@ -22,5 +24,11 @@ const nextConfig = {
   },
 }
 
-export default nextConfig
+export default function config(phase) {
+  // The website address is compiled into the app. Without it, the terms, privacy notice and venue display
+  // links in a production build would point at localhost.
+  if (phase === PHASE_PRODUCTION_BUILD && !process.env.NEXT_PUBLIC_WEBSITE_URL)
+    throw new Error('Set NEXT_PUBLIC_WEBSITE_URL to the public website origin before building.')
+  return nextConfig
+}
 
