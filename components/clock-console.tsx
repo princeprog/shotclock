@@ -33,6 +33,7 @@ import { liveRequest } from "@/lib/live-request";
 import styles from "./clock-console.module.css";
 import { clockIndicators, clockText } from "@/lib/clock-queue";
 import { useLiveUpdates, useVenueClock } from "@/lib/use-venue-clock";
+import { useWakeLock } from "@/lib/use-wake-lock";
 import type { Action } from "@/lib/timers";
 
 export type TimeoutPreview = {
@@ -76,6 +77,7 @@ export function ClockConsole({
   });
   const game = query.isFetchedAfterMount ? query.data : undefined;
   useLiveUpdates(gameId, userId, game?.status === "live");
+  useWakeLock(game?.status === "live");
   if (game?.permissions?.clock === false) redirect("/scorekeeping?access=changed");
   const links = (
     <>

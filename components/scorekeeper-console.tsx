@@ -11,6 +11,7 @@ import { ConsoleHelp } from '@/components/console-help'
 import { ReportProblem } from '@/components/feedback-dialog'
 import { VenueDisplays } from '@/components/venue-displays'
 import { useLiveUpdates } from '@/lib/use-venue-clock'
+import { useWakeLock } from '@/lib/use-wake-lock'
 import { clockKey, clockTime, playTime, readCommands } from '@/lib/clock-queue'
 import { reading } from '@/lib/timers'
 import { PeriodReview } from '@/components/period-review'
@@ -69,6 +70,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const snapshot = live.isFetchedAfterMount && !liveAccessDenied(live.error) ? live.data : undefined
   const saved = snapshot?.role === 'timekeeper' ? undefined : snapshot
   useLiveUpdates(gameId,userId,saved?.status==='live')
+  useWakeLock(saved?.status==='live')
   const isScorer = isCurrentScorer(saved, gameId, userId, device)
   const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy, rejected, dismissRejected } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
   const scored = saved ? withPending(saved, outbox) : null
