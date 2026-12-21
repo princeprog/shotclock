@@ -10,3 +10,10 @@ minimumReleaseAgeExclude:
 allowBuilds:
   sharp: true
   unrs-resolver: true
+
+auditConfig:
+  ignoreGhsas:
+    # unzipper Zip Slip, through exceljs. It writes outside the target only when extracting an archive to disk,
+    # which exceljs never does; this app also never uses the streaming reader that loads unzipper. The patched
+    # 0.12 line needs the optional AWS SDK and breaks the build. Remove once exceljs ships a fixed unzipper.
+    - GHSA-2756-j7rr-9464

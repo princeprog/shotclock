@@ -25,7 +25,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm audit --prod --audit-level high
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm typecheck
@@ -34,6 +33,21 @@ jobs:
       - run: pnpm build
 
   secrets:
+  # A separate job, so a new advisory fails CI without skipping lint, tests, typecheck and build.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level high
+
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
