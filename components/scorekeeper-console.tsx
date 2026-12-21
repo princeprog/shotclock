@@ -186,12 +186,13 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   function confirmPeriod(){
     if(!view || busy || reviewBlocked) return
     const timing=view.timing
-    if(!timing) return direct.mutate({action:transition.action,body:{}})
+    // The period being ended: if an earlier attempt saved but its response was lost, the API treats this as done.
+    if(!timing) return direct.mutate({action:transition.action,body:{period:view.period}})
     if(readCommands(clockKey(userId,gameId,device)).length) return toast.error('Sync the clock before continuing.')
     const remaining=reading(timing,clockTime(view))
     if(remaining.timeout || (remaining.game && timing.game.since!==null)) return toast.error('Pause the clock and end the timeout first.')
     if(remaining.game && !window.confirm('Time remains on the clock. End this period early?'))return
-    direct.mutate({action:transition.action,body:{revision:timing.revision,early:remaining.game>0}})
+    direct.mutate({action:transition.action,body:{period:view.period,revision:timing.revision,early:remaining.game>0}})
   }
   function openReview() { setReviewedPeriod(view!.period); setDialog(transition.action) }
 
