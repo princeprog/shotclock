@@ -98,6 +98,14 @@ Prepares one free pilot league. Plan and checkpoint ledger: `../docs/plans/2026-
 - **Backups**: `pnpm db:backup` and `pnpm db:restore-check` in the API write checksummed dumps outside the repository and prove they restore into a temporary database.
 - Migrations `1797758648472_error_monitoring` and `1797759256839_pilot_feedback` add the three `auth` tables. The feedback downgrade refuses while feedback exists. Legal drafts are unchanged; the privacy sign-off must add feedback and diagnostics processing to the notice and retention schedule.
 
+## Pre-pilot review fixes · 21 December 2026
+
+Branch `fix/pre-pilot` in the organizer, API and Super Admin.
+
+- **Game day**: the scoring and clock consoles hold a screen wake lock while a game is live (`lib/use-wake-lock.ts`). Clock time trusts the wall clock when `performance.now()` stopped during device sleep (`sinceReading` in `lib/clock-queue.ts`). Ending a period sends `period`, so a retry after a lost response cannot end the next one. One refresh retry within a minute, while its replacement token is unused, gets new tokens instead of revoking the session.
+- **Security**: auth rate limits are counted per handler, so path case and trailing-slash variants share a budget, and refresh is not limited per address. Every `/admin` route requires `X-Admin-Gateway-Secret` matching `ADMIN_GATEWAY_SECRET`, which only Super Admin sends and production requires. Super Admin can forward the visitor's address like the organizer.
+- **Release**: production builds fail without `NEXT_PUBLIC_WEBSITE_URL`. CI runs the dependency audit as its own job; the unzipper advisory (through exceljs) is ignored with a documented reason because the patched release breaks the build. Super Admin has CI and installs cleanly with pnpm 11.8. Deploy the API before the organizer. See `../docs/pilot/pilot-readiness.md`.
+
 ## Current implementation
 
 ### Web application
@@ -141,7 +149,7 @@ Prepares one free pilot league. Plan and checkpoint ledger: `../docs/plans/2026-
 - The organizer app is invitation-only. Existing users accept with a verified matching address. New accounts are verified during invitation registration. Passwords are hashed with Argon2id. Verification and password-reset tokens are single-use and time-limited; passwords are 12–128 characters for registration and reset.
 - Old scorekeeper links and onboarding and transfer invitations use `/invitations/accept#token=…`. The web app removes the fragment and retains the pending token in tab storage through sign-in. The same-origin `/api/invitations` gateway forwards lookup, register and authenticated accept to `POST /invitations/{lookup,register,accept}`. Register sends only token, password and name and accepts atomically. Login follows separately.
 - The API exposes `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/verify-email`, `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password`, and `GET /auth/me`. See the API `README.md` and `src/auth/auth.controller.ts` for request and response details.
-- Access tokens are signed and short-lived (15 minutes). Opaque refresh tokens rotate transactionally; replay revokes the session family. A session has a seven-day idle limit and a 30-day absolute limit. Logout revokes a session; password reset revokes all the user's sessions. Token digests, not raw refresh or action tokens, are stored in the database.
+- Access tokens are signed and short-lived (15 minutes). Opaque refresh tokens rotate transactionally; replay revokes the session family, except one retry within a minute while the replacement token is unused. A session has a seven-day idle limit and a 30-day absolute limit. Logout revokes a session; password reset revokes all the user's sessions. Token digests, not raw refresh or action tokens, are stored in the database.
 - Authentication rate limits are database-backed. Per-client IP attestation is optional and only safe when a trusted ingress strips and overwrites the configured header; see the API README before changing this behavior. Email is sent asynchronously over SMTP, without a durable delivery queue. Verification and reset links carry tokens in URL fragments.
 
 ### Browser/API boundary
