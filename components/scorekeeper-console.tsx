@@ -11,6 +11,7 @@ import { ConsoleHelp } from '@/components/console-help'
 import { ReportProblem } from '@/components/feedback-dialog'
 import { VenueDisplays } from '@/components/venue-displays'
 import { useLiveUpdates } from '@/lib/use-venue-clock'
+import { useWakeLock } from '@/lib/use-wake-lock'
 import { clockKey, clockTime, playTime, readCommands } from '@/lib/clock-queue'
 import { reading } from '@/lib/timers'
 import { PeriodReview } from '@/components/period-review'
@@ -69,6 +70,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const snapshot = live.isFetchedAfterMount && !liveAccessDenied(live.error) ? live.data : undefined
   const saved = snapshot?.role === 'timekeeper' ? undefined : snapshot
   useLiveUpdates(gameId,userId,saved?.status==='live')
+  useWakeLock(saved?.status==='live')
   const isScorer = isCurrentScorer(saved, gameId, userId, device)
   const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy, rejected, dismissRejected } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
   const scored = saved ? withPending(saved, outbox) : null
@@ -184,12 +186,13 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   function confirmPeriod(){
     if(!view || busy || reviewBlocked) return
     const timing=view.timing
-    if(!timing) return direct.mutate({action:transition.action,body:{}})
+    // The period being ended: if an earlier attempt saved but its response was lost, the API treats this as done.
+    if(!timing) return direct.mutate({action:transition.action,body:{period:view.period}})
     if(readCommands(clockKey(userId,gameId,device)).length) return toast.error('Sync the clock before continuing.')
     const remaining=reading(timing,clockTime(view))
     if(remaining.timeout || (remaining.game && timing.game.since!==null)) return toast.error('Pause the clock and end the timeout first.')
     if(remaining.game && !window.confirm('Time remains on the clock. End this period early?'))return
-    direct.mutate({action:transition.action,body:{revision:timing.revision,early:remaining.game>0}})
+    direct.mutate({action:transition.action,body:{period:view.period,revision:timing.revision,early:remaining.game>0}})
   }
   function openReview() { setReviewedPeriod(view!.period); setDialog(transition.action) }
 

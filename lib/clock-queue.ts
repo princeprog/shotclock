@@ -23,14 +23,21 @@ export function readCommands(key: string): Command[] {
   } catch {}
   return [];
 }
+// Time since a reading arrived. performance.now() can stop while a phone sleeps, which would stamp the first
+// command after waking in the past. The wall clock keeps running, so it wins when clearly ahead; commands from
+// a device whose time was set forward are refused by the API.
+export function sinceReading(receipt: NonNullable<LiveState["receipt"]>) {
+  const elapsed = performance.now() - receipt.receivedAt;
+  if (receipt.receivedWallAt === undefined) return elapsed;
+  const wall = Date.now() - receipt.receivedWallAt;
+  return wall > elapsed + 1000 ? wall : elapsed;
+}
 export function clockTime(game: LiveView) {
   if (!game.timing || !game.receipt) return 0;
-  const { receivedAt, roundTripMs } = game.receipt;
   return Math.round(
     game.timing.serverNow +
-      performance.now() -
-      receivedAt +
-      Math.min(500, roundTripMs / 2),
+      sinceReading(game.receipt) +
+      Math.min(500, game.receipt.roundTripMs / 2),
   );
 }
 export function project(base: GameTiming, queue: Command[]): GameTiming {
@@ -98,7 +105,7 @@ export function playTime(game: LiveState, user: string, device: string) {
   if (
     !mine &&
     (game.timing.operatorOffline ||
-      performance.now() - game.receipt.receivedAt > 15000)
+      sinceReading(game.receipt) > 15000)
   )
     return null;
   try {

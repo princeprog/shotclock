@@ -25,7 +25,7 @@ export type LiveState = {
   timingAvailable?: boolean
   timing?: GameTiming | null
   linkedTimeout?: LinkedTimeout | null
-  receipt?: { receivedAt: number; roundTripMs: number }
+  receipt?: { receivedAt: number; roundTripMs: number; receivedWallAt?: number }
   gameId: string
   status: 'scheduled' | 'live' | 'completed'
   version: number

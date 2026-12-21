@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   clockKey,
+  clockTime,
+  sinceReading,
   project,
   projectCommands,
   clockText,
@@ -137,4 +139,25 @@ test("the operator sees what is running, held, or expired independently", () => 
   assert.equal(show(timeout, 5000).game, "Timeout");
   assert.equal(show(timeout, 64000).game, "Paused");
   assert.equal(show({ ...live, shot: null }, 6000).shot, null);
+});
+
+test("clock time keeps counting through device sleep but ignores the wall clock going back", (t) => {
+  let perf = 10_000;
+  let wall = 1_700_000_000_000;
+  t.mock.method(performance, "now", () => perf);
+  t.mock.method(Date, "now", () => wall);
+  const receipt = { receivedAt: perf, roundTripMs: 200, receivedWallAt: wall };
+  const game = { timing: base, receipt } as unknown as Parameters<typeof clockTime>[0];
+  perf += 3000;
+  wall += 3400;
+  assert.equal(sinceReading(receipt), 3000);
+  assert.equal(clockTime(game), base.serverNow + 3000 + 100);
+  // performance.now() stood still for most of a minute while the phone slept.
+  perf += 2000;
+  wall += 60000;
+  assert.equal(sinceReading(receipt), 63400);
+  assert.equal(clockTime(game), base.serverNow + 63400 + 100);
+  wall -= 3_600_000;
+  assert.equal(sinceReading(receipt), 5000);
+  assert.equal(sinceReading({ receivedAt: receipt.receivedAt, roundTripMs: 200 }), 5000);
 });

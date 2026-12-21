@@ -14,6 +14,7 @@ jobs:
     env:
       APP_ORIGIN: http://localhost:3000
       AUTH_API_URL: http://localhost:3001
+      NEXT_PUBLIC_WEBSITE_URL: http://localhost:3002
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
@@ -25,13 +26,27 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm audit --prod --audit-level high
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm typecheck
         env:
           NODE_OPTIONS: --max-old-space-size=4096
       - run: pnpm build
+
+  # A separate job, so a new advisory fails CI without skipping lint, tests, typecheck and build.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level high
 
   secrets:
     runs-on: ubuntu-latest
