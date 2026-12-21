@@ -33,3 +33,23 @@ Run focused state checks with `node --test tests/client-state.test.ts tests/clie
 - Serve over HTTPS with `APP_ORIGIN` and `AUTH_API_URL` set to HTTPS origins.
 - Configure `AUTH_GATEWAY_SECRET` and `AUTH_TRUSTED_CLIENT_IP_HEADER` behind an ingress that writes one verified client IP, and the matching API settings, so rate limits apply per client.
 - Keep the API reachable only from the web app's network.
+
+## Help Center and support contact
+
+`/help` lists the guides and searches them in the browser. `/help/[slug]` shows one guide. Both are readable without signing in, so officials can prepare from an invitation, and both carry `noindex`. The content is typed data in `lib/help-articles.ts`, rendered by `components/help-content.tsx`. Text in `**bold**` names an on-screen label and must match it exactly. Update a guide in the same change as the workflow it describes. `tests/help.test.ts` checks unique addresses, balanced labels, links to existing pages and contextual help for every organizer and console page.
+
+Every workspace page has a **Help** menu in the header. It opens help for the current page (`lib/help.ts` `helpForPath`) or the Help Center in a new tab, so unsaved work stays in place, and lists the support contact. The Scorekeeping list links to the scorekeeper guide.
+
+Set `SUPPORT_EMAIL`, `SUPPORT_PHONE` and `SUPPORT_HOURS` to show a support contact in the Help Center, Help menu, game consoles and error pages. The email falls back to `ACCESS_REQUEST_EMAIL`. Invalid values are ignored: a single address, a phone number of 7 to 15 digits, and hours up to 80 characters without markup.
+
+## Feedback
+
+Signed-in users send problems, suggestions and questions from **Help → Send feedback** on workspace pages, **Help → Report a problem** in the scorekeeper and clock consoles, or `/feedback`. Officials without organization access can use all three, and terms acceptance is not required. The dialog keeps a dismissed draft until it is sent. `/feedback` lists the user's feedback with replies and public status changes, and accepts follow-up details until an item is closed. Reply emails link to `/feedback#your-feedback`. `?from=` (a local path) and `?ref=` (an error reference) prefill the context, for example from error pages.
+
+The browser calls only `/api/support/feedback`, `/api/support/feedback?page=` and `/api/support/feedback/:id/comments`. `lib/support-gateway.ts` checks the origin, the `X-Requested-With` header and the current account before forwarding, validates the body against the API contract (`lib/feedback.ts`), caps it at 24 KB and strips credentials from responses. Unless the user unticks it, the form attaches the page path (never a query or fragment), browser, viewport, connection state, an error reference and `NEXT_PUBLIC_SHOTCLOCK_RELEASE` when set. Required fields use native validation, and `lib/use-user-invalid.ts` mirrors `:user-invalid` in `aria-invalid` and `aria-describedby`, announcing errors through one polite live region.
+
+Run `node --test tests/support-gateway.test.ts tests/feedback.test.ts` for the gateway and validation tests.
+
+## Page error reports
+
+`app/error.tsx` and `app/global-error.tsx` report the failure once through `POST /api/support/errors` (`lib/page-error.ts`): the error name, message (up to 1,000 characters), page path and stack, without query strings. The API removes contact details and tokens, groups repeats and returns an `ERR-XXXXXXXX` reference shown on the page, which Super Admin can look up. Reporting is best effort. It needs a signed-in session, never refreshes or redirects, and falls back to the Next.js digest. **Report this problem** opens `/feedback` with the page and reference filled in.

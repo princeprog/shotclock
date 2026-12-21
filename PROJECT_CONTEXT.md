@@ -87,6 +87,17 @@ The API migration `1797681463037_phase6_imports_and_reports` adds the separate d
 
 Phases 1–4 add five ordered migrations for linked timeouts, manual playoffs, staff, publication permissions and privacy requests. Use the repository migration workflow before running the updated applications against a different database. The manual schedule downgrade refuses to discard saved brackets. Coordinate the API, organizer, website and admin changes together. No deployment is included.
 
+## Pilot preparation · 20 December 2026 (phase 7)
+
+Prepares one free pilot league. Plan and checkpoint ledger: `../docs/plans/2026-12-20-phase-7-pilot-preparation.md`.
+
+- **Help Center**: `/help` and `/help/[slug]` are public, `noindex` guides from typed content in `lib/help-articles.ts`, with search, a header **Help** menu (help for the current page opens in a new tab) and quick-help sheets in the scorekeeper and clock consoles that reuse guide sections. Bold labels in guides must match the UI.
+- **Support contact**: `SUPPORT_EMAIL` (falls back to `ACCESS_REQUEST_EMAIL`), `SUPPORT_PHONE` and `SUPPORT_HOURS` show in help, the Help menu, consoles and error pages.
+- **Feedback**: any signed-in account, including officials, sends a problem, suggestion or question from the Help menu, consoles, error pages or `/feedback`, which also shows replies and accepts follow-up details. The `/api/support/...` gateway validates bodies against the API contract. Context is the page path only, plus browser, viewport, connection and error reference, and the user can turn it off. Super Admin triages at `/feedback`: status, priority, replies (emailed to the sender) and private notes.
+- **Error monitoring**: the API answers `/health` and `/health/ready`. A global filter gives 5xx responses an `ERR-XXXXXXXX` reference and records sanitized, grouped errors in `auth.error_events`. Organizer error pages report themselves and show the reference. Super Admin `/system` shows health and error groups. `ERROR_ALERT_EMAIL` and `FEEDBACK_NOTIFY_EMAIL` send throttled operator emails.
+- **Backups**: `pnpm db:backup` and `pnpm db:restore-check` in the API write checksummed dumps outside the repository and prove they restore into a temporary database.
+- Migrations `1797758648472_error_monitoring` and `1797759256839_pilot_feedback` add the three `auth` tables. The feedback downgrade refuses while feedback exists. Legal drafts are unchanged; the privacy sign-off must add feedback and diagnostics processing to the notice and retention schedule.
+
 ## Current implementation
 
 ### Web application
@@ -152,6 +163,8 @@ The migrations under `../shotclock-api/src/database/migrations/`, including the 
 - `auth.refresh_tokens`: hashed refresh tokens and their session relationship.
 - `auth.action_tokens`: hashed verification and password-reset tokens with purpose, expiry, and use state.
 - `auth.rate_limits`: shared authentication rate-limit windows.
+- `auth.feedback` and `auth.feedback_events`: pilot feedback with kind, impact, validated context, status, priority and a waiting flag, plus its timeline of operator changes, replies, private notes and sender comments.
+- `auth.error_events`: unexpected API and organizer errors grouped by fingerprint, with sanitized message and stack, counts and resolution.
 
 ### Basketball domain: `league`
 

@@ -2,11 +2,12 @@
 
 import { usePathname } from "next/navigation"
 import { workspaceTitle } from "@/lib/workspace-navigation"
+import { HelpMenu } from "@/components/help-menu"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
 
-export function SiteHeader() {
+export function SiteHeader({ userId }: { userId: string }) {
   const title = workspaceTitle(usePathname())
   return (
     <header className="flex min-h-(--header-height) shrink-0 items-center gap-2 border-b">
@@ -15,6 +16,7 @@ export function SiteHeader() {
         <Separator orientation="vertical" className="mx-2 h-4 data-vertical:self-auto" />
         <h1 className="text-base font-medium">{title}</h1>
         <WorkspaceSwitcher />
+        <div className="ml-auto"><HelpMenu userId={userId} /></div>
       </div>
     </header>
   )
