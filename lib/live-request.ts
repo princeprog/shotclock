@@ -10,8 +10,9 @@ export async function liveRequest(path: string, client: QueryClient, userId: str
   const timeout = setTimeout(() => controller.abort(), 10000)
   try {
     let receivedAt = sentAt
-    const result = await leagueRequest<LiveView>(path, client, method, body, { signal: controller.signal, onResponse: () => { receivedAt = performance.now() } })
-    const fresh = { ...result, receipt: { receivedAt, roundTripMs: receivedAt - sentAt } }
+    let receivedWallAt = Date.now()
+    const result = await leagueRequest<LiveView>(path, client, method, body, { signal: controller.signal, onResponse: () => { receivedAt = performance.now(); receivedWallAt = Date.now() } })
+    const fresh = { ...result, receipt: { receivedAt, roundTripMs: receivedAt - sentAt, receivedWallAt } }
     const root = path.match(/^games\/[^/]+\/live/)?.[0] ?? path
     return acceptLiveReading(client.getQueryData<LiveView>(['league', root, userId]), fresh)
   } finally {
