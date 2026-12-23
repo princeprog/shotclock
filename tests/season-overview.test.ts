@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildAttentionItems, buildSetupSteps, dayLabel, groupGamesByDay, seasonDay, type OverviewDivision, type SeasonOverviewData } from '../lib/season-overview.ts'
+import { buildAttentionItems, buildSetupSteps, dayLabel, divisionWinner, gamesProgress, groupGamesByDay, hasStandings, playoffProgress, type OverviewDivision, type PlayoffStatus, type SeasonOverviewData } from '../lib/season-overview.ts'
 
 const division = (values: Partial<OverviewDivision>): OverviewDivision => ({ id: 'd', name: 'Open', teams: 4, players: 40, games: 6, completedGames: 0, scheduled: true, playoffs: null, standings: [], ...values })
+const row = (name: string, wins: number, losses: number) => ({ id: name, name, wins, losses, pointDifference: 0 })
+const playoffs = (stage: PlayoffStatus['stage'], champion: string | null = null): PlayoffStatus => ({ stage, champion, nextGame: null })
 const overview = (values: Partial<SeasonOverviewData> = {}): SeasonOverviewData => ({
   totals: { divisions: 1, teams: 4, players: 40, venues: 1, games: 6, completedGames: 0 },
   live: [], upcoming: [], awaitingResults: { count: 0, games: [] }, recent: [], shortRosters: { count: 0, teams: [] },
@@ -20,7 +22,25 @@ test('attention items list missing scores, schedules, rosters and venues in orde
   assert.equal(items[0].title, '2 games need a final score')
   assert.equal(items[1].detail, 'Seniors')
   assert.equal(items[2].title, '1 team has fewer than 5 players')
+  assert.equal(items[2].detail, 'Bala (Open)')
   assert.equal(items[3].title, 'No venues for Christmas League')
+})
+
+test('missing scores link to Games only for the ones the Overview does not list', () => {
+  const [three] = buildAttentionItems(overview({ awaitingResults: { count: 3, games: [] } }), 'League')
+  assert.equal(three.action, undefined)
+  const [seven] = buildAttentionItems(overview({ awaitingResults: { count: 7, games: [] } }), 'League')
+  assert.equal(seven.action, '4 more in Games')
+})
+
+test('a season with one division does not name it in attention items', () => {
+  const items = buildAttentionItems(overview({
+    shortRosters: { count: 6, teams: [{ seasonTeamId: 's', name: 'Bala', divisionName: 'Open', players: 3 }] },
+    divisions: [division({ scheduled: false })],
+  }), 'League')
+  assert.equal(items[0].title, 'No games scheduled yet')
+  assert.equal(items[0].detail, undefined)
+  assert.equal(items[1].detail, 'Bala, and more')
 })
 
 test('a season with nothing to fix has no attention items', () => {
@@ -57,9 +77,29 @@ test('games group under league-zone days with Today and Tomorrow labels', () => 
   ])
 })
 
-test('season day counts inclusive calendar days inside the season dates', () => {
-  assert.deepEqual(seasonDay('2026-11-30', '2026-12-31', '2026-12-04'), { day: 5, total: 32 })
-  assert.equal(seasonDay('2026-11-30', '2026-12-31', '2026-11-29'), null)
-  assert.equal(seasonDay(null, '2026-12-31', '2026-12-04'), null)
+test('games progress reads as scheduled, part played or played', () => {
+  assert.equal(gamesProgress({ games: 0, completedGames: 0 }), null)
+  assert.equal(gamesProgress({ games: 1, completedGames: 0 }), '1 game scheduled')
+  assert.equal(gamesProgress({ games: 28, completedGames: 12 }), '12 of 28 games played')
+  assert.equal(gamesProgress({ games: 28, completedGames: 28 }), '28 games played')
+})
+
+test('playoff progress starts after the round robin and ends with the champion', () => {
+  assert.equal(playoffProgress(division({})), null)
+  assert.equal(playoffProgress(division({ playoffs: playoffs('waiting') })), null)
+  assert.equal(playoffProgress(division({ playoffs: playoffs('semifinals') })), 'Playoffs: semifinals')
+  assert.equal(playoffProgress(division({ playoffs: playoffs('complete', 'Bala') })), 'Champion: Bala')
+})
+
+test('standings appear only after a result', () => {
+  assert.equal(hasStandings(division({ standings: [row('Aces', 0, 0), row('Bala', 0, 0)] })), false)
+  assert.equal(hasStandings(division({ standings: [row('Aces', 1, 0), row('Bala', 0, 1)] })), true)
+})
+
+test('a division is won by its champion, or by first place without playoffs', () => {
+  const standings = [row('Aces', 3, 0), row('Bala', 2, 1)]
+  assert.deepEqual(divisionWinner(division({ standings, playoffs: playoffs('complete', 'Bala') })), { name: 'Bala', label: 'Champion' })
+  assert.deepEqual(divisionWinner(division({ standings })), { name: 'Aces', label: 'First place' })
+  assert.equal(divisionWinner(division({ standings: [row('Aces', 0, 0)] })), null)
 })
 

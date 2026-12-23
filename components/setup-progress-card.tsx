@@ -42,7 +42,7 @@ export function SetupProgressCard() {
     <CardHeader className="border-b py-4 [.border-b]:pb-4">
       <CardTitle><h3 className="text-base font-semibold">{view.ready ? `${name} is ready` : `Finish setting up ${name}`}</h3></CardTitle>
       <CardDescription>{view.done} of {view.total} steps complete</CardDescription>
-      {!view.ready && <CardAction><Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/setup" />}>All steps</Button></CardAction>}
+      {!view.ready && <CardAction><Button variant="ghost" size="sm" className="-my-1 -mr-2.5" nativeButton={false} render={<Link href="/setup" />}>All steps</Button></CardAction>}
     </CardHeader>
     <CardContent className="flex flex-col gap-5 py-5">
       <SetupProgressBar steps={view.steps} />

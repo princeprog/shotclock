@@ -19,7 +19,7 @@ import { ResumeSetupButton, SetupProgressCard } from '@/components/setup-progres
 import { useOrganizationSetup } from '@/lib/use-organization-setup'
 import { GameForfeitDialog } from '@/components/game-forfeit-dialog'
 import { GameScoreDialog } from '@/components/game-score-dialog'
-import { SeasonOverview } from '@/components/season-overview'
+import { OverviewSkeleton, SeasonHeading, SeasonHeadingSkeleton, SeasonOverview } from '@/components/season-overview'
 import { GameScheduleHistory } from '@/components/game-schedule-history'
 import { VenuesWorkspace } from '@/components/venues-workspace'
 import { TimeZonePicker } from '@/components/time-zone-picker'
@@ -96,7 +96,7 @@ function generationBlockers(items: { name: string; reason: string }[]) {
 }
 
 const pageCopy: Record<Section, { title: string; description: string }> = {
-  dashboard: { title: 'Season overview', description: 'What’s next, what needs attention, and how each division stands.' },
+  dashboard: { title: 'Overview', description: 'Games, results and standings for the selected season.' },
   leagues: { title: 'Leagues', description: 'Create and manage the leagues in your organization.' },
   seasons: { title: 'Seasons', description: 'Set up seasons and manage their progress from draft to completion.' },
   divisions: { title: 'Divisions', description: 'Manage divisions for the selected season.' },
@@ -983,7 +983,8 @@ export function LeagueWorkspace({ section, initialTeamFilters }: { section: Sect
   return <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-8 p-4 md:p-8">
     <div className="flex flex-col gap-6 border-b pb-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-2"><h2 className="text-2xl font-semibold tracking-tight">{pageCopy[section].title}</h2><p className="text-sm text-muted-foreground">{pageCopy[section].description}</p></div>
+        {section === 'dashboard' && season ? <SeasonHeading season={season} /> : section === 'dashboard' && loading ? <SeasonHeadingSkeleton />
+          : <div className="flex flex-col gap-2"><h2 className="text-2xl font-semibold tracking-tight">{pageCopy[section].title}</h2><p className="text-sm text-muted-foreground">{pageCopy[section].description}</p></div>}
         {section === 'dashboard' && <ResumeSetupButton />}
         {section === 'teams' && league && season && !loading && !failedQuery && <div className="flex flex-wrap gap-2">{season.status !== 'completed' && <RosterImport key={season.id} seasonId={season.id} seasonName={season.name} />}{season.status !== 'completed' && <Button variant="outline" onClick={() => setRegisterExistingOpen(true)}>Register existing team</Button>}<Button onClick={() => setCreateTeamOpen(true)}><PlusIcon data-icon="inline-start" />Create team</Button></div>}
       </div>
@@ -1004,9 +1005,9 @@ export function LeagueWorkspace({ section, initialTeamFilters }: { section: Sect
       </div> : null}
       {section === 'standings' && season && <div className="flex flex-wrap items-end justify-between gap-4"><Field className="w-full sm:w-56"><FieldLabel htmlFor="page-division">Division</FieldLabel><Select value={division?.id ?? null} onValueChange={(value) => { if (value) changeDivision(value) }} items={(divisions.data ?? []).map((item) => ({ value: item.id, label: item.name }))} disabled={!divisions.data?.length}><SelectTrigger id="page-division" className="w-full"><SelectValue placeholder={divisions.isLoading ? 'Loading divisions…' : divisions.isError ? 'Divisions unavailable' : divisions.data?.length ? 'Choose division' : 'No divisions'} /></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectGroup>{divisions.data?.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectGroup></SelectContent></Select></Field><div className="flex flex-wrap items-center gap-2"><ReportExport key={season.id} kind="standings" seasonId={season.id} divisionId={division?.id} /><Button nativeButton={false} variant="outline" render={<Link href="/manage/games" />}><CalendarDaysIcon data-icon="inline-start" />View games</Button></div></div>}
     </div>
-    {failedQuery ? <Alert variant="destructive"><AlertTitle>Couldn’t load this page</AlertTitle><AlertDescription><p>{failedQuery.error?.message}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void failedQuery.refetch()}>Try again</Button></AlertDescription></Alert> : loading ? <LoadingContent /> : <>
+    {failedQuery ? <Alert variant="destructive"><AlertTitle>Couldn’t load this page</AlertTitle><AlertDescription><p>{failedQuery.error?.message}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void failedQuery.refetch()}>Try again</Button></AlertDescription></Alert> : loading ? section === 'dashboard' ? <OverviewSkeleton /> : <LoadingContent /> : <>
     <DeleteRecordDialog target={organization?.capabilities.deletePermanently ? deleteTarget : null} onClose={() => setDeleteTarget(null)} />
-    {['dashboard', 'games'].includes(section) && selectedLeague && !selectedLeague.time_zone && <Alert><Clock3Icon /><AlertTitle>Set {selectedLeague.name}’s time zone</AlertTitle><AlertDescription><p>Until it’s set, game times follow each viewer’s device.</p><Button variant="outline" size="sm" className="mt-3" nativeButton={false} render={<Link href="/manage/leagues" />}>Set time zone</Button></AlertDescription></Alert>}
+    {['dashboard', 'games'].includes(section) && selectedLeague && !selectedLeague.time_zone && <Alert><Clock3Icon /><AlertTitle>Set {selectedLeague.name}’s time zone</AlertTitle><AlertDescription><p>Until it’s set, game times follow each viewer’s device.</p><Button variant="outline" size="sm" className="mt-3 no-underline!" nativeButton={false} render={<Link href="/manage/leagues" />}>Set time zone</Button></AlertDescription></Alert>}
     {section === 'dashboard' && <>
       <SetupProgressCard />
       {/* While setup runs, its card replaces the league and season prompts and the season's own setup checklist. */}

@@ -35,7 +35,6 @@ export type OverviewDivision = {
 export type SeasonOverviewData = {
   totals: { divisions: number; teams: number; players: number; venues: number; games: number; completedGames: number }
   live: OverviewGame[]
-  leaders?: { points: SeasonLeader[]; rebounds: SeasonLeader[]; assists: SeasonLeader[] }
   upcoming: OverviewGame[]
   awaitingResults: { count: number; games: OverviewGame[] }
   recent: OverviewGame[]
@@ -43,26 +42,29 @@ export type SeasonOverviewData = {
   divisions: OverviewDivision[]
 }
 
-export type AttentionItem = { key: 'scores' | 'schedule' | 'rosters' | 'venues'; title: string; detail: string; href: string; action: string }
-export type SeasonLeader = { rosterId: string; name: string; teamName: string; divisionName: string; games: number; perGame: number }
+export type AttentionItem = { key: 'scores' | 'schedule' | 'rosters' | 'venues'; title: string; detail?: string; href: string; action?: string }
 export type SetupStep = { key: 'divisions' | 'teams' | 'venues' | 'schedule' | 'activate'; title: string; detail: string; href: string; action: string; done: boolean }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 // Divisions with at least two teams and no games yet; these are the ones Generate schedule can fill.
-export function unscheduledDivisions(data: SeasonOverviewData) {
+function unscheduledDivisions(data: SeasonOverviewData) {
   return data.divisions.filter((division) => division.teams >= 2 && !division.scheduled)
 }
 
-// What an organizer should act on in a started season, most urgent first.
+// The Overview lists this many missing scores to record in place. Games has the rest.
+export const scoresListed = 3
+
+// What an organizer should act on in a started season, most urgent first. Divisions are named only when there are several.
 export function buildAttentionItems(data: SeasonOverviewData, leagueName: string): AttentionItem[] {
   const items: AttentionItem[] = []
+  const several = data.divisions.length > 1
   const { count: scores } = data.awaitingResults
-  if (scores) items.push({ key: 'scores', title: `${plural(scores, 'game needs', 'games need')} a final score`, detail: 'These games have ended without a recorded result.', href: '/manage/games', action: 'Open games' })
+  if (scores) items.push({ key: 'scores', title: `${plural(scores, 'game needs', 'games need')} a final score`, href: '/manage/games', action: scores > scoresListed ? `${scores - scoresListed} more in Games` : undefined })
   const unscheduled = unscheduledDivisions(data)
-  if (unscheduled.length) items.push({ key: 'schedule', title: `${plural(unscheduled.length, 'division has', 'divisions have')} no schedule`, detail: unscheduled.map((division) => division.name).join(', '), href: '/manage/games/generate', action: 'Generate schedule' })
+  if (unscheduled.length) items.push({ key: 'schedule', title: several ? `${plural(unscheduled.length, 'division has', 'divisions have')} no schedule` : 'No games scheduled yet', detail: several ? unscheduled.map((division) => division.name).join(', ') : undefined, href: '/manage/games/generate', action: 'Generate schedule' })
   const { count: shortRosters, teams } = data.shortRosters
-  if (shortRosters) items.push({ key: 'rosters', title: `${plural(shortRosters, 'team has', 'teams have')} fewer than 5 players`, detail: teams.map((team) => `${team.name} (${team.divisionName})`).join(', ') + (shortRosters > teams.length ? ', and more' : ''), href: '/manage/teams', action: 'Manage rosters' })
+  if (shortRosters) items.push({ key: 'rosters', title: `${plural(shortRosters, 'team has', 'teams have')} fewer than 5 players`, detail: teams.map((team) => several ? `${team.name} (${team.divisionName})` : team.name).join(', ') + (shortRosters > teams.length ? ', and more' : ''), href: '/manage/teams', action: 'Manage rosters' })
   if (!data.totals.venues) items.push({ key: 'venues', title: `No venues for ${leagueName}`, detail: 'Games need a venue before they can be scheduled.', href: '/manage/venues', action: 'Add a venue' })
   return items
 }
@@ -108,11 +110,29 @@ export function groupGamesByDay<T extends { scheduled_at: string | null }>(games
   return groups
 }
 
-// "Day 5 of 32" while today falls within the season's dates.
-export function seasonDay(startDate: string | null, endDate: string | null, today: string) {
-  if (!startDate || !endDate || today < startDate || today > endDate) return null
-  const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
-  return { day: days(startDate, today), total: days(startDate, endDate) }
+// How far a schedule has got, such as "12 of 28 games played". Null while there are no games.
+export function gamesProgress({ games, completedGames }: { games: number; completedGames: number }) {
+  if (!games) return null
+  if (!completedGames) return `${plural(games, 'game', 'games')} scheduled`
+  return completedGames < games ? `${completedGames} of ${games} games played` : `${plural(games, 'game', 'games')} played`
+}
+
+// A division's playoff round or champion. Null when it has no playoffs or its round robin is still being played.
+export function playoffProgress({ playoffs }: OverviewDivision) {
+  if (!playoffs || playoffs.stage === 'waiting') return null
+  if (playoffs.champion) return `Champion: ${playoffs.champion}`
+  return { quarterfinals: 'Playoffs: quarterfinals', semifinals: 'Playoffs: semifinals', final: 'Playoffs: championship', complete: 'Playoffs complete' }[playoffs.stage]
+}
+
+// Every team is 0–0 until the first result, so the order means nothing before then.
+export function hasStandings(division: OverviewDivision) {
+  return division.standings.some((row) => row.wins + row.losses > 0)
+}
+
+// Who won a division: its playoff champion, or the team in first place when it had no playoffs.
+export function divisionWinner(division: OverviewDivision) {
+  if (division.playoffs?.champion) return { name: division.playoffs.champion, label: 'Champion' }
+  return hasStandings(division) ? { name: division.standings[0].name, label: 'First place' } : null
 }
 
 export function stageLabel(stage: OverviewGame['stage']) {
