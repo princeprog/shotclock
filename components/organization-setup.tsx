@@ -24,7 +24,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { leagueRequest } from '@/lib/league-client'
-import { isSetupStep, nextSetupStep, setupStepKeys, type OrganizationSetupData, type SetupStepKey } from '@/lib/organization-setup'
+import { isSetupStep, setupStepAfter, setupStepKeys, type OrganizationSetupData, type SetupStepKey } from '@/lib/organization-setup'
 import { roleLabel } from '@/lib/official-roles'
 import { useOrganizationSetup } from '@/lib/use-organization-setup'
 
@@ -44,7 +44,7 @@ export function OrganizationSetup() {
   const requested = params.get('step')
   const active: Target | null = !view ? null
     : isSetupStep(requested) ? requested
-    : view.ready && (requested === 'finish' || !requested) ? 'finish'
+    : requested === 'finish' ? 'finish'
     : view.next ?? 'finish'
   // After a step change, move focus to the new step's heading so keyboard and screen reader users start at its top.
   const shown = useRef(active)
@@ -64,7 +64,7 @@ export function OrganizationSetup() {
   // Forms advance after their change has refreshed setup progress, so read the cache rather than this render's data.
   const advance = (from: SetupStepKey) => {
     const latest = client.getQueryData<OrganizationSetupData>(['league', `organizations/${data.organization.id}/setup`]) ?? data
-    go(nextSetupStep(latest, from) ?? 'finish')
+    go(setupStepAfter(latest, from) ?? 'finish')
   }
   const skip = () => action.mutate('dismiss', {
     onSuccess: () => {
@@ -91,7 +91,7 @@ export function OrganizationSetup() {
       <nav aria-label="Setup steps" className="lg:sticky lg:top-20">
         <Collapsible className="rounded-xl border lg:hidden">
           <CollapsibleTrigger className="group flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-            <span className="min-w-0 flex-1"><span className="text-muted-foreground">{step ? `Step ${step.number} of ${view.total}` : 'All steps done'}</span>{step && <span className="font-medium"> · {step.label}</span>}</span>
+            <span className="min-w-0 flex-1"><span className="text-muted-foreground">{step ? `Step ${step.number} of ${view.total}` : view.ready ? 'All steps done' : `${plural(view.total - view.done, 'step', 'steps')} left`}</span>{step && <span className="font-medium"> · {step.label}</span>}</span>
             <span className="text-muted-foreground">All steps</span>
             <ChevronDownIcon aria-hidden="true" className="size-4 text-muted-foreground transition-transform duration-200 ease-out group-data-[panel-open]:rotate-180 motion-reduce:transition-none" />
           </CollapsibleTrigger>
@@ -102,7 +102,8 @@ export function OrganizationSetup() {
 
       <section aria-labelledby="setup-step-title" className="min-w-0">
         {step ? <StepPanel key={step.key} step={step} total={view.total} heading={heading} data={data} view={view} onGo={go} onAdvance={advance} />
-          : <FinishPanel key="finish" heading={heading} data={data} view={view} />}
+          : view.ready ? <FinishPanel key="finish" heading={heading} data={data} view={view} />
+          : <RemainingPanel key="remaining" heading={heading} view={view} onGo={go} />}
       </section>
     </div>
   </Shell>
@@ -152,7 +153,6 @@ function StepList({ steps, active, onSelect }: { steps: Step[]; active: Target; 
 function StepPanel({ step, total, heading, data, view, onGo, onAdvance }: { step: Step; total: number; heading: React.RefObject<HTMLHeadingElement | null>; data: OrganizationSetupData; view: View; onGo: (target: Target) => void; onAdvance: (from: SetupStepKey) => void }) {
   const index = setupStepKeys.indexOf(step.key)
   const previous = index > 0 ? setupStepKeys[index - 1] : null
-  const following = setupStepKeys[index + 1] ?? (view.ready ? 'finish' : nextSetupStep(data) ?? 'finish')
   const firstOpen = view.steps.find((item) => item.key === view.next)
   const body = !step.unlocked ? <Locked step={step} firstOpen={firstOpen} onGo={onGo} />
     : step.key === 'organization' ? <OrganizationStep data={data} onSaved={() => onAdvance('organization')} />
@@ -176,7 +176,7 @@ function StepPanel({ step, total, heading, data, view, onGo, onAdvance }: { step
     {step.key !== 'organization' && <CardFooter className="justify-between gap-2 border-t py-4 [.border-t]:pt-4">
       <Button variant="ghost" disabled={!previous} onClick={() => previous && onGo(previous)}><ArrowLeftIcon data-icon="inline-start" />Back</Button>
       {step.done ? <Button onClick={() => onAdvance(step.key)}>Continue<ArrowRightIcon data-icon="inline-end" /></Button>
-        : <Button variant="ghost" onClick={() => onGo(following)}>Skip for now</Button>}
+        : <Button variant="ghost" onClick={() => onAdvance(step.key)}>Skip for now</Button>}
     </CardFooter>}
   </Card>
 }
@@ -346,6 +346,27 @@ function OfficialsStep({ data }: { data: OrganizationSetupData }) {
       <span className="shrink-0 text-sm text-muted-foreground">{roleLabel[official.role]} · {official.pending ? 'Invited' : 'Active'}</span>
     </li>)}</ul>
   </AddMore>
+}
+
+// The end of setup while steps are still open: what was skipped, and a way out.
+function RemainingPanel({ heading, view, onGo }: { heading: React.RefObject<HTMLHeadingElement | null>; view: View; onGo: (target: Target) => void }) {
+  const remaining = view.steps.filter((step) => !step.done)
+  return <Card className="gap-0 py-0 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)]">
+    <CardHeader className="gap-1.5 border-b py-5 [.border-b]:pb-5">
+      <h3 ref={heading} id="setup-step-title" tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">{plural(remaining.length, 'step', 'steps')} left</h3>
+      <CardDescription>Finish now or come back later.{view.active && ' Setup stays in the sidebar until every step is done.'}</CardDescription>
+    </CardHeader>
+    <CardContent className="py-6">
+      <ul className="divide-y rounded-lg border">{remaining.map((step) => <li key={step.key} className="flex items-start gap-3 px-4 py-3 sm:items-center">
+        <SetupStepMark status={step.status} number={step.number} />
+        <div className="min-w-0 flex-1"><p className="font-medium">{step.label}</p><p className="text-sm text-muted-foreground">{step.unlocked ? step.description : `${step.requires}.`}</p></div>
+        {step.unlocked && <Button variant="outline" size="sm" onClick={() => onGo(step.key)}>Open<span className="sr-only"> {step.label.toLowerCase()}</span></Button>}
+      </li>)}</ul>
+    </CardContent>
+    <CardFooter className="justify-end border-t py-4 [.border-t]:pt-4">
+      <Button nativeButton={false} render={<Link href="/" />}>Go to overview<ArrowRightIcon data-icon="inline-end" /></Button>
+    </CardFooter>
+  </Card>
 }
 
 function FinishPanel({ heading, data, view }: { heading: React.RefObject<HTMLHeadingElement | null>; data: OrganizationSetupData; view: View }) {

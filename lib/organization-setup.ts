@@ -48,11 +48,15 @@ export function isSetupStep(value: string | null | undefined): value is SetupSte
   return !!value && (setupStepKeys as readonly string[]).includes(value)
 }
 
-// The next step to work on: the first open step that can be started, otherwise the first open step.
-export function nextSetupStep(data: OrganizationSetupData, after?: SetupStepKey): SetupStepKey | null {
-  const start = after ? setupStepKeys.indexOf(after) + 1 : 0
-  const ordered = [...data.steps.slice(start), ...data.steps.slice(0, start)]
-  return (ordered.find((step) => !step.done && step.unlocked) ?? ordered.find((step) => !step.done))?.key ?? null
+// The step to resume on: the first open step that can be started, otherwise the first open step.
+export function nextSetupStep(data: OrganizationSetupData): SetupStepKey | null {
+  return (data.steps.find((step) => !step.done && step.unlocked) ?? data.steps.find((step) => !step.done))?.key ?? null
+}
+
+// The step to show after continuing or skipping: the next open step further along that can be started.
+// It never goes back, so skipped steps don't come around again. Null means the end, where the leftovers are listed.
+export function setupStepAfter(data: OrganizationSetupData, current: SetupStepKey): SetupStepKey | null {
+  return data.steps.slice(setupStepKeys.indexOf(current) + 1).find((step) => !step.done && step.unlocked)?.key ?? null
 }
 
 export function setupView(data: OrganizationSetupData) {

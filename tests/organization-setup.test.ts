@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isSetupStep, nextSetupStep, setupStepKeys, setupStepSummary, setupView, type OrganizationSetupData, type SetupStepKey } from '../lib/organization-setup.ts'
+import { isSetupStep, nextSetupStep, setupStepAfter, setupStepKeys, setupStepSummary, setupView, type OrganizationSetupData, type SetupStepKey } from '../lib/organization-setup.ts'
 
 function setup(done: SetupStepKey[] = [], unlocked: SetupStepKey[] = ['organization', 'league'], overrides: Partial<OrganizationSetupData> = {}): OrganizationSetupData {
   return {
@@ -21,12 +21,20 @@ test('a new organization starts on the organization step with later steps locked
   assert.equal(view.active, true)
 })
 
-test('the next step skips locked steps and wraps around after the current one', () => {
-  const data = setup(['organization', 'league', 'season'], ['venues', 'teams', 'officials'])
-  assert.equal(nextSetupStep(data), 'venues')
-  assert.equal(nextSetupStep(data, 'teams'), 'officials')
-  assert.equal(nextSetupStep(data, 'officials'), 'venues')
+test('setup resumes on the first open step that can be started', () => {
+  assert.equal(nextSetupStep(setup(['organization', 'league', 'season'], ['venues', 'teams', 'officials'])), 'venues')
   assert.equal(nextSetupStep(setup([...setupStepKeys])), null)
+})
+
+test('skipping moves past done and locked steps and ends instead of returning to skipped ones', () => {
+  const data = setup(['organization', 'league', 'season', 'divisions'], ['venues', 'teams', 'officials'])
+  const visited: SetupStepKey[] = []
+  for (let step = nextSetupStep(data); step; step = setupStepAfter(data, step)) {
+    assert.ok(!visited.includes(step), `${step} came around again`)
+    visited.push(step)
+  }
+  assert.deepEqual(visited, ['venues', 'teams', 'officials'])
+  assert.equal(setupStepAfter(setup(['organization', 'league'], ['season', 'venues', 'officials']), 'league'), 'season')
 })
 
 test('finished steps summarize what was created', () => {
