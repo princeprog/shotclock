@@ -179,7 +179,7 @@ The migrations under `../shotclock-api/src/database/migrations/`, including the 
 | Table | Role and relationships |
 | --- | --- |
 | `organizations` | Organization name, `owner_user_id` referencing `auth.users`, and nullable setup timestamps (`setup_started_at`, `setup_dismissed_at`, `setup_completed_at`). |
-| `leagues` | Belongs to an organization; stores name and optional location. |
+| `leagues` | Belongs to an organization; stores name, optional location and IANA time zone. New leagues take the creator's browser zone automatically; Edit league changes it. |
 | `league_members` | Associates a user with a league and a text role. |
 | `seasons` | Belongs to a league; stores name, optional dates, and status; defaults to `draft`. |
 | `divisions` | Belongs to a season; stores a name and optional inclusive minimum and exclusive upper age limits. |

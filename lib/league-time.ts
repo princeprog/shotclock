@@ -1,7 +1,9 @@
 // Game times are stored as instants and shown in the league's time zone, so everyone sees the same local time.
 
+// A device with an unrecognized zone reports "Etc/Unknown", which Intl and the API reject.
 export function browserTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  return zone && isTimeZone(zone) ? zone : 'UTC'
 }
 
 export function isTimeZone(value: string): boolean {

@@ -18,7 +18,7 @@ export type OrganizationSetupData = {
 
 export const setupStepCopy: Record<SetupStepKey, { label: string; title: string; description: string; requires: string }> = {
   organization: { label: 'Organization', title: 'Confirm your organization', description: 'Check the name officials will see in their invitations.', requires: '' },
-  league: { label: 'League', title: 'Create your first league', description: 'Name the league and set its time zone so game times show correctly.', requires: '' },
+  league: { label: 'League', title: 'Create your first league', description: 'Name the league and add where it plays.', requires: '' },
   season: { label: 'Season', title: 'Add a season', description: 'A season holds your teams, games and standings.', requires: 'Create a league first' },
   divisions: { label: 'Divisions', title: 'Set up divisions', description: 'Every season starts with an Open division for all ages. Add age groups if your league needs them.', requires: 'Add a season first' },
   venues: { label: 'Venues', title: 'Add venues', description: 'Add the courts where games are played. The schedule assigns games to them.', requires: 'Create a league first' },

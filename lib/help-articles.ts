@@ -35,7 +35,7 @@ export const helpArticles: HelpArticle[] = [
             type: 'steps',
             items: [
               '**Organization**: confirm your organization’s name.',
-              '**League**: create the league and choose its time zone.',
+              '**League**: create the league. Game times use your time zone.',
               '**Season**: add the season. Every season starts with an Open division.',
               '**Divisions**: keep Open, or add divisions for age groups.',
               '**Venues**: add the courts where games are played.',
@@ -98,7 +98,7 @@ export const helpArticles: HelpArticle[] = [
         id: 'leagues',
         title: 'Leagues',
         blocks: [
-          { type: 'p', text: 'Create a league with **Create league** on the Leagues page. Choose its time zone so game times show correctly for everyone.' },
+          { type: 'p', text: 'Create a league with **Create league** on the Leagues page. Its game times use your time zone. If games are played in another time zone, change it with **Edit league**.' },
           { type: 'p', text: 'The league’s game format sets the number of periods, period and overtime length and the team foul bonus. Change it with **Edit league**. Officials see the format before they start each game.' },
         ],
       },
