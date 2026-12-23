@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { headers } from "next/headers";
 import "./globals.css";
@@ -21,6 +21,9 @@ export const metadata: Metadata = {
     apple: [{ url: "/shotclock-apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
+
+// Lets the browser paint its first canvas and native controls in the right scheme before the styles load.
+export const viewport: Viewport = { colorScheme: "light dark" };
 
 export default async function RootLayout({
   children,

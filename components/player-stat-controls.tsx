@@ -32,6 +32,6 @@ export function PlayerStatControls({ player, disabled, onParticipation }: {
         <p className="mt-2 text-xs text-muted-foreground">{status === 'dnp' ? 'Did not play. Mark Played before recording statistics.' : status === 'played' ? 'Counts as an appearance, including with zero stats.' : 'Recording a statistic automatically marks this player Played.'}</p>
       </CollapsibleContent>
     </Collapsible>
-    {status === 'dnp' && <p role="status" className="text-xs text-amber-700 dark:text-amber-400">Marked DNP. Open Participation and choose Played to record statistics.</p>}
+    {status === 'dnp' && <p role="status" className="text-xs text-warning-ink">Marked DNP. Open Participation and choose Played to record statistics.</p>}
   </div>
 }

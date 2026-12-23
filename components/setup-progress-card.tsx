@@ -15,16 +15,16 @@ export function SetupProgressBar({ steps, className }: { steps: { key: string; d
   const done = steps.filter((step) => step.done).length
   return <div role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done} aria-valuetext={`${done} of ${steps.length} steps complete`}
     className={cn('grid gap-1', className)} style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
-    {steps.map((step) => <span key={step.key} className={cn('h-1.5 rounded-full transition-colors duration-300 ease-out motion-reduce:transition-none', step.done ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-muted')} />)}
+    {steps.map((step) => <span key={step.key} className={cn('h-1.5 rounded-full transition-colors duration-300 ease-out motion-reduce:transition-none', step.done ? 'bg-success' : 'bg-muted')} />)}
   </div>
 }
 
 export function SetupStepMark({ status, number }: { status: SetupStepStatus; number: number }) {
-  if (status === 'done') return <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-90 motion-safe:duration-150 dark:bg-emerald-950/40 dark:text-emerald-300">
+  if (status === 'done') return <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-success-wash text-success-ink motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-90 motion-safe:duration-150">
     <CheckIcon aria-hidden="true" className="size-3.5" strokeWidth={2.75} />
   </span>
   return <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full border bg-background text-xs font-medium tabular-nums',
-    status === 'current' ? 'border-primary bg-primary text-primary-foreground' : status === 'locked' ? 'border-dashed text-muted-foreground/70' : 'text-muted-foreground')}>{number}</span>
+    status === 'current' ? 'border-primary bg-primary text-primary-foreground' : status === 'locked' ? 'border-dashed text-muted-foreground' : 'text-muted-foreground')}>{number}</span>
 }
 
 // Overview's reminder while setup is unfinished. It disappears once the owner finishes or skips setup.

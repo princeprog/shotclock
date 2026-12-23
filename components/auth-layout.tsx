@@ -13,7 +13,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <div className="hidden min-h-svh items-center bg-[#191919] px-12 py-16 text-[#f6f4f2] lg:flex xl:px-20" aria-hidden="true">
+      <div className="hidden min-h-svh items-center bg-[#1c1916] px-12 py-16 text-[#f6f4f2] dark:bg-sidebar lg:flex xl:px-20" aria-hidden="true">
         <div className="mx-auto flex w-full max-w-lg flex-col gap-12">
           <svg viewBox="0 0 480 330" fill="none" className="w-full" aria-hidden="true">
             <rect x="1" y="1" width="478" height="328" rx="2" stroke="#494642" strokeWidth="1.5" />

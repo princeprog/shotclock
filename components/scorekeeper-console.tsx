@@ -222,7 +222,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     {isLive && view.timing && <ClockPanel game={view} user={userId} device={device} compact
       timeoutControl={timeoutControl} onTimeoutPreview={setPreview}
       onWithdraw={pendingTimeout && canRecord ? () => requestTimeout({ action: 'withdrawTimeout', timeoutId: pendingTimeout }) : undefined} />}
-    {syncProblem && online && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{syncProblem}</p>}
+    {syncProblem && online && <p role="alert" className="text-sm text-warning-ink">{syncProblem}</p>}
     {rejected.length > 0 && <Alert variant="destructive">
       <AlertTitle>{rejected.length === 1 ? 'This play wasn’t saved' : `These ${rejected.length} plays weren’t saved`}</AlertTitle>
       <AlertDescription>

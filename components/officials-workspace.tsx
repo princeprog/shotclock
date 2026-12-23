@@ -42,9 +42,9 @@ function initials(official: Official) {
   return words.slice(0, 2).map((word) => Array.from(word)[0]).join('').toUpperCase()
 }
 function status(official: Official) {
-  if (!official.pending) return { label: 'Active', tone: 'bg-emerald-600', detail: `Since ${shortDate.format(official.date)}` }
+  if (!official.pending) return { label: 'Active', tone: 'bg-success', detail: `Since ${shortDate.format(official.date)}` }
   if (official.expired) return { label: 'Expired', tone: 'bg-muted-foreground/40', detail: `Expired ${shortDate.format(official.date)}` }
-  return { label: 'Invited', tone: 'bg-amber-500', detail: `Expires ${shortDate.format(official.date)}` }
+  return { label: 'Invited', tone: 'bg-warning', detail: `Expires ${shortDate.format(official.date)}` }
 }
 
 // Active members first, then pending invitations, each alphabetically. `now` decides which invitations have expired.

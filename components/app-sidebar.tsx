@@ -74,7 +74,7 @@ function NavigationGroup({ title, links }: { title?: string; links: Destination[
               <SidebarMenuButton
                 isActive={!!current}
                 tooltip={description}
-                className="h-11 gap-3 rounded-lg px-2.5 text-[15px] text-sidebar-foreground/85 md:h-[clamp(2rem,4.1dvh,2.5rem)] md:text-sm group-data-[collapsible=icon]:justify-center data-active:bg-[#E67145]/10 data-active:font-semibold data-active:text-[#A64320] dark:data-active:text-[#FFAE88] [&>svg]:size-[17px]"
+                className="h-11 gap-3 rounded-lg px-2.5 text-[15px] text-sidebar-foreground/85 md:h-[clamp(2rem,4.1dvh,2.5rem)] md:text-sm group-data-[collapsible=icon]:justify-center data-active:bg-brand/10 data-active:font-semibold data-active:text-brand-ink [&>svg]:size-[17px]"
                 render={
                   <Link href={href} aria-label={description} aria-current={current} onNavigate={() => setOpenMobile(false)} />
                 }
@@ -84,7 +84,7 @@ function NavigationGroup({ title, links }: { title?: string; links: Destination[
                 {progress && progress.total > 0 && (
                   <span aria-hidden="true" className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums group-data-[collapsible=icon]:hidden">
                     <span className="h-1 w-10 overflow-hidden rounded-full bg-sidebar-border">
-                      <span className="block h-full rounded-full bg-[#E67145]" style={{ width: `${100 * progress.done / progress.total}%` }} />
+                      <span className="block h-full rounded-full bg-brand" style={{ width: `${100 * progress.done / progress.total}%` }} />
                     </span>
                     {progress.done}/{progress.total}
                   </span>
@@ -191,7 +191,7 @@ function AccountMenu({ user }: { user: AuthUser }) {
   const identity = (
     <>
       <Avatar>
-        <AvatarFallback className="bg-[#E67145]/10 text-xs font-semibold text-[#A64320] dark:text-[#FFAE88]">{initials}</AvatarFallback>
+        <AvatarFallback className="bg-brand/10 text-xs font-semibold text-brand-ink">{initials}</AvatarFallback>
       </Avatar>
       <span className="grid min-w-0 flex-1 gap-0.5 text-left group-data-[collapsible=icon]:hidden">
         <span className="truncate text-sm font-medium" title={name || undefined}>{name || 'Account'}</span>

@@ -49,7 +49,7 @@ function BirthDatePicker({ id, name, initialValue, required, disabled, invalid, 
   return <>
     <input type="hidden" name={name} value={selected ? format(selected, 'yyyy-MM-dd') : ''} />
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button id={id} type="button" variant="outline" disabled={disabled} aria-label={`Date of birth: ${selected ? format(selected, 'PPP') : 'Choose a date'}`} aria-required={required || undefined} aria-invalid={invalid || undefined} aria-describedby={invalid ? 'player-form-error' : undefined} className="w-full justify-start font-normal" />}>
+      <PopoverTrigger render={<Button id={id} type="button" variant="outline" disabled={disabled} aria-label={`Date of birth: ${selected ? format(selected, 'PPP') : 'Choose a date'}`} aria-required={required || undefined} aria-invalid={invalid || undefined} aria-describedby={invalid ? 'player-form-error' : undefined} className="w-full border-input justify-start font-normal" />}>
         <CalendarDaysIcon data-icon="inline-start" />{selected ? format(selected, 'PPP') : 'Choose a date'}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0">

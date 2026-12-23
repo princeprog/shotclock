@@ -29,14 +29,14 @@ export function PeriodReview({ view, pending, blocked, onCancel, onConfirm }: {
         : 'Team fouls reset for the new period. The score, player statistics and personal fouls carry forward.'}</p>
       {transition.action === 'period' && view.period >= view.format.periodCount && <p className="mt-2 font-medium">The scores are tied. Overtime is required.</p>}
     </div>
-    {unmarked.length > 0 && <div className="grid gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+    {unmarked.length > 0 && <div className="grid gap-1 rounded-lg border border-warning/40 bg-warning-wash p-3 text-sm">
       <p className="font-semibold">Check unmarked players</p>
       {unmarked.map(({ team, players }) => <p key={players[0].rosterId} className="wrap-anywhere">
         <strong>{team} ({players.length})</strong> · {players.map((p) => p.jersey === null ? p.name : `#${p.jersey}`).join(', ')}
       </p>)}
       <p>If anyone played without recording a statistic, go back and mark them Played. You can finish with the others unmarked.</p>
     </div>}
-    {blocked && <p role="status" className="text-sm text-amber-700 dark:text-amber-400">{blocked}</p>}
+    {blocked && <p role="status" className="text-sm text-warning-ink">{blocked}</p>}
     <DialogFooter><Button autoFocus variant="outline" disabled={pending} onClick={onCancel}>Back to scoring</Button><Button disabled={pending || !!blocked} onClick={onConfirm}>{pending ? 'Saving…' : transition.confirm}</Button></DialogFooter>
   </>
 }

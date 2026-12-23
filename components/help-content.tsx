@@ -25,7 +25,7 @@ function Block({ block }: { block: HelpBlock }) {
     case 'warning': {
       const Icon = block.type === 'tip' ? LightbulbIcon : TriangleAlertIcon
       return (
-        <p className={'flex gap-3 rounded-lg border p-3 text-pretty ' + (block.type === 'tip' ? 'bg-muted/40' : 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100')}>
+        <p className={'flex gap-3 rounded-lg border p-3 text-pretty ' + (block.type === 'tip' ? 'bg-muted/40' : 'border-warning/40 bg-warning-wash text-foreground')}>
           <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span><span className="sr-only">{block.type === 'tip' ? 'Tip: ' : 'Important: '}</span><HelpText text={block.text} /></span>
         </p>

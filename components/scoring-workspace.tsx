@@ -38,7 +38,7 @@ function TeamScore({ team, side, threshold }: { team: LiveTeam; side: Side; thre
   return <div className={cn('flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4', away ? 'items-end text-right lg:flex-row-reverse' : 'items-start')}>
     <div className="min-w-0">
       <div className={cn('flex items-start gap-2.5', away && 'flex-row-reverse')}>
-        <span title={`Team fouls · opponent bonus at ${threshold}`} className={cn('inline-flex min-w-10 shrink-0 flex-col items-center rounded-md border px-2 py-1', team.teamFouls >= threshold ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'border-border/70 bg-muted/40 text-muted-foreground')}>
+        <span title={`Team fouls · opponent bonus at ${threshold}`} className={cn('inline-flex min-w-10 shrink-0 flex-col items-center rounded-md border px-2 py-1', team.teamFouls >= threshold ? 'border-warning/40 bg-warning-wash text-warning-ink' : 'border-border/70 bg-muted/40 text-muted-foreground')}>
           <span className="sr-only">{team.name}: {team.teamFouls} team fouls{team.teamFouls >= threshold ? ', opponent in bonus' : ''}</span>
           <span aria-hidden="true" className="text-[9px] leading-3 font-semibold tracking-wider">TF</span>
           <strong aria-hidden="true" className={cn('text-base leading-5 font-semibold tabular-nums', team.teamFouls < threshold && 'text-foreground')}>{team.teamFouls}</strong>
@@ -47,7 +47,7 @@ function TeamScore({ team, side, threshold }: { team: LiveTeam; side: Side; thre
           <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="min-w-0 break-words [overflow-wrap:anywhere]">{team.name}</span>
         </h2>
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">{away ? 'Away' : 'Home'}{team.inBonus && <span className="ml-2 font-medium text-emerald-700 dark:text-emerald-400">In bonus</span>}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{away ? 'Away' : 'Home'}{team.inBonus && <span className="ml-2 font-medium text-success-ink">In bonus</span>}</p>
     </div>
     <strong aria-live="polite" className="shrink-0 text-5xl leading-none font-bold tracking-tight tabular-nums lg:text-6xl">{team.score}</strong>
   </div>
@@ -154,12 +154,12 @@ function RosterPanel({ team, side, selected, disabled, onSelect, onTimeout, time
           if (!disabled && team.seasonTeamId) onSelect(active ? null : { teamId: team.seasonTeamId, rosterId: player.rosterId })
         }
         return <TableRow key={player.rosterId} data-state={active ? 'selected' : undefined} className={cn('relative h-16 data-[state=selected]:bg-accent', !disabled && 'cursor-pointer')}>
-            <TableCell className="pl-3">{active && <CheckIcon aria-hidden="true" className="size-5 text-orange-700 dark:text-orange-400" />}</TableCell>
+            <TableCell className="pl-3">{active && <CheckIcon aria-hidden="true" className="size-5 text-brand-ink" />}</TableCell>
             <TableCell className="font-medium tabular-nums"><span className={styles.jersey}>{player.jersey ?? '–'}</span></TableCell>
             <TableCell className="py-0"><Button variant="ghost" disabled={disabled} onClick={select} aria-label={`Select ${player.name}, number ${player.jersey ?? "unassigned"}, ${team.name}`} aria-pressed={active}
               className="h-auto min-h-11 max-w-full justify-start px-0 text-left text-base font-medium whitespace-normal after:absolute after:inset-0 hover:bg-transparent focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset aria-pressed:font-semibold"><span className="break-words">{player.name}<span className="block text-xs font-normal text-muted-foreground">{player.participation === 'dnp' ? 'DNP' : player.participation === 'played' ? 'Played' : 'Not marked'}</span></span></Button></TableCell>
             <TableCell className="text-center font-semibold tabular-nums">{player.points}</TableCell>
-            <TableCell className={cn('pr-4 text-center tabular-nums', out ? 'font-bold text-destructive' : player.fouls === FOUL_LIMIT - 1 && 'font-semibold text-amber-700 dark:text-amber-400')}>
+            <TableCell className={cn('pr-4 text-center tabular-nums', out ? 'font-bold text-destructive' : player.fouls === FOUL_LIMIT - 1 && 'font-semibold text-warning-ink')}>
               {player.fouls}{out && <span className="block text-xs">Out</span>}
             </TableCell>
           </TableRow>
@@ -177,7 +177,7 @@ function ActionPad({ player, team, side, disabled, readOnly, receipt, onPlay, on
     <CardHeader className="border-b py-3 [.border-b]:pb-3"><CardTitle><h3 className="text-lg leading-tight font-semibold">Record statistics</h3></CardTitle></CardHeader>
     <CardContent className="gap-4 py-4">
       <div aria-live="polite" className="flex min-h-14 items-center gap-3">
-        <span aria-hidden="true" className={cn('grid size-14 shrink-0 place-items-center rounded-lg text-xl font-bold tabular-nums', player ? [sideColor[side], 'text-white'] : 'bg-muted text-muted-foreground')}>
+        <span aria-hidden="true" className={cn('grid size-14 shrink-0 place-items-center rounded-lg text-xl font-bold tabular-nums', player ? [sideColor[side], 'text-white dark:text-[#18181b]'] : 'bg-muted text-muted-foreground')}>
           {player ? player.jersey ?? '–' : <UserRoundIcon className="size-6" />}
         </span>
         {player && team ? <div className="min-w-0 flex-1"><p className="text-xl leading-tight font-semibold break-words">{player.name}</p><p className="mt-1 text-sm text-muted-foreground">{team.name}</p></div>

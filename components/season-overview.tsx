@@ -28,7 +28,7 @@ type OverviewLeague = { id: string; name: string; time_zone?: string | null }
 const statusLabel = { draft: 'Draft', active: 'Active', completed: 'Completed' }
 const statusClass = {
   draft: 'border-border text-muted-foreground',
-  active: 'border-emerald-600/20 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+  active: 'border-success/25 bg-success-wash text-success-ink',
   completed: 'border-transparent bg-secondary text-secondary-foreground',
 }
 const rangeFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -148,7 +148,7 @@ function NeedsAttention({ data, season, league, timeZone }: { data: SeasonOvervi
   const items = buildAttentionItems(data, league.name)
   if (!items.length) return <Card size="sm">
     <CardContent className="flex-row items-center gap-3">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300"><CircleCheckIcon aria-hidden="true" className="size-4.5" /></span>
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-success-wash text-success-ink"><CircleCheckIcon aria-hidden="true" className="size-4.5" /></span>
       <div className="flex flex-col gap-0.5"><h3 className="font-medium">Everything is up to date</h3><p className="text-sm text-muted-foreground">No missing scores, schedules, short rosters or venues.</p></div>
     </CardContent>
   </Card>
@@ -163,7 +163,7 @@ function NeedsAttention({ data, season, league, timeZone }: { data: SeasonOvervi
       return <li key={item.key} className="flex flex-col gap-3 px-(--card-spacing) py-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"><Icon aria-hidden="true" className="size-4.5" /></span>
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-warning-wash text-warning-ink"><Icon aria-hidden="true" className="size-4.5" /></span>
             <div className="flex min-w-0 flex-col gap-0.5"><p className="font-medium">{item.title}</p><p className="text-sm break-words text-muted-foreground">{item.detail}</p></div>
           </div>
           <Button variant="outline" size="sm" className="self-start sm:self-center" nativeButton={false} render={<Link href={item.href} />}>{item.action}</Button>
@@ -198,7 +198,7 @@ function SetupChecklist({ data, season, today }: { data: SeasonOverviewData; sea
     <ol className="divide-y">{steps.map((step, index) => <li key={step.key} className="flex flex-col gap-3 px-(--card-spacing) py-4 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-start gap-3">
         {step.done
-          ? <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300"><CircleCheckIcon aria-hidden="true" className="size-4" /></span>
+          ? <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-success-wash text-success-ink"><CircleCheckIcon aria-hidden="true" className="size-4" /></span>
           : <span className="flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium tabular-nums text-muted-foreground">{index + 1}</span>}
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className={cn('font-medium', step.done && 'text-muted-foreground')}>{step.title}<span className="sr-only">{step.done ? ' (done)' : ' (to do)'}</span></p>
@@ -217,7 +217,7 @@ function SeasonResults({ data }: { data: SeasonOverviewData }) {
     <ul className="grid divide-y sm:grid-cols-2 sm:divide-y-0">{data.divisions.map((division) => {
       const winner = division.playoffs?.champion ?? division.standings[0]?.name
       return <li key={division.id} className="flex items-center gap-3 px-(--card-spacing) py-4">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300"><TrophyIcon aria-hidden="true" className="size-4.5" /></span>
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-warning-wash text-warning-ink"><TrophyIcon aria-hidden="true" className="size-4.5" /></span>
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-xs text-muted-foreground">{division.name} · {division.playoffs?.champion ? 'Champion' : 'First place'}</span>
           <span className="truncate font-medium">{winner ?? 'No results'}</span>
@@ -322,8 +322,8 @@ function divisionStatus(division: OverviewDivision) {
   if (!division.scheduled) return { label: 'Not scheduled', className: 'border-border text-muted-foreground' }
   const finished = division.playoffs ? division.playoffs.stage === 'complete' : division.games > 0 && division.completedGames === division.games
   if (finished) return { label: 'Complete', className: 'border-transparent bg-secondary text-secondary-foreground' }
-  if (division.playoffs && division.playoffs.stage !== 'waiting') return { label: 'Playoffs', className: 'border-amber-600/20 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' }
-  return { label: 'Round robin', className: 'border-sky-600/20 bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300' }
+  if (division.playoffs && division.playoffs.stage !== 'waiting') return { label: 'Playoffs', className: 'border-warning/30 bg-warning-wash text-warning-ink' }
+  return { label: 'Round robin', className: 'border-info-ink/20 bg-info-wash text-info-ink' }
 }
 
 function DivisionsTable({ divisions }: { divisions: OverviewDivision[] }) {
@@ -381,7 +381,7 @@ function PlayoffsSection({ divisions, timeZone }: { divisions: OverviewDivision[
             <Badge variant="outline" className="shrink-0">{playoffStageLabel[playoffs.stage]}</Badge>
           </div>
           {playoffs.champion ? <div className="flex items-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300"><TrophyIcon aria-hidden="true" className="size-4" /></span>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning-wash text-warning-ink"><TrophyIcon aria-hidden="true" className="size-4" /></span>
             <div className="flex min-w-0 flex-col"><span className="text-xs text-muted-foreground">Champion</span><span className="truncate font-semibold" title={playoffs.champion}>{playoffs.champion}</span></div>
           </div> : next ? <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-xs text-muted-foreground">{stageLabel(next.stage)} · {formatGameDateTime(next.scheduled_at, timeZone, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
@@ -396,13 +396,13 @@ function PlayoffsSection({ divisions, timeZone }: { divisions: OverviewDivision[
 // Games being scored right now, with their running score and a link to the console.
 function LiveNow({ games }: { games: OverviewGame[] }) {
   if (!games.length) return null
-  return <Card className="gap-0 border-red-600/30 py-0">
+  return <Card className="gap-0 border-live/35 py-0">
     <CardHeader className="items-center border-b py-3 [.border-b]:pb-3">
-      <CardTitle><h3 className="flex items-center gap-2 text-base font-semibold"><span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-red-600" />Live now</h3></CardTitle>
+      <CardTitle><h3 className="flex items-center gap-2 text-base font-semibold"><span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-live" />Live now</h3></CardTitle>
     </CardHeader>
     <ul className="divide-y">{games.map((game) => <li key={game.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-(--card-spacing) py-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className="flex min-w-0 items-baseline gap-2 text-sm font-medium"><span className="truncate">{game.home_name}</span><span className="shrink-0 tabular-nums text-red-600 dark:text-red-400">{game.live_home_score ?? 0} – {game.live_away_score ?? 0}</span><span className="truncate">{game.away_name}</span></p>
+        <p className="flex min-w-0 items-baseline gap-2 text-sm font-medium"><span className="truncate">{game.home_name}</span><span className="shrink-0 tabular-nums text-live-ink">{game.live_home_score ?? 0} – {game.live_away_score ?? 0}</span><span className="truncate">{game.away_name}</span></p>
         <p className="truncate text-xs text-muted-foreground">{[game.division_name, stageLabel(game.stage), game.venue_name].filter(Boolean).join(' · ')}</p>
       </div>
       <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/scorekeeping/games/${game.id}`} />}>Open<ArrowRightIcon data-icon="inline-end" /></Button>

@@ -16,8 +16,8 @@ import { supportRequest } from '@/lib/support-client'
 const when = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 
 function StatusPill({ status }: { status: FeedbackItem['status'] }) {
-  const tone = status === 'resolved' ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-    : status === 'planned' ? 'bg-[#E67145]/10 text-[#A64320] dark:text-[#FFAE88]'
+  const tone = status === 'resolved' ? 'bg-success-wash text-success-ink'
+    : status === 'planned' ? 'bg-brand/10 text-brand-ink'
     : 'bg-muted text-foreground'
   return <span className={'shrink-0 rounded px-2 py-1 text-xs font-medium ' + tone}>{feedbackStatuses[status]}</span>
 }

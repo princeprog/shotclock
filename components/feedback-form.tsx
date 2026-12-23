@@ -33,8 +33,8 @@ function FieldError({ id, children }: { id: string; children: ReactNode }) {
   )
 }
 
-const option = 'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors has-checked:border-[#E67145] has-checked:bg-[#E67145]/5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50'
-const radio = 'size-4 shrink-0 accent-[#E67145]'
+const option = 'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors has-checked:border-brand has-checked:bg-brand/5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50'
+const radio = 'size-4 shrink-0 accent-brand'
 
 // A controlled form so a dialog can keep the draft when it is dismissed. Native constraints validate the
 // fields. Errors show only after interaction (:user-invalid), and the submit button stays enabled.
@@ -171,7 +171,7 @@ export function FeedbackForm({ userId, organizationId, page, errorReference, dra
         <FieldError id={id + 'details-error'}>Describe your feedback.</FieldError>
       </div>
       <label className="flex items-start gap-3">
-        <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[#E67145]" checked={draft.diagnostics} disabled={send.isPending} onChange={(event) => update({ diagnostics: event.target.checked })} />
+        <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand" checked={draft.diagnostics} disabled={send.isPending} onChange={(event) => update({ diagnostics: event.target.checked })} />
         <span>
           Include page and device details
           <span className="block text-muted-foreground">The page, browser, screen size and connection status help us reproduce problems.</span>

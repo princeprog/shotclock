@@ -32,7 +32,7 @@ function Side({ side, result }: { side: BracketSide; result: 'won' | 'lost' | nu
 
 function MatchCard({ game, label }: { game: BracketGame; label: string }) {
   const winner = winnerOf(game)
-  return <article aria-label={`${label}: ${game.home.name} vs ${game.away.name}`} className="overflow-hidden rounded-lg border bg-background shadow-xs">
+  return <article aria-label={`${label}: ${game.home.name} vs ${game.away.name}`} className="overflow-hidden rounded-lg border bg-background shadow-xs dark:bg-popover">
     <header className="flex min-h-8 items-center justify-between gap-2 border-b pr-1 pl-3 text-xs">
       <span className="shrink-0 font-medium whitespace-nowrap">{label}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
@@ -49,8 +49,8 @@ function MatchCard({ game, label }: { game: BracketGame; label: string }) {
 }
 
 function ChampionCard({ name }: { name: string | null }) {
-  return <div className={cn('flex flex-col items-center gap-2 rounded-lg px-3 py-4 text-center', name ? 'border bg-background shadow-xs' : 'border border-dashed')}>
-    <span className={cn('flex size-9 items-center justify-center rounded-full', name ? 'bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-muted text-muted-foreground')}><TrophyIcon aria-hidden="true" className="size-4.5" /></span>
+  return <div className={cn('flex flex-col items-center gap-2 rounded-lg px-3 py-4 text-center', name ? 'border bg-background shadow-xs dark:bg-popover' : 'border border-dashed')}>
+    <span className={cn('flex size-9 items-center justify-center rounded-full', name ? 'bg-warning-wash text-warning-ink' : 'bg-muted text-muted-foreground')}><TrophyIcon aria-hidden="true" className="size-4.5" /></span>
     <span title={name ?? undefined} className={cn('max-w-full truncate text-sm', name ? 'font-semibold' : 'text-muted-foreground')}>{name ?? 'To be decided'}</span>
   </div>
 }

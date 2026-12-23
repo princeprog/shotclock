@@ -150,7 +150,7 @@ function Identity({ user }: { user: Me }) {
   return (
     <div className="flex items-center gap-4 rounded-xl border bg-card p-4 sm:p-5">
       <Avatar className="size-14 shrink-0">
-        <AvatarFallback className="bg-[#E67145]/10 text-lg font-semibold text-[#A64320] dark:text-[#FFAE88]">{initials(user)}</AvatarFallback>
+        <AvatarFallback className="bg-brand/10 text-lg font-semibold text-brand-ink">{initials(user)}</AvatarFallback>
       </Avatar>
       <div className="grid min-w-0 gap-1">
         <p className="truncate text-lg font-semibold" title={user.name ?? undefined}>{user.name?.trim() || 'Add your name below'}</p>

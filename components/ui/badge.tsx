@@ -11,10 +11,10 @@ const badgeVariants = cva(
         default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
         secondary:
           "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
-        seasonDraft: "bg-amber-300 text-slate-950",
-        seasonActive: "bg-emerald-700 text-white",
-        seasonCompleted: "bg-slate-600 text-white",
-        gameScheduled: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
+        seasonDraft: "bg-warning-wash text-warning-ink",
+        seasonActive: "bg-success-wash text-success-ink",
+        seasonCompleted: "bg-secondary text-secondary-foreground",
+        gameScheduled: "bg-info-wash text-info-ink",
         destructive:
           "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
         outline:

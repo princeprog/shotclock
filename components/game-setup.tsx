@@ -90,8 +90,8 @@ function RosterGroup({ team, side }: { team: LiveTeam; side: Side }) {
           <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {team.players.length} {team.players.length === 1 ? 'player' : 'players'}
             {issue
-              ? <Badge className="bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"><TriangleAlertIcon data-icon="inline-start" />{issue}</Badge>
-              : <Badge className="bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"><CheckIcon data-icon="inline-start" />Ready</Badge>}
+              ? <Badge className="bg-warning-wash text-warning-ink"><TriangleAlertIcon data-icon="inline-start" />{issue}</Badge>
+              : <Badge className="bg-success-wash text-success-ink"><CheckIcon data-icon="inline-start" />Ready</Badge>}
           </span>
         </span>
       </span>
@@ -99,7 +99,7 @@ function RosterGroup({ team, side }: { team: LiveTeam; side: Side }) {
     </CollapsibleTrigger>
     <CollapsibleContent className={styles.panel}>
       {team.players.length > 0 && <ul className="mx-5 mb-3 divide-y border-t">{team.players.map((player) => <li key={player.rosterId} className="flex min-h-11 items-center gap-4 text-sm">
-        <span className={cn('w-7 text-right tabular-nums', player.jersey === null ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
+        <span className={cn('w-7 text-right tabular-nums', player.jersey === null ? 'font-semibold text-warning-ink' : 'text-muted-foreground')}>
           {player.jersey ?? '–'}{player.jersey === null && <span className="sr-only">No jersey number</span>}
         </span>
         <span>{player.name}</span>

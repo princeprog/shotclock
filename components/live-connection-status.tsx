@@ -13,7 +13,7 @@ export function LiveConnectionStatus({ online, pending, failed, receivedAt }: {
   }, [])
   const status = connectionStatus({ online, pending, failed, receivedAt, now })
   return <div className="flex flex-col items-end gap-1 text-xs">
-    <span role="status" className={`rounded-full px-2.5 py-1 font-semibold ${status.confirmed ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200'}`}>{status.label}</span>
+    <span role="status" className={`rounded-full px-2.5 py-1 font-semibold ${status.confirmed ? 'bg-success-wash text-success-ink' : 'bg-warning-wash text-warning-ink'}`}>{status.label}</span>
     <span className="text-muted-foreground">{status.lastSync}</span>
   </div>
 }

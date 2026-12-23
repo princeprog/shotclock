@@ -4,29 +4,16 @@
   --away: #64748b;
   --accent: #fdf0ea;
   --accent-foreground: #18181b;
-  --muted-foreground: #5c5c66;
-  --ring: #c2410c;
+  --muted-foreground: oklch(0.45 0.012 60);
   min-height: 100svh;
-  background-color: #f4f4f5;
-}
-
-.desk ::selection {
-  background-color: #f8d3c3;
-  color: #18181b;
+  background-color: var(--sidebar);
 }
 
 :global(.dark) .desk {
   --away: #94a3b8;
   --accent: #3a2318;
   --accent-foreground: #fafafa;
-  --muted-foreground: #a1a1aa;
-  --ring: #fb923c;
-  background-color: #0f0f11;
-}
-
-:global(.dark) .desk ::selection {
-  background-color: #7a3a20;
-  color: #fafafa;
+  --muted-foreground: oklch(0.76 0.01 65);
 }
 
 /* Receipt feedback is immediate: repeated recording never waits for an animation. */
@@ -39,7 +26,8 @@
 .roster[data-side="away"] { --accent: color-mix(in oklab, var(--away) 12%, var(--card)); }
 .jersey { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.5rem; background: var(--muted); color: var(--muted-foreground); }
 .roster [data-state="selected"] .jersey { background: var(--home); color: #18181b; }
-.roster[data-side="away"] [data-state="selected"] .jersey { background: var(--away); color: #18181b; }
+.roster[data-side="away"] [data-state="selected"] .jersey { background: var(--away); color: #fff; }
+:global(.dark) .roster[data-side="away"] [data-state="selected"] .jersey { color: #18181b; }
 .actionPad { border-top: 3px solid var(--home); }
 .actionPad[data-side="away"] { border-top-color: var(--away); }
 .statPad button { transition: none; }

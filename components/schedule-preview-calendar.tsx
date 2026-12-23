@@ -102,7 +102,7 @@ export function SchedulePreviewCalendar({ games, bookings, loading, error, onRet
               return item.kind === 'proposed'
                 ? <DraggableGame key={item.key} index={item.index} draggable={draggable} onSelect={() => onSelect(item.index)}
                   label={`Edit ${item.homeName} vs ${item.awayName}, ${time}, ${item.venueName}${item.conflict ? ', has a conflict' : ''}`}
-                  className={`flex flex-col gap-0.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${item.conflict ? 'border-destructive/40 bg-destructive/5 hover:bg-destructive/10' : 'bg-background hover:bg-muted'}`}>{content}</DraggableGame>
+                  className={`flex flex-col gap-0.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${item.conflict ? 'border-destructive/40 bg-destructive/5 hover:bg-destructive/10' : 'bg-background hover:bg-muted dark:bg-popover dark:hover:bg-accent'}`}>{content}</DraggableGame>
                 : <div key={item.key} className="flex flex-col gap-0.5 rounded-md border border-dashed px-2 py-1.5 text-xs text-muted-foreground"><span className="sr-only">Existing game: </span>{content}</div>
             })}
           </DayColumn>

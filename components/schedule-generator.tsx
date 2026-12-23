@@ -271,7 +271,7 @@ function ScheduleDate({ id, label, value, disabled, minDate, errorId, onChange }
   return <Field>
     <FieldLabel htmlFor={id} required>{label}</FieldLabel>
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button id={id} type="button" variant="outline" disabled={disabled} aria-required="true" aria-invalid={errorId ? true : undefined} aria-describedby={errorId} aria-label={`${label}: ${selected ? formatDate(selected, 'PPP') : 'Choose a date'}`} className="w-full justify-start font-normal" />}>
+      <PopoverTrigger render={<Button id={id} type="button" variant="outline" disabled={disabled} aria-required="true" aria-invalid={errorId ? true : undefined} aria-describedby={errorId} aria-label={`${label}: ${selected ? formatDate(selected, 'PPP') : 'Choose a date'}`} className="w-full border-input justify-start font-normal" />}>
         <CalendarDaysIcon data-icon="inline-start" />{selected ? formatDate(selected, 'MMM d, yyyy') : 'Choose a date'}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0">
@@ -309,7 +309,7 @@ function ScheduleDates({ id, label, hideLabel = false, values, rangeStart, range
   return <Field>
     <FieldLabel htmlFor={id} className={hideLabel ? 'sr-only' : undefined}>{label}</FieldLabel>
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button id={id} type="button" variant="outline" disabled={disabled} className="w-full justify-start font-normal" />}>
+      <PopoverTrigger render={<Button id={id} type="button" variant="outline" disabled={disabled} className="w-full border-input justify-start font-normal" />}>
         <CalendarDaysIcon data-icon="inline-start" />{values.length ? `${values.length} ${values.length === 1 ? 'date' : 'dates'} selected` : 'Choose dates'}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0">

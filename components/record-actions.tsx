@@ -89,7 +89,7 @@ export function useGuardedArchive() {
         {confirm?.seasons.map((season) => <li key={season.id} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
           <CalendarClockIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate font-medium">{season.name}{season.league_name && <span className="font-normal text-muted-foreground"> · {season.league_name}</span>}</span>
-          <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Active</span>
+          <span className="shrink-0 rounded-full bg-success-wash px-2 py-0.5 text-xs font-medium text-success-ink">Active</span>
         </li>)}
       </ul>
       <p className="text-sm text-muted-foreground">You can restore the league later from Archived.</p>

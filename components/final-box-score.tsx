@@ -76,17 +76,17 @@ function FinalTeam({ team, side, won }: { team: LiveTeam; side: Side; won: boole
     </div>
     <div className={cn('flex items-center gap-3', away && 'flex-row-reverse')}>
       <strong className={cn('text-5xl leading-none font-bold tracking-tight tabular-nums lg:text-7xl', !won && 'text-muted-foreground')}>{team.score}</strong>
-      {won && <Badge className="bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">Won</Badge>}
+      {won && <Badge className="bg-success-wash text-success-ink">Won</Badge>}
     </div>
   </div>
 }
 
 function BestPlayer({ player, side }: { player: NonNullable<LiveState['bestPlayer']>; side: Side }) {
   return <Card className={panelClass} style={stagger(1)}>
-    <CardHeader><CardTitle><h2 className="flex items-center gap-2 text-base font-semibold"><AwardIcon aria-hidden="true" className="size-4 text-amber-600 dark:text-amber-400" />Best player</h2></CardTitle></CardHeader>
+    <CardHeader><CardTitle><h2 className="flex items-center gap-2 text-base font-semibold"><AwardIcon aria-hidden="true" className="size-4 text-warning-ink" />Best player</h2></CardTitle></CardHeader>
     <CardContent className="gap-5">
       <div className="flex min-w-0 items-center gap-4">
-        <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-full bg-amber-100 text-xl font-bold text-amber-900 tabular-nums dark:bg-amber-500/15 dark:text-amber-200">{player.jersey ?? '–'}</span>
+        <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-full bg-warning-wash text-xl font-bold text-warning-ink tabular-nums">{player.jersey ?? '–'}</span>
         <div className="min-w-0">
           <p className="text-xl leading-tight font-semibold break-words">{player.name}</p>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><Dot side={side} />{player.teamName}{player.jersey !== null && ` · #${player.jersey}`}</p>

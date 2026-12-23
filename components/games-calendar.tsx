@@ -56,10 +56,10 @@ function GameCard<T extends CalendarGame>({ game, timeZone, renderActions, wide 
   const homeWins = final && game.home_score! > game.away_score!
   const awayWins = final && game.away_score! > game.home_score!
   return <DropdownMenu>
-    <DropdownMenuTrigger render={<button type="button" aria-label={gameLabel(game, timeZone)} className={cn('flex w-full flex-col gap-1.5 rounded-lg border p-2.5 text-left text-xs transition-colors hover:border-foreground/25 focus-visible:outline-2 focus-visible:outline-ring data-popup-open:border-foreground/40', isFinal(game) ? 'bg-muted/50' : 'bg-background hover:bg-muted/30', wide && 'p-3 text-sm')} />}>
+    <DropdownMenuTrigger render={<button type="button" aria-label={gameLabel(game, timeZone)} className={cn('flex w-full flex-col gap-1.5 rounded-lg border p-2.5 text-left text-xs transition-colors hover:border-foreground/25 focus-visible:outline-2 focus-visible:outline-ring data-popup-open:border-foreground/40', isFinal(game) ? 'bg-muted/50' : 'bg-background hover:bg-muted/30 dark:bg-popover dark:hover:bg-accent', wide && 'p-3 text-sm')} />}>
       <span className="flex items-center justify-between gap-2">
         <span className="font-semibold tabular-nums text-foreground">{game.scheduled_at ? formatGameTime(game.scheduled_at, timeZone) : '—'}</span>
-        {isFinal(game) && <span className={cn('rounded-full px-1.5 py-px text-[10px] font-medium uppercase tracking-wide', game.forfeited_by_season_team_id ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200' : 'bg-foreground/10 text-foreground/80')}>{statusLabel(game)}</span>}
+        {isFinal(game) && <span className={cn('rounded-full px-1.5 py-px text-[10px] font-medium uppercase tracking-wide', game.forfeited_by_season_team_id ? 'bg-warning-wash text-warning-ink' : 'bg-foreground/10 text-foreground/80')}>{statusLabel(game)}</span>}
       </span>
       <span className="flex flex-col gap-0.5">
         <TeamLine name={game.home_name} score={final ? game.home_score : null} winner={homeWins} />
@@ -84,7 +84,7 @@ function MonthItem<T extends CalendarGame>({ game, timeZone, renderActions }: { 
 }
 
 function DayNumber({ day, today, muted = false, onClick }: { day: string; today: boolean; muted?: boolean; onClick?: () => void }) {
-  const className = cn('grid size-7 place-items-center rounded-full text-sm font-semibold tabular-nums transition-colors', today ? 'bg-primary text-primary-foreground' : muted ? 'text-muted-foreground/60' : 'text-foreground', onClick && !today && 'hover:bg-muted', onClick && 'focus-visible:outline-2 focus-visible:outline-ring')
+  const className = cn('grid size-7 place-items-center rounded-full text-sm font-semibold tabular-nums transition-colors', today ? 'bg-primary text-primary-foreground' : muted ? 'text-muted-foreground' : 'text-foreground', onClick && !today && 'hover:bg-muted', onClick && 'focus-visible:outline-2 focus-visible:outline-ring')
   const label = format(parseISO(day), 'd')
   return onClick ? <button type="button" onClick={onClick} aria-label={`Show the week of ${format(parseISO(day), 'MMMM d')}`} className={className}>{label}</button> : <span className={className}>{label}</span>
 }
@@ -137,7 +137,7 @@ export function GamesCalendar<T extends CalendarGame>({ seasonId, view, anchor, 
           <DayNumber day={day} today={day === todayKey} />
         </div>
         {games.length ? <ul className="flex min-h-56 flex-col gap-2 p-2">{games.map((game) => <li key={game.id}><GameCard game={game} timeZone={timeZone} renderActions={renderActions} /></li>)}</ul>
-          : <p className="flex min-h-56 items-start justify-center p-2 pt-6 text-xs text-muted-foreground/70">No games</p>}
+          : <p className="flex min-h-56 items-start justify-center p-2 pt-6 text-xs text-muted-foreground">No games</p>}
       </section>
     })}
   </div>

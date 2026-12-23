@@ -63,7 +63,7 @@ function WebsiteForm({ league, onClose }: { league: WebsiteLeague; onClose: () =
           <Input id="league-website-slug" value={slug} onChange={(event) => setSlug(event.target.value.toLowerCase())} onBlur={() => setTouched(true)} maxLength={60} autoComplete="off" spellCheck={false} disabled={save.isPending} aria-invalid={touched && !!error} aria-describedby="league-website-slug-preview" />
           <FieldDescription id="league-website-slug-preview" className="break-all">{websiteUrl()}/leagues/{slug || '…'}</FieldDescription>
           {touched && error && <FieldError>{error}</FieldError>}
-          {addressChanged && !error && <p role="status" className="text-sm text-amber-700 dark:text-amber-400">Links people already shared with the old address will stop working.</p>}
+          {addressChanged && !error && <p role="status" className="text-sm text-warning-ink">Links people already shared with the old address will stop working.</p>}
         </Field>
       </FieldGroup>
       {save.isError && <FieldError>{save.error.message}</FieldError>}

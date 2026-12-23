@@ -22,7 +22,7 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
     <main className="mx-auto grid w-full max-w-6xl gap-12 px-4 py-10 sm:px-8 sm:py-14">
       <div className="grid gap-6">
         <div className="grid max-w-2xl gap-3">
-          <p className="text-sm font-medium text-[#A64320] dark:text-[#FFAE88]">Help Center</p>
+          <p className="text-sm font-medium text-brand-ink">Help Center</p>
           <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">How can we help?</h1>
           <p className="text-pretty text-muted-foreground">Guides for organizers and game officials, from the first setup to the final buzzer.</p>
         </div>

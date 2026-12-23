@@ -80,7 +80,7 @@ function initials(name: string) {
 // One side of a matchup. Sides still waiting on seeding or another game get a dashed mark.
 function TeamLine({ name, set, score }: { name: string; set: boolean; score?: number | null }) {
   return <div className="flex min-w-0 items-center gap-2.5">
-    <span aria-hidden="true" className={cn('flex size-6 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold', set ? 'bg-[#E67145]/10 text-[#A64320] dark:text-[#FFAE88]' : 'border border-dashed text-muted-foreground')}>{set ? initials(name) : '?'}</span>
+    <span aria-hidden="true" className={cn('flex size-6 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold', set ? 'bg-brand/10 text-brand-ink' : 'border border-dashed text-muted-foreground')}>{set ? initials(name) : '?'}</span>
     <span className={cn('min-w-0 flex-1 truncate text-sm', set ? 'font-medium' : 'text-muted-foreground')}>{name}</span>
     {score !== undefined && <span className="w-8 shrink-0 text-right text-base font-semibold tabular-nums">{score ?? 0}</span>}
   </div>
@@ -130,9 +130,9 @@ function GameRow({ game, showLeague, lead }: { game: ScorekeepingGame; showLeagu
 
 function LiveGames({ games, showLeague }: { games: ScorekeepingGame[]; showLeague: boolean }) {
   return <section aria-labelledby="scorekeeping-live" className="flex flex-col gap-3">
-    <h2 id="scorekeeping-live" className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-red-600" />Live now</h2>
-    <Card className="gap-0 border-red-600/30 py-0"><ul className="divide-y">{games.map((game) => <GameRow key={game.id} game={game} showLeague={showLeague} lead={<>
-      <Badge className="bg-red-600 text-white">Live</Badge>
+    <h2 id="scorekeeping-live" className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-live" />Live now</h2>
+    <Card className="gap-0 border-live/35 py-0"><ul className="divide-y">{games.map((game) => <GameRow key={game.id} game={game} showLeague={showLeague} lead={<>
+      <Badge className="bg-live text-white">Live</Badge>
       {game.period && game.period_count && <span className="text-xs font-medium tabular-nums text-muted-foreground">{periodLabel(game.period, game.period_count)}</span>}
     </>} />)}</ul></Card>
   </section>

@@ -82,7 +82,7 @@ export function OrganizationSetup() {
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="font-medium">{view.done} of {view.total} steps complete</span>
-        {view.ready && <span className="text-emerald-700 dark:text-emerald-300">Ready for game day</span>}
+        {view.ready && <span className="text-success-ink">Ready for game day</span>}
       </div>
       <SetupProgressBar steps={view.steps} />
     </div>
@@ -136,7 +136,7 @@ function StepList({ steps, active, onSelect }: { steps: Step[]; active: Target; 
   return <ol className="flex flex-col">
     {steps.map((step, index) => <li key={step.key} className="relative pb-1 last:pb-0">
       {/* The line joining each step to the next turns green once the step is done. */}
-      {index < steps.length - 1 && <span aria-hidden="true" className={cn('absolute top-10 -bottom-1.5 left-[25.5px] w-px transition-colors duration-300 motion-reduce:transition-none', step.done ? 'bg-emerald-300 dark:bg-emerald-800' : 'bg-border')} />}
+      {index < steps.length - 1 && <span aria-hidden="true" className={cn('absolute top-10 -bottom-1.5 left-[25.5px] w-px transition-colors duration-300 motion-reduce:transition-none', step.done ? 'bg-success/50' : 'bg-border')} />}
       <button type="button" onClick={() => onSelect(step.key)} aria-current={step.key === active ? 'step' : undefined}
         className="relative flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors duration-150 hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=step]:bg-muted">
         <SetupStepMark status={step.status} number={step.number} />
@@ -318,7 +318,7 @@ function ScheduleStep({ data, done }: { data: OrganizationSetupData; done: boole
   const open = () => { sync(); router.push('/manage/games/generate?returnTo=/setup') }
   return <div className="flex flex-col gap-5">
     <ul className="divide-y rounded-lg border">{data.divisions.map((division) => {
-      const [label, tone] = division.scheduled ? ['Scheduled', 'bg-emerald-600'] : division.teams >= 2 ? ['Ready to schedule', 'bg-amber-500'] : [`Needs ${plural(2 - division.teams, 'more team', 'more teams')}`, 'bg-muted-foreground/40']
+      const [label, tone] = division.scheduled ? ['Scheduled', 'bg-success'] : division.teams >= 2 ? ['Ready to schedule', 'bg-warning'] : [`Needs ${plural(2 - division.teams, 'more team', 'more teams')}`, 'bg-muted-foreground/40']
       return <li key={division.id} className="flex items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0"><p className="truncate font-medium">{division.name}</p><p className="text-xs text-muted-foreground">{plural(division.teams, 'team', 'teams')}</p></div>
         <span className="flex shrink-0 items-center gap-2 text-sm"><span aria-hidden="true" className={cn('size-1.5 rounded-full', tone)} />{label}</span>

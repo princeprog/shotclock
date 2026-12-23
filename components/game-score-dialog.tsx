@@ -88,10 +88,10 @@ export function GameScoreDialog({ game, stage, timeZone, onClose, onSaved, onPen
 }
 
 function ScoreSide({ id, side, name, value, winner, invalid, onChange, autoFocus }: { id: string; side: string; name: string; value: string; winner: boolean; invalid: boolean; onChange: (event: { target: { value: string } }) => void; autoFocus?: boolean }) {
-  return <div className={cn('flex min-w-0 flex-col gap-2 rounded-xl border p-3 transition-colors duration-200 sm:p-4', winner ? 'border-emerald-600/40 bg-emerald-50 dark:bg-emerald-950/30' : 'bg-muted/30')}>
+  return <div className={cn('flex min-w-0 flex-col gap-2 rounded-xl border p-3 transition-colors duration-200 sm:p-4', winner ? 'border-success/50 bg-success-wash/60' : 'bg-muted/30')}>
     <div className="flex h-5 items-center justify-between gap-2">
       <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{side}</span>
-      {winner && <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"><TrophyIcon aria-hidden="true" className="size-3.5" />Winner</span>}
+      {winner && <span className="inline-flex items-center gap-1 text-xs font-medium text-success-ink"><TrophyIcon aria-hidden="true" className="size-3.5" />Winner</span>}
     </div>
     <label htmlFor={id} className="line-clamp-2 min-h-10 font-semibold leading-5 break-words">{name}<span className="sr-only"> score</span></label>
     <Input id={id} name={id} value={value} onChange={onChange} autoFocus={autoFocus} autoComplete="off" inputMode="numeric" pattern="[0-9]*" placeholder="–" aria-invalid={invalid || undefined} aria-describedby="score-message" className="h-16 bg-background text-center text-3xl font-semibold tabular-nums placeholder:font-light placeholder:text-muted-foreground/40 md:text-3xl" />

@@ -88,7 +88,7 @@ export function PlayerTable({ team, bestRosterId, className }: { team: LiveTeam;
   if (!team.players.length) return <p className="rounded-lg border px-4 py-8 text-center text-muted-foreground">No players on this roster.</p>
   const statClass = (key: StatKey, value: number) => {
     if (key === 'fouls' && value >= 5) return 'font-semibold text-destructive'
-    if (key === 'fouls' && value === 4) return 'font-semibold text-amber-700 dark:text-amber-400'
+    if (key === 'fouls' && value === 4) return 'font-semibold text-warning-ink'
     if (leaderStats.has(key) && value > 0 && value === highs[key]) return 'font-semibold text-foreground'
     return value === 0 ? 'text-muted-foreground' : undefined
   }
@@ -103,11 +103,11 @@ export function PlayerTable({ team, bestRosterId, className }: { team: LiveTeam;
       <TableBody>{team.players.map((player) => {
         const recorded = player.participation === 'played' || columns.some(({ key }) => player[key] > 0)
         return <TableRow key={player.rosterId} className="h-11 hover:bg-transparent">
-          <TableHead scope="row" className="sticky left-0 z-[5] bg-popover pl-4 font-normal">
+          <TableHead scope="row" className="sticky left-0 z-[5] bg-popover in-data-[slot=card]:bg-card pl-4 font-normal">
             <span className="flex items-center gap-3">
               <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{player.jersey ?? '–'}</span>
               <span className={recorded ? 'font-medium text-foreground' : 'text-muted-foreground'}>{player.name}<span className="block text-xs font-normal text-muted-foreground">{player.participation === 'dnp' ? 'DNP' : recorded ? 'Played' : 'Not marked'}</span></span>
-              {player.rosterId === bestRosterId && <><AwardIcon aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /><span className="sr-only">Best player</span></>}
+              {player.rosterId === bestRosterId && <><AwardIcon aria-hidden="true" className="size-4 shrink-0 text-warning-ink" /><span className="sr-only">Best player</span></>}
             </span>
           </TableHead>
           {columns.map(({ key }) => <TableCell key={key} className={cn('text-right tabular-nums last:pr-4', statClass(key, player[key]))}>
