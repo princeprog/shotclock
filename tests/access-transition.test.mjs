@@ -108,16 +108,14 @@ test('only the matching account can replay a shared tablet queue and denied writ
       },
       sonner: { toast: { error: assert.fail } },
       '@/lib/live-request': { liveRequest: (path, client, user, method, body) => leagueRequest(path, client, method, body) },
-      '@/lib/live-scoring': { ...scoring, legacyOutboxCount: (game) => scoring.legacyOutboxCount(game, storage), readOutbox: (game, user) => scoring.readOutbox(game, user, storage), saveOutbox: assert.fail },
+      '@/lib/live-scoring': { ...scoring, readOutbox: (game, user) => scoring.readOutbox(game, user, storage), saveOutbox: assert.fail },
       '@/lib/live-outbox': outbox,
     })
-    // Bob claims the same device. Neither Alice's queue nor an old game-only queue may replay.
-    storage.setItem('shotclock:live-outbox:game', JSON.stringify(queued))
+    // Bob claims the same device. Alice's queue must not replay.
     const claimed = { version: 1, gameId, status: 'live', scorer: { userId: 'bob', deviceId: 'device' } }
     client.setQueryData(['league', path, 'bob'], claimed)
     const bob = runOutbox({ gameId, userId: 'bob', device: 'device', client, enabled: true })
     assert.deepEqual(bob.outbox, [])
-    assert.equal(bob.legacyCount, 2)
     // Even a stale enabled flag cannot send Alice's queue while the snapshot identifies Bob.
     client.setQueryData(['league', path, userId], claimed)
     runOutbox({ gameId, userId, device: 'device', client, enabled: true })

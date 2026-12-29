@@ -100,20 +100,15 @@ export function isCurrentScorer(state: LiveState | undefined, gameId: string, us
   return !!userId && !!device && state?.gameId === gameId && state.status === 'live' && state.scorer?.userId === userId && state.scorer.deviceId === device
 }
 
-const legacyKey = (gameId: string) => `shotclock:live-outbox:${gameId}`
 const outboxKey = (gameId: string, userId: string) => `shotclock:live-outbox:${userId}:${gameId}`
 
-function readQueue(key: string, storage?: QueueStorage): OutboxItem[] {
+export function readOutbox(gameId: string, userId: string, storage = browserStorage()): OutboxItem[] {
   try {
-    const value: unknown = JSON.parse(storage?.getItem(key) ?? '[]')
+    const value: unknown = JSON.parse(storage?.getItem(outboxKey(gameId, userId)) ?? '[]')
     // Participation saved by an older console is dropped: finishing asks who played.
     return Array.isArray(value) ? value.filter((item) => item && (['play', 'void', 'correct'].includes(item.type) ||
       (item.type === 'timeoutRequest' && ['requestTimeout', 'withdrawTimeout'].includes(item.command?.action)))) as OutboxItem[] : []
   } catch { return [] }
-}
-
-export function readOutbox(gameId: string, userId: string, storage = browserStorage()) {
-  return readQueue(outboxKey(gameId, userId), storage)
 }
 
 export function saveOutbox(gameId: string, userId: string, items: OutboxItem[], storage = browserStorage()) {
@@ -122,26 +117,6 @@ export function saveOutbox(gameId: string, userId: string, items: OutboxItem[], 
     if (items.length) storage?.setItem(key, JSON.stringify(items))
     else storage?.removeItem(key)
   } catch { /* The queue stays in memory for this session. */ }
-}
-
-// Game-only queues have no reliable owner. They stay separate until the scorer explicitly claims them.
-export function legacyOutboxCount(gameId: string, storage = browserStorage()) {
-  return readQueue(legacyKey(gameId), storage).length
-}
-
-export function recoverLegacyOutbox(gameId: string, userId: string, device: string, state: LiveState | undefined, storage = browserStorage()) {
-  if (!storage || !isCurrentScorer(state, gameId, userId, device)) return null
-  const items = readQueue(legacyKey(gameId), storage)
-  const key = outboxKey(gameId, userId)
-  try {
-    if (!items.length || storage.getItem(key) !== null) return null
-    // Never remove the only persisted copy, even if quota or privacy settings block storage.
-    const serialized = JSON.stringify(items)
-    storage.setItem(key, serialized)
-    if (storage.getItem(key) !== serialized) return null
-    storage.removeItem(legacyKey(gameId))
-    return items
-  } catch { return null }
 }
 
 // The next request to send: consecutive plays go together (at most 100); other statistics changes go alone.

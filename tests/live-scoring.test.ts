@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deviceId, hasPlays, isCurrentScorer, isRepeatTap, legacyOutboxCount, recoverLegacyOutbox, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, undoQueuedPlay, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
+import { deviceId, hasPlays, isCurrentScorer, isRepeatTap, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, undoQueuedPlay, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
 import { initialTimers } from '../lib/timers.ts'
 
 function memoryStorage() {
@@ -183,18 +183,9 @@ test('undoing an older history entry twice subtracts its totals only once', () =
 test('upgrading a mixed offline queue retires clocks without losing statistics', () => {
   const storage = memoryStorage()
   const items = [play('offline', 'points', 'h', 'h1', 2), play('foul', 'foul', 'h', 'h1'), { type: 'void', eventId: 'p1' }]
-  storage.setItem('shotclock:live-outbox:g', JSON.stringify([
+  storage.setItem('shotclock:live-outbox:alice:g', JSON.stringify([
     { type: 'clock', running: true }, items[0], { type: 'shot-clock', running: true }, ...items.slice(1),
   ]))
-  assert.equal(legacyOutboxCount('g', storage), 3)
-  assert.deepEqual(readOutbox('g', 'alice', storage), [])
-  const claimed = { ...state, scorer: { userId: 'alice', deviceId: 'tablet', name: null } }
-  assert.equal(recoverLegacyOutbox('g', 'bob', 'tablet', claimed, storage), null)
-  assert.equal(recoverLegacyOutbox('g', 'alice', 'phone', claimed, storage), null)
-  assert.equal(recoverLegacyOutbox('g', 'alice', 'tablet', claimed, { ...storage, setItem: () => { throw Error('quota') } }), null)
-  assert.equal(legacyOutboxCount('g', storage), 3)
-  assert.deepEqual(recoverLegacyOutbox('g', 'alice', 'tablet', claimed, storage), items)
-  assert.equal(storage.getItem('shotclock:live-outbox:g'), null)
   assert.deepEqual(readOutbox('g', 'alice', storage), items)
   assert.deepEqual(readOutbox('g', 'bob', storage), [])
 })
@@ -222,8 +213,5 @@ test('a shared tablet requires matching game, account and device and keeps every
   saveOutbox('g', 'bob', bob, storage)
   assert.deepEqual(readOutbox('g', 'bob', storage), bob)
   saveOutbox('g', 'bob', [], storage)
-  storage.setItem('shotclock:live-outbox:g', JSON.stringify(bob))
-  assert.equal(recoverLegacyOutbox('g', 'alice', 'tablet', claimed, storage), null)
-  assert.equal(legacyOutboxCount('g', storage), 1)
   assert.deepEqual(readOutbox('g', 'alice', storage), alice)
 })

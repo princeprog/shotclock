@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Di
 import type { QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { liveRequest } from '@/lib/live-request'
-import { isCurrentScorer, legacyOutboxCount, recoverLegacyOutbox, type LiveState, nextBatch, readOutbox, saveOutbox, SCORER_MOVED, type OutboxItem, type PendingPlay } from '@/lib/live-scoring'
+import { isCurrentScorer, type LiveState, nextBatch, readOutbox, saveOutbox, SCORER_MOVED, type OutboxItem, type PendingPlay } from '@/lib/live-scoring'
 import { liveAccessDenied, settleSentPlays, withoutSentItems, retryableLiveError } from '@/lib/live-outbox'
 
 export type RejectedPlay = { play: PendingPlay; error: string }
@@ -30,7 +30,6 @@ export function useLiveOutbox({ gameId, userId, device, client, enabled }: {
     saveOutbox(gameId, userId, next)
     updateOutbox(next)
   }, [gameId, userId])
-  const [legacyCount, setLegacyCount] = useState(() => legacyOutboxCount(gameId))
   const [attempt, setAttempt] = useState(0)
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const [syncProblem, setSyncProblem] = useState('')
@@ -47,16 +46,6 @@ export function useLiveOutbox({ gameId, userId, device, client, enabled }: {
     if (snapshot?.status !== 'success' || snapshot.fetchStatus !== 'idle') return
     if (isCurrentScorer(snapshot.data, gameId, userId, device)) return snapshot.data
   }, [client, device, gameId, path, userId])
-
-  function recoverLegacy() {
-    if (!mounted.current || accessDenied || !online || !enabled || queue.current.length || inFlight.current) return false
-    const items = recoverLegacyOutbox(gameId, userId, device, verifiedSnapshot())
-    if (!items) return false
-    queue.current = items
-    updateOutbox(items)
-    setLegacyCount(0)
-    return true
-  }
 
   // This timer is independent of queue edits: recording a play must not cancel a retry.
   useEffect(() => {
@@ -123,5 +112,5 @@ export function useLiveOutbox({ gameId, userId, device, client, enabled }: {
     void send()
   }, [outbox, online, accessDenied, enabled, retryAt, attempt, client, device, path, userId, verifiedSnapshot, setOutbox])
 
-  return { outbox, setOutbox, legacyCount, recoverLegacy, online, syncProblem: outbox.length ? syncProblem : '', inFlight, rejected, dismissRejected: () => setRejected([]) }
+  return { outbox, setOutbox, online, syncProblem: outbox.length ? syncProblem : '', inFlight, rejected, dismissRejected: () => setRejected([]) }
 }

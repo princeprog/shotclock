@@ -58,7 +58,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const timeoutControl = useRef<TimeoutControl>(null)
   const [preview, setPreview] = useState<TimeoutPreview | null>(null)
   const requested = useRef<string | null>(null)
-  const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | 'recover' | 'cancel' | null>(null)
+  const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | 'cancel' | null>(null)
   const [reviewedPeriod, setReviewedPeriod] = useState<number | null>(null)
   const [boxOpen, setBoxOpen] = useState(false)
   // Kept here so the finish checklist survives going back to scoring.
@@ -73,7 +73,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   useLiveUpdates(gameId,userId,saved?.status==='live')
   useWakeLock(saved?.status==='live')
   const isScorer = isCurrentScorer(saved, gameId, userId, device)
-  const { outbox, setOutbox, online, syncProblem, inFlight, legacyCount, recoverLegacy, rejected, dismissRejected } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
+  const { outbox, setOutbox, online, syncProblem, inFlight, rejected, dismissRejected } = useLiveOutbox({ gameId, userId, device, client, enabled: isScorer && live.isSuccess && !live.isFetching })
   const scored = saved ? withPending(saved, outbox) : null
   const clock = scored?.timing && preview?.version === scored.version ? preview : null
   const view = scored && clock && (clock.home || clock.away) ? {
@@ -116,11 +116,6 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     },
     onError: (error) => toast.error(error.message),
   })
-  async function confirmRecovery() {
-    setDialog(null)
-    const fresh = await live.refetch()
-    if (!fresh.isSuccess || !recoverLegacy()) toast.error('Couldn’t recover changes. Check scoring access and device storage, then try again.')
-  }
   function enqueue(item: OutboxItem) { setOutbox((current) => [...current, item]) }
   function requestTimeout(details: { action: 'requestTimeout'; seasonTeamId: string } | { action: 'withdrawTimeout'; timeoutId: string }) {
     if (!isScorer || !view?.timing || !view.scorer?.claimId) return
@@ -235,14 +230,6 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
       </AlertDescription>
     </Alert>}
 
-    {isScorer && legacyCount > 0 && <Alert>
-      <AlertTitle>Unassigned changes on this tablet</AlertTitle>
-      <AlertDescription>
-        <p>{legacyCount} unsent {legacyCount === 1 ? 'change was' : 'changes were'} saved before accounts were tracked. Only recover changes you recorded.</p>
-        <Button size="sm" variant="outline" disabled={!online || !live.isSuccess || direct.isPending || !!outbox.length} onClick={() => setDialog('recover')}>Recover changes</Button>
-      </AlertDescription>
-    </Alert>}
-
     {view.status === 'scheduled' && <GameSetup view={view} pending={direct.isPending} onStart={(format) => direct.mutate({ action: 'start', body: format })} />}
 
     {view.status === 'live' && !isScorer && <Alert><ClipboardListIcon /><AlertTitle>{view.scorer ? `${view.scorer.name ?? 'Someone'} is assigned to score this game` : 'No device is scoring this game'}</AlertTitle><AlertDescription><p>Take over to record plays here. The previous scorer will lose control.{outbox.length ? ` ${outbox.length} unsaved ${outbox.length === 1 ? 'change' : 'changes'} on this device will be sent after you take over.` : ''}</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" onClick={() => setDialog('claim')}>Take over scoring</Button>{outbox.length > 0 && <Button size="sm" variant="ghost" onClick={() => setOutbox([])}>Discard unsaved changes</Button>}</div></AlertDescription></Alert>}
@@ -301,7 +288,6 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
         {(dialog === 'period' || dialog === 'finish') && <PeriodReview view={view} pending={direct.isPending} blocked={reviewBlocked}
           ticks={ticks} onTick={(changes) => setTicks((current) => ({ ...current, ...changes }))}
           onCancel={() => setDialog(null)} onConfirm={confirmPeriod} />}
-        {dialog === 'recover' && <Confirm title="Recover these changes as yours?" body="The original account is unknown. Confirm only if you recorded these changes. They will sync to this game under your account." action="Recover and sync" pending={live.isFetching} onConfirm={() => void confirmRecovery()} onCancel={() => setDialog(null)} />}
         {dialog === 'cancel' && <Confirm destructive title="Cancel this game?" dismiss="Keep game" action="Cancel game" pending={direct.isPending}
           body={recordedPlays
             ? `This permanently deletes ${recordedPlays} recorded ${recordedPlays === 1 ? 'play' : 'plays'} and the player statistics for this game. The game goes back to scheduled, so you can start it again, reschedule it or record a forfeit.`
