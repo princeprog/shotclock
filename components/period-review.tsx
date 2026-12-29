@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { sideColor } from '@/components/scoring-workspace'
+import { sideColor } from '@/components/side-color'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'

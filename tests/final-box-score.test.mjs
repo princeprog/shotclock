@@ -22,7 +22,7 @@ runInNewContext(outputText, {
       PlayerTable: ({ team }) => team.players.map(player => player.name).join(' '),
       LineScore: () => 'Period totals',
     }
-    if (name === '@/components/scoring-workspace') return { sideColor: {} }
+    if (name === '@/components/side-color') return { sideColor: {} }
     if (name === '@/lib/season-overview') return { stageLabel: () => 'League game' }
     if (name.startsWith('@/components/ui/')) return new Proxy({}, { get: () => 'div' })
     if (name.startsWith('@/') || name.endsWith('.css')) return {}

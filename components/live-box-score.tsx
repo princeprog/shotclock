@@ -3,7 +3,7 @@
 import { useId, useState } from 'react'
 import { AwardIcon } from 'lucide-react'
 import { cn } from 'cn'
-import { sideColor, type Side } from '@/components/scoring-workspace'
+import { sideColor, type Side } from '@/components/side-color'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -56,25 +56,27 @@ export function LiveBoxScore({ view, open, onOpenChange }: { view: LiveState; op
 }
 
 // The score by period. Live, the current period's heading is bold; final, each period's winning score is.
-export function LineScore({ view, final = false, className }: { view: LiveState; final?: boolean; className?: string }) {
+// The live scoreboard already shows both totals, so it leaves that column out.
+export function LineScore({ view, final = false, total = true, className }: { view: LiveState; final?: boolean; total?: boolean; className?: string }) {
   const periodClass = (line: LiveState['periodScores'][number], side: Side) => {
     if (final) return line[side] > line[side === 'home' ? 'away' : 'home'] ? 'font-semibold' : 'text-muted-foreground'
     return line.period > view.period ? 'text-muted-foreground' : undefined
   }
-  return <div className={cn('shrink-0 overflow-x-auto rounded-lg border', className)}>
+  return <div role="region" aria-label="Score by period" tabIndex={0}
+    className={cn('shrink-0 overflow-x-auto rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_[data-slot=table-container]]:overflow-visible', className)}>
     <Table className="text-sm">
       <TableCaption className="sr-only">Score by period</TableCaption>
       <TableHeader className="bg-muted/50"><TableRow className="hover:bg-transparent">
         <TableHead scope="col" className="h-9 min-w-24 pl-4 text-xs font-semibold text-muted-foreground">Team</TableHead>
-        {view.periodScores.map((line) => <TableHead key={line.period} scope="col" className={cn('h-9 w-9 text-center text-xs tabular-nums sm:w-12', line.period === view.period && !final ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground')}>{periodLabel(line.period, view.format.periodCount)}</TableHead>)}
-        <TableHead scope="col" className="h-9 w-12 pr-4 text-center text-xs font-semibold text-foreground sm:w-14"><abbr title="Total" className="no-underline">T</abbr></TableHead>
+        {view.periodScores.map((line) => <TableHead key={line.period} scope="col" className={cn('h-9 w-9 text-center text-xs tabular-nums', total && 'sm:w-12', line.period === view.period && !final ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground')}>{periodLabel(line.period, view.format.periodCount)}</TableHead>)}
+        {total && <TableHead scope="col" className="h-9 w-12 pr-4 text-center text-xs font-semibold text-foreground sm:w-14"><abbr title="Total" className="no-underline">T</abbr></TableHead>}
       </TableRow></TableHeader>
       <TableBody>{sides.map((side) => <TableRow key={side} className="hover:bg-transparent">
         <TableHead scope="row" className="h-10 max-w-0 min-w-24 pl-4 font-medium text-foreground">
           <span className="flex min-w-0 items-center gap-2"><span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="truncate">{view[side].name}</span></span>
         </TableHead>
         {view.periodScores.map((line) => <TableCell key={line.period} className={cn('text-center tabular-nums', periodClass(line, side))}>{line.period > view.period ? '–' : line[side]}</TableCell>)}
-        <TableCell className="pr-4 text-center text-base font-bold tabular-nums">{view[side].score}</TableCell>
+        {total && <TableCell className="pr-4 text-center text-base font-bold tabular-nums">{view[side].score}</TableCell>}
       </TableRow>)}</TableBody>
     </Table>
   </div>

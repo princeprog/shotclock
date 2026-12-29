@@ -3,6 +3,8 @@
 import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ChevronRightIcon, TimerIcon, Undo2Icon } from 'lucide-react'
 import { cn } from 'cn'
+import { LineScore } from '@/components/live-box-score'
+import { sideColor, type Side } from '@/components/side-color'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -13,12 +15,8 @@ import { describePlay, FOUL_LIMIT, formatClock, fouledOut, periodLabel, type Liv
 import styles from './scorekeeper-console.module.css'
 
 export type PlayerSelection = { teamId: string; rosterId: string } | null
-export type Side = 'home' | 'away'
 export type PlayEntry = { kind: PlayKind; points?: number; teamId: string; rosterId?: string }
 
-// Shotclock orange marks the home side, slate the away side, in the scoreboard, the line score and the rosters.
-// The fallbacks keep the jersey badge readable if the console stylesheet has not loaded yet.
-export const sideColor: Record<Side, string> = { home: 'bg-(--home,#e67145)', away: 'bg-(--away,#64748b)' }
 // Points and fouls sit on every roster row. The rest are one tap away, behind the player's name.
 export const shots = [1, 2, 3] as const
 export const otherPlays = [['rebound', 'Rebound'], ['assist', 'Assist'], ['steal', 'Steal'], ['block', 'Block'], ['turnover', 'Turnover']] as const
@@ -52,23 +50,11 @@ function TeamScore({ team, side, threshold }: { team: LiveTeam; side: Side; thre
   </div>
 }
 
-// Compact period totals leave the working area available for statistics.
-function LineScore({ view }: { view: LiveState }) {
-  const lines = view.periodScores
-  return <div role="region" aria-label="Score by period" tabIndex={0} className="max-w-full overflow-x-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
-    <table className="w-full text-center text-xs tabular-nums">
-      <caption className="sr-only">Score by period</caption>
-      <thead><tr><th scope="col" className="p-2 text-left font-medium text-muted-foreground">Team</th>{lines.map((line) => <th key={line.period} scope="col" className={cn('min-w-9 p-2 font-medium', line.period === view.period ? 'bg-muted text-foreground' : 'text-muted-foreground')}>{periodLabel(line.period, view.format.periodCount)}</th>)}</tr></thead>
-      <tbody>{(['home', 'away'] as const).map((side) => <tr key={side}><th scope="row" className="max-w-24 truncate p-2 text-left font-medium" title={view[side].name}>{view[side].name}</th>{lines.map((line) => <td key={line.period} className={cn('p-2', line.period === view.period && 'bg-muted font-semibold')}>{line.period <= view.period ? line[side] : '–'}</td>)}</tr>)}</tbody>
-    </table>
-  </div>
-}
-
 export function GameFlowBoard({ view, children }: { view: LiveState; children?: ReactNode }) {
   return <Card className="gap-0 rounded-xl border py-0 shadow-xs ring-0">
     <div className="grid grid-cols-2 items-center gap-x-6 gap-y-4 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,20rem)_minmax(0,1fr)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,26rem)_minmax(0,1fr)] lg:gap-x-10 lg:px-8">
       <TeamScore team={view.home} side="home" threshold={view.format.bonusFouls} />
-      <div className="col-span-2 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LineScore view={view} /></div>
+      <div className="col-span-2 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LineScore view={view} total={false} /></div>
       <div className="col-start-2 row-start-1 sm:col-start-3"><TeamScore team={view.away} side="away" threshold={view.format.bonusFouls} /></div>
     </div>
     {children}

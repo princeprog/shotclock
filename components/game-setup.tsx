@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import { CheckIcon, ChevronDownIcon, MinusIcon, PlayIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react'
 import { cn } from 'cn'
-import { sideColor, type Side } from '@/components/scoring-workspace'
+import { sideColor, type Side } from '@/components/side-color'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'

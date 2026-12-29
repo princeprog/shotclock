@@ -1,7 +1,7 @@
 import { AwardIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { LineScore, PlayerTable } from '@/components/live-box-score'
-import { sideColor, type Side } from '@/components/scoring-workspace'
+import { sideColor, type Side } from '@/components/side-color'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatGameDateTime } from '@/lib/league-time'
