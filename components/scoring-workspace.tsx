@@ -34,21 +34,22 @@ export function deskClock(ms: number) {
 
 function TeamScore({ team, side, threshold }: { team: LiveTeam; side: Side; threshold: number }) {
   const away = side === 'away'
-  return <div className={cn('flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4', away ? 'items-end text-right lg:flex-row-reverse' : 'items-start')}>
-    <div className="min-w-0">
-      <div className={cn('flex items-start gap-2.5', away && 'flex-row-reverse')}>
-        <span title={`Team fouls · opponent bonus at ${threshold}`} className={cn('inline-flex min-w-10 shrink-0 flex-col items-center rounded-md border px-2 py-1', team.teamFouls >= threshold ? 'border-warning/40 bg-warning-wash text-warning-ink' : 'border-border/70 bg-muted/40 text-muted-foreground')}>
-          <span className="sr-only">{team.name}: {team.teamFouls} team fouls{team.teamFouls >= threshold ? ', opponent in bonus' : ''}</span>
-          <span aria-hidden="true" className="text-[9px] leading-3 font-semibold tracking-wider">TF</span>
-          <strong aria-hidden="true" className={cn('text-base leading-5 font-semibold tabular-nums', team.teamFouls < threshold && 'text-foreground')}>{team.teamFouls}</strong>
-        </span>
-        <h2 className={cn('flex min-w-0 items-center gap-2 pt-1 text-xl leading-tight font-semibold tracking-tight lg:text-2xl', away && 'flex-row-reverse')}>
-          <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="min-w-0 break-words [overflow-wrap:anywhere]">{team.name}</span>
-        </h2>
-      </div>
+  // The name has its own line, so a long one never squeezes the score or the fouls.
+  return <div className={cn('flex min-w-0 flex-col gap-3', away ? 'items-end text-right' : 'items-start')}>
+    <div className="max-w-full min-w-0">
+      <h2 className={cn('flex min-w-0 items-center gap-2 text-xl leading-tight font-semibold tracking-tight max-[374px]:text-base lg:text-2xl', away && 'flex-row-reverse')}>
+        <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', sideColor[side])} /><span className="min-w-0 wrap-anywhere">{team.name}</span>
+      </h2>
       <p className="mt-1 text-sm text-muted-foreground">{away ? 'Away' : 'Home'}{team.inBonus && <span className="ml-2 font-medium text-success-ink">In bonus</span>}</p>
     </div>
-    <strong aria-live="polite" className="shrink-0 text-5xl leading-none font-bold tracking-tight tabular-nums lg:text-6xl">{team.score}</strong>
+    <div className={cn('flex items-center gap-2 sm:gap-4', away && 'flex-row-reverse')}>
+      <strong aria-live="polite" className="text-5xl leading-none font-bold tracking-tight tabular-nums max-[374px]:text-4xl lg:text-6xl">{team.score}</strong>
+      <span title={`Team fouls · opponent bonus at ${threshold}`} className={cn('inline-flex min-w-12 shrink-0 flex-col items-center rounded-lg border px-2 py-1.5 lg:min-w-16 lg:py-2', team.teamFouls >= threshold ? 'border-warning/40 bg-warning-wash text-warning-ink' : 'border-border/70 bg-muted/40 text-muted-foreground')}>
+        <span className="sr-only">{team.name}: {team.teamFouls} team fouls{team.teamFouls >= threshold ? ', opponent in bonus' : ''}</span>
+        <span aria-hidden="true" className="text-xs leading-none font-semibold tracking-wider">TF</span>
+        <strong aria-hidden="true" className={cn('mt-1 text-2xl leading-none font-bold tabular-nums lg:text-4xl', team.teamFouls < threshold && 'text-foreground')}>{team.teamFouls}</strong>
+      </span>
+    </div>
   </div>
 }
 
