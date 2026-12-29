@@ -18,7 +18,8 @@ export function PeriodReview({ view, pending, blocked, ticks, onTick, onCancel, 
       <DialogTitle>{transition.action === 'finish' ? 'Review the final score' : `End ${transition.current.toLowerCase()}?`}</DialogTitle>
       <DialogDescription>Check both teams before continuing. To correct a play, return to scoring.</DialogDescription>
     </DialogHeader>
-    <div className="grid min-h-0 gap-5 overflow-y-auto">
+    {/* Rows keep their full height. Otherwise a long checklist squeezes the score table away. */}
+    <div className="grid min-h-0 auto-rows-max gap-5 overflow-y-auto">
     <div className="overflow-hidden rounded-lg border">
       <table className="w-full text-sm tabular-nums">
         <caption className="sr-only">{transition.current} review</caption>

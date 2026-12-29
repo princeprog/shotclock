@@ -124,6 +124,7 @@ test('finishing asks once who else played and survives going back', async (t) =>
   assert.equal(await button(page, 'Back to scoring').evaluate((node) => node === document.activeElement), true)
   assert.equal(await button(page, 'Confirm final score').isEnabled(), true)
   await checkLayout(page, 'finish')
+  assert.ok((await dialog.getByRole('table').boundingBox()).height > 100, 'the final score is in view above the checklist')
   await dialog.getByText('Ben Lim').first().click()
   await button(page, 'Select all for Away').click()
   await dialog.getByRole('checkbox', { name: /Chris Tan/ }).last().uncheck()
