@@ -473,6 +473,22 @@ export function ClockPanel({ game, user, device, compact, links, banner, timeout
       </Button>
     </>
   );
+  const withdraw = pending && onWithdraw && (
+    <Button type="button" variant="outline" className={compactAction} onClick={onWithdraw}>Withdraw request</Button>
+  );
+  // A scorer who doesn't run the clocks sees none of them, only a timeout they are part of or a clock problem to settle.
+  if (compact && !c.owns)
+    return timeout || pending || c.warning || c.blocked ? (
+      <section
+        aria-label="Timeout"
+        className="flex flex-wrap items-center justify-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm font-medium"
+      >
+        {timeoutName}
+        {timeout && <strong role="timer" aria-label="Timeout clock" className="tabular-nums">{!charged && "Timeout "}{clockText(current.timeout!)}</strong>}
+        {withdraw}
+        {alerts}
+      </section>
+    ) : null;
   if (compact)
     return (
       <section
@@ -544,7 +560,7 @@ export function ClockPanel({ game, user, device, compact, links, banner, timeout
           <div className="flex w-full flex-wrap items-center justify-center gap-2 border-t pt-2 text-sm font-medium">
             {timeoutName}
             {decision}
-            {pending && onWithdraw && <Button type="button" variant="outline" className={compactAction} onClick={onWithdraw}>Withdraw request</Button>}
+            {withdraw}
             {timeout && active && !pending && <>
               <Button type="button" variant="outline" className={compactAction} onClick={() => send(state.timeout?.since == null ? "resumeTimeout" : "holdTimeout")}>
                 {state.timeout?.since == null ? "Resume timeout" : "Pause timeout"}

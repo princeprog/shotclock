@@ -140,6 +140,24 @@ test('finishing asks once who else played and survives going back', async (t) =>
   await checkLayout(page, 'final')
 })
 
+test('the clocks show only on the device that runs them', async (t) => {
+  const scorer = await fixture(t, 'split')
+  scorer.game.timing.operatorOffline = true
+  await scorer.page.goto(origin)
+  await button(scorer.page, 'Request timeout for Home').waitFor()
+  await checkLayout(scorer.page, 'clock-elsewhere')
+  assert.equal(await scorer.page.getByText(/Operator offline|Clock control|PAUSED/i).count(), 0)
+  await button(scorer.page, 'Request timeout for Home').click()
+  await scorer.page.getByText('Home requested a timeout').waitFor()
+  await checkLayout(scorer.page, 'clock-elsewhere-request')
+  await button(scorer.page, 'Withdraw request').click()
+  await scorer.page.getByText('Home requested a timeout').waitFor({ state: 'hidden' })
+
+  const solo = await fixture(t, 'solo')
+  await solo.page.goto(origin)
+  await solo.page.getByRole('region', { name: 'Live clocks' }).getByRole('button', { name: 'Start' }).waitFor()
+})
+
 test('the setup screen starts with the league format in one step', async (t) => {
   const { page, calls } = await fixture(t, 'stats', { status: 'scheduled', live: false, period: 1, scorer: null, timingAvailable: true })
   await page.goto(origin)

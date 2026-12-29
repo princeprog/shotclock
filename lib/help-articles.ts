@@ -257,7 +257,7 @@ export const helpArticles: HelpArticle[] = [
               '**Owner**: everything, including staff, publishing and permanent deletion.',
               '**Organization admin**: manages leagues, schedules, results and officials, and can score games.',
               '**Scorekeeper**: starts, scores, corrects and finishes games, and can run the clocks and venue displays.',
-              '**Statistician**: starts, scores, corrects and finishes games, with read-only clocks.',
+              '**Statistician**: starts, scores, corrects and finishes games, but doesn’t run the clocks.',
               '**Timekeeper**: runs the game and shot clocks, timeouts, possession and the buzzer, without player statistics.',
             ],
           },
@@ -356,6 +356,7 @@ export const helpArticles: HelpArticle[] = [
         title: 'Timeouts',
         blocks: [
           { type: 'p', text: 'Use the team’s **Timeout** button. When you also run the clock on this device, it starts the countdown and charges the team together. With a separate timekeeper, it sends a request that the timekeeper confirms or declines. A pending request doesn’t use a timeout.' },
+          { type: 'p', text: 'The clocks show on this screen only when this device runs them. To run them, open **Scorekeeping**, find the game and select **Clock control**.' },
         ],
       },
       {
