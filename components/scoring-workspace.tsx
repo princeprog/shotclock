@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { describePlay, FOUL_LIMIT, formatClock, fouledOut, periodLabel, type LivePlay, type LivePlayer, type LiveState, type LiveTeam, type PlayKind } from '@/lib/live-scoring'
+import { COURT_SIZE, type Lineup } from '@/lib/on-court'
 import styles from './scorekeeper-console.module.css'
 
 export type PlayerSelection = { teamId: string; rosterId: string } | null
@@ -23,6 +24,7 @@ export const otherPlays = [['rebound', 'Rebound'], ['assist', 'Assist'], ['steal
 const totals = [['points', 'PTS', 'Points'], ['rebounds', 'REB', 'Rebounds'], ['assists', 'AST', 'Assists'], ['steals', 'STL', 'Steals'], ['blocks', 'BLK', 'Blocks'], ['turnovers', 'TO', 'Turnovers'], ['fouls', 'PF', 'Personal fouls']] as const
 // Shorter rosters are quicker to scan than to search.
 const SEARCH_FROM = 16
+const listHeading = 'px-4 pt-3 pb-1 select-none text-xs font-semibold text-muted-foreground tabular-nums'
 const panelClass = 'min-w-0 gap-0 rounded-xl border py-0 shadow-xs ring-0 [--card-spacing:1rem] lg:[--card-spacing:1.25rem]'
 
 export function deskClock(ms: number) {
@@ -84,12 +86,13 @@ export function LastPlayBar({ view, canUndo, freshPlayId, onUndo, onShowPlays }:
   </section>
 }
 
-function PlayerRow({ player, teamId, disabled, readOnly, fresh, onPlay, onOpen }: {
-  player: LivePlayer; teamId: string; disabled: boolean; readOnly: boolean; fresh: boolean; onPlay: (play: PlayEntry) => void; onOpen: () => void
-}) {
+const nameAndNumber = (player: LivePlayer) => player.jersey === null ? player.name : `${player.name}, number ${player.jersey}`
+// The player's button in the on-court list, so focus can follow them there.
+const courtId = (rosterId: string | null) => `on-court-${rosterId}`
+
+function PlayerSummary({ player }: { player: LivePlayer }) {
   const out = fouledOut(player)
-  const who = player.jersey === null ? player.name : `${player.name}, number ${player.jersey}`
-  const details = <>
+  return <>
     <span className={styles.jersey}><span className="sr-only">{player.jersey === null ? 'No number' : 'Number '}</span>{player.jersey ?? <span aria-hidden="true">–</span>}</span>
     <span className="min-w-0 flex-1">
       <span className="block leading-tight font-medium wrap-anywhere">{player.name}</span>
@@ -100,10 +103,16 @@ function PlayerRow({ player, teamId, disabled, readOnly, fresh, onPlay, onOpen }
       </span>
     </span>
   </>
-  if (readOnly) return <li className={styles.player}><div className="flex min-h-11 min-w-0 items-center gap-3 px-2 text-left">{details}</div></li>
+}
+
+function PlayerRow({ player, teamId, disabled, fresh, onPlay, onOpen }: {
+  player: LivePlayer; teamId: string; disabled: boolean; fresh: boolean; onPlay: (play: PlayEntry) => void; onOpen: () => void
+}) {
+  const out = fouledOut(player)
+  const who = nameAndNumber(player)
   return <li className={cn(styles.player, fresh && styles.fresh)}>
-    <Button variant="ghost" aria-haspopup="dialog" disabled={disabled} onClick={onOpen} className="h-auto min-h-11 w-full min-w-0 justify-start gap-3 px-2 py-1.5 text-left text-base whitespace-normal">
-      {details}<ChevronRightIcon aria-hidden="true" className="text-muted-foreground" />
+    <Button id={courtId(player.rosterId)} variant="ghost" aria-haspopup="dialog" disabled={disabled} onClick={onOpen} className="h-auto min-h-11 w-full min-w-0 justify-start gap-3 px-2 py-1.5 text-left text-base whitespace-normal">
+      <PlayerSummary player={player} /><ChevronRightIcon aria-hidden="true" className="text-muted-foreground" />
     </Button>
     <div role="group" aria-label={`Record a play for ${who}`} className={styles.plays}>
       {shots.map((points) => <Button key={points} variant="secondary" disabled={disabled || out} aria-label={`+${points} for ${who}`}
@@ -114,17 +123,19 @@ function PlayerRow({ player, teamId, disabled, readOnly, fresh, onPlay, onOpen }
   </li>
 }
 
-function RosterPanel({ team, side, disabled, readOnly, freshRosterId, onPlay, onOpen, onTimeout, timeoutLabel = 'Timeout', timeoutDisabled }: {
+function RosterPanel({ team, side, lineup, disabled, readOnly, freshRosterId, onPlay, onOpen, onSubIn, onTimeout, timeoutLabel = 'Timeout', timeoutDisabled }: {
   timeoutLabel?: string; timeoutDisabled?: boolean
-  team: LiveTeam; side: Side; disabled: boolean; readOnly: boolean; freshRosterId: string | null
-  onPlay: (play: PlayEntry) => void; onOpen: (player: PlayerSelection) => void; onTimeout?: (teamId: string) => void
+  team: LiveTeam; side: Side; lineup: Lineup; disabled: boolean; readOnly: boolean; freshRosterId: string | null
+  onPlay: (play: PlayEntry) => void; onOpen: (player: PlayerSelection) => void; onSubIn: (player: LivePlayer) => void; onTimeout?: (teamId: string) => void
 }) {
   const [query, setQuery] = useState('')
   const searchId = useId()
   const teamId = team.seasonTeamId
-  const searchable = team.players.length >= SEARCH_FROM
+  const searchable = !readOnly && team.players.length >= SEARCH_FROM
   const needle = searchable ? query.trim().replace(/^#/, '').toLocaleLowerCase() : ''
-  const players = team.players.filter((player) => !needle || player.name.toLocaleLowerCase().includes(needle) || String(player.jersey ?? '') === needle)
+  const court = team.players.filter((player) => lineup[player.rosterId])
+  const bench = team.players.filter((player) => !lineup[player.rosterId])
+  const found = bench.filter((player) => !needle || player.name.toLocaleLowerCase().includes(needle) || String(player.jersey ?? '') === needle)
   return <Card className={cn(panelClass, styles.roster)} data-side={side}>
     <CardHeader className="border-b py-3 [.border-b]:pb-3">
       <CardTitle><h3 className="flex items-center gap-2 text-lg leading-tight font-semibold"><span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', sideColor[side])} />{team.name}</h3></CardTitle>
@@ -133,14 +144,44 @@ function RosterPanel({ team, side, disabled, readOnly, freshRosterId, onPlay, on
         <Button type="button" variant="outline" className="min-h-11" disabled={disabled || timeoutDisabled} aria-label={`${timeoutLabel} for ${team.name}`} onClick={() => onTimeout(teamId)}><TimerIcon data-icon="inline-start" />{timeoutLabel}</Button>
       </CardAction>}
     </CardHeader>
-    {searchable && <search className="border-b px-4 py-3"><Field className="gap-1.5"><FieldLabel htmlFor={searchId} className="sr-only">Search {team.name} roster</FieldLabel>
+    {!team.players.length || !teamId ? <p className="px-4 py-8 text-center text-muted-foreground">No players on this roster.</p>
+    : readOnly ? <ul aria-label={`${team.name} players`} className="divide-y">{team.players.map((player) => <li key={player.rosterId} className="flex min-h-14 items-center gap-3 px-4 py-1.5"><PlayerSummary player={player} /></li>)}</ul>
+    : <>
+    <h4 className={listHeading}>On court ({court.length})</h4>
+    {court.length ? <ul aria-label={`${team.name} on court`} className="divide-y">{court.map((player) => <PlayerRow key={player.rosterId} player={player} teamId={teamId}
+      disabled={disabled} fresh={player.rosterId === freshRosterId} onPlay={onPlay} onOpen={() => onOpen({ teamId, rosterId: player.rosterId })} />)}</ul>
+      : <p className="px-4 py-4 text-muted-foreground">Tap Sub in for the players on the court.</p>}
+    {bench.length > 0 && <h4 className={cn(listHeading, 'border-t')}>Bench ({bench.length})</h4>}
+    {searchable && <search className="border-b px-4 py-3"><Field className="gap-1.5"><FieldLabel htmlFor={searchId} className="sr-only">Search {team.name} bench</FieldLabel>
       <Input id={searchId} name={`roster-${side}`} type="search" placeholder="Find player or jersey…" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
         className="min-h-12" value={query} onChange={(event) => setQuery(event.target.value)} />
     </Field></search>}
-    {players.length && teamId ? <ul aria-label={`${team.name} players`} className="divide-y">{players.map((player) => <PlayerRow key={player.rosterId} player={player} teamId={teamId}
-      disabled={disabled} readOnly={readOnly} fresh={player.rosterId === freshRosterId} onPlay={onPlay} onOpen={() => onOpen({ teamId, rosterId: player.rosterId })} />)}</ul>
-      : <p className="px-4 py-8 text-center text-muted-foreground">{team.players.length ? 'No players match your search.' : 'No players on this roster.'}</p>}
+    {found.length > 0 ? <ul aria-label={`${team.name} bench`} className="divide-y">{found.map((player) => <li key={player.rosterId} className="flex min-h-14 items-center gap-3 px-4 py-1.5">
+      <PlayerSummary player={player} />
+      {!fouledOut(player) && <Button variant="outline" className="h-11 shrink-0" disabled={disabled} aria-label={`Sub in ${nameAndNumber(player)}`} onClick={() => onSubIn(player)}>Sub in</Button>}
+    </li>)}</ul> : bench.length > 0 && <p className="px-4 py-6 text-center text-muted-foreground">No bench players match your search.</p>}
+    </>}
   </Card>
+}
+
+// With five already on the court, a substitute replaces one of them.
+function SubstituteDialog({ incoming, court, disabled, onChoose, onClose, finalFocus }: {
+  incoming: LivePlayer | null; court: LivePlayer[]; disabled: boolean; onChoose: (outId: string) => void; onClose: () => void; finalFocus: () => HTMLElement | true
+}) {
+  return <Dialog open={!!incoming} onOpenChange={(open) => { if (!open) onClose() }}>
+    <DialogContent finalFocus={finalFocus} className="flex max-h-[92dvh] flex-col gap-4 overflow-y-auto p-5">
+      {incoming && <>
+        <DialogHeader className="pr-8">
+          <DialogTitle className="text-lg leading-tight font-semibold wrap-anywhere">Who comes out for {incoming.name}?</DialogTitle>
+          <DialogDescription>Tap the player going to the bench.</DialogDescription>
+        </DialogHeader>
+        <div className={cn('grid gap-2', styles.statPad)}>
+          {court.map((player) => <Button key={player.rosterId} variant="outline" disabled={disabled} aria-label={`${nameAndNumber(player)} comes out`}
+            className="h-auto min-h-14 justify-start gap-3 px-3 py-1.5 text-left text-base whitespace-normal" onClick={() => onChoose(player.rosterId)}><PlayerSummary player={player} /></Button>)}
+        </div>
+      </>}
+    </DialogContent>
+  </Dialog>
 }
 
 // A player's totals and the plays that aren't on their row. Recording one closes it, ready for the next player.
@@ -174,6 +215,8 @@ function PlayerDialog({ view, selected, disabled, onPlay, onClose }: {
   </Dialog>
 }
 
+const now = () => performance.now()
+
 // Phones show one team at a time; anything wider fits both rosters.
 const phoneQuery = '(max-width: 767px)'
 const subscribePhone = (callback: () => void) => {
@@ -183,19 +226,40 @@ const subscribePhone = (callback: () => void) => {
 }
 const phoneSnapshot = () => window.matchMedia(phoneQuery).matches
 
-export function ScoringWorkspace({ view, selected, disabled, readOnly, freshPlayId, onSelect, onPlay, onTimeout, timeoutLabel, timeoutDisabled }: {
+export function ScoringWorkspace({ view, lineup, selected, disabled, readOnly, freshPlayId, onSelect, onPlay, onSubstitute, onTimeout, timeoutLabel, timeoutDisabled }: {
   timeoutLabel?: string; timeoutDisabled?: boolean
-  view: LiveState; selected: PlayerSelection; disabled: boolean; readOnly: boolean; freshPlayId: string | null
-  onSelect: (value: PlayerSelection) => void; onPlay: (play: PlayEntry) => void; onTimeout?: (teamId: string) => void
+  view: LiveState; lineup: Lineup; selected: PlayerSelection; disabled: boolean; readOnly: boolean; freshPlayId: string | null
+  onSelect: (value: PlayerSelection) => void; onPlay: (play: PlayEntry) => void; onSubstitute: (inId: string, outId?: string) => void; onTimeout?: (teamId: string) => void
 }) {
   const phone = useSyncExternalStore(subscribePhone, phoneSnapshot, () => false)
   const [phoneSide, setPhoneSide] = useState<Side>('home')
-  // A double tap in the dialog must not land its second tap on the roster row behind it.
-  const dialogTap = useRef(-Infinity)
+  // After a dialog closes or a player moves, the second tap of a double tap must not land on whoever is now under it.
+  const lastMove = useRef(-Infinity)
+  const settled = () => now() - lastMove.current > 350
+  const [incoming, setIncoming] = useState<{ side: Side; rosterId: string } | null>(null)
+  const subbedIn = useRef<string | null>(null)
+  const incomingPlayer = incoming && !readOnly ? view[incoming.side].players.find((player) => player.rosterId === incoming.rosterId) ?? null : null
+  const court = (side: Side) => view[side].players.filter((player) => lineup[player.rosterId])
+  function subIn(side: Side, rosterId: string) {
+    if (!settled()) return
+    lastMove.current = now()
+    subbedIn.current = null
+    if (court(side).length >= COURT_SIZE) return setIncoming({ side, rosterId })
+    onSubstitute(rosterId)
+    // The button they tapped is gone, so focus follows the player onto the court.
+    requestAnimationFrame(() => document.getElementById(courtId(rosterId))?.focus({ preventScroll: true }))
+  }
+  function takeOut(outId: string) {
+    if (!incoming || !settled()) return
+    lastMove.current = now()
+    subbedIn.current = incoming.rosterId
+    onSubstitute(incoming.rosterId, outId)
+    setIncoming(null)
+  }
   const latest = view.plays[0]
   const freshRosterId = latest && !latest.voided && latest.id === freshPlayId ? latest.rosterId : null
-  const roster = (side: Side) => <RosterPanel team={view[side]} side={side} disabled={disabled} readOnly={readOnly} freshRosterId={freshRosterId} onOpen={onSelect}
-    onPlay={(play) => { if (performance.now() - dialogTap.current > 350) onPlay(play) }} onTimeout={onTimeout} timeoutLabel={timeoutLabel} timeoutDisabled={timeoutDisabled} />
+  const roster = (side: Side) => <RosterPanel team={view[side]} side={side} lineup={lineup} disabled={disabled} readOnly={readOnly} freshRosterId={freshRosterId}
+    onOpen={(player) => { if (settled()) onSelect(player) }} onSubIn={(player) => subIn(side, player.rosterId)} onPlay={(play) => { if (settled()) onPlay(play) }} onTimeout={onTimeout} timeoutLabel={timeoutLabel} timeoutDisabled={timeoutDisabled} />
   return <>
     {phone ? <Tabs value={phoneSide} onValueChange={(value) => { if (value === 'home' || value === 'away') setPhoneSide(value) }} className="gap-3">
       <TabsList aria-label="Team roster" className={cn('grid w-full grid-cols-2 group-data-horizontal/tabs:h-auto', styles.teamTabs)}>
@@ -204,6 +268,8 @@ export function ScoringWorkspace({ view, selected, disabled, readOnly, freshPlay
       {(['home', 'away'] as const).map((side) => <TabsContent key={side} value={side} keepMounted className="data-[hidden]:hidden">{roster(side)}</TabsContent>)}
     </Tabs> : <div className="grid grid-cols-2 items-start gap-4 lg:gap-5">{roster('home')}{roster('away')}</div>}
     <PlayerDialog view={view} selected={readOnly ? null : selected} disabled={disabled} onClose={() => onSelect(null)}
-      onPlay={(play) => { dialogTap.current = performance.now(); onPlay(play); onSelect(null) }} />
+      onPlay={(play) => { lastMove.current = now(); onPlay(play); onSelect(null) }} />
+    <SubstituteDialog incoming={incomingPlayer} court={incoming ? court(incoming.side) : []} disabled={disabled} onChoose={takeOut} onClose={() => setIncoming(null)}
+      finalFocus={() => document.getElementById(courtId(subbedIn.current)) ?? true} />
   </>
 }

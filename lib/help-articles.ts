@@ -300,7 +300,7 @@ export const helpArticles: HelpArticle[] = [
     summary: 'Start a game, record plays, handle timeouts and periods, and finish with the final score.',
     category: 'gameday',
     audience: ['scorekeeper', 'organizer'],
-    keywords: ['score', 'scorekeeper', 'statistician', 'live', 'console', 'plays', 'foul', 'timeout', 'period', 'quarter', 'overtime', 'finish', 'undo', 'correction', 'played', 'dnp', 'take over', 'offline'],
+    keywords: ['score', 'scorekeeper', 'statistician', 'live', 'console', 'plays', 'foul', 'timeout', 'period', 'quarter', 'overtime', 'finish', 'undo', 'correction', 'played', 'dnp', 'substitution', 'sub in', 'bench', 'lineup', 'starting five', 'take over', 'offline'],
     sections: [
       {
         id: 'quick',
@@ -309,6 +309,7 @@ export const helpArticles: HelpArticle[] = [
           {
             type: 'list',
             items: [
+              'Tap **Sub in** for the five players on the court. Only they can be given stats.',
               'Tap **+1**, **+2**, **+3** or **Foul** on the player’s row.',
               'For a rebound, assist, steal, block or turnover, tap the player’s name first.',
               'Each team has its own **Timeout** button.',
@@ -340,15 +341,24 @@ export const helpArticles: HelpArticle[] = [
         id: 'plays',
         title: 'Record plays',
         blocks: [
-          { type: 'p', text: 'Each player’s row has **+1**, **+2**, **+3** and **Foul**. One tap records the play. Tap the player’s name to see their totals and record a rebound, assist, steal, block or turnover. On a phone, switch teams with the tabs above the players.' },
+          { type: 'p', text: 'Each player on the court has **+1**, **+2**, **+3** and **Foul**. One tap records the play. Tap the player’s name to see their totals and record a rebound, assist, steal, block or turnover. On a phone, switch teams with the tabs above the players.' },
           { type: 'p', text: 'A player with five personal fouls has fouled out, and their play buttons are disabled. Undoing one of those fouls makes them available again.' },
+        ],
+      },
+      {
+        id: 'substitutions',
+        title: 'Starting five and substitutions',
+        blocks: [
+          { type: 'p', text: 'Everyone starts on the **Bench**. Tap **Sub in** for each player who starts, up to five per team. During the game, tap **Sub in** on the player coming on, then tap who comes out. It works offline.' },
+          { type: 'p', text: 'Players on the bench can’t be given stats. If you missed a substitution, make it first, then record the play. To give a play to someone who has already come out, record it on a player on the court and change the player in **All plays**.' },
+          { type: 'tip', text: 'The lineup is kept on the scoring device. After taking over on another device, choose the players on the court again.' },
         ],
       },
       {
         id: 'participation',
         title: 'Who played',
         blocks: [
-          { type: 'p', text: 'Anyone with a recorded play counts as having played. When you finish the game, tick anyone else who was on the court. They get a game played with no statistics. Everyone left unticked is listed as **Did not play**.' },
+          { type: 'p', text: 'Anyone with a recorded play counts as having played. When you finish the game, anyone else who was on the court is already ticked. Check the list and change it if needed. They get a game played with no statistics. Everyone left unticked is listed as **Did not play**.' },
         ],
       },
       {
@@ -385,7 +395,7 @@ export const helpArticles: HelpArticle[] = [
         id: 'finish',
         title: 'Finish the game',
         blocks: [
-          { type: 'p', text: 'After the last period, select **Finish game**. Check the totals, tick anyone else who played and confirm. The final score updates standings and statistics, and the best player is named from the winning team.' },
+          { type: 'p', text: 'After the last period, select **Finish game**. Check the totals and who played, then confirm. The final score updates standings and statistics, and the best player is named from the winning team.' },
           { type: 'p', text: 'To change a finished game, an owner or admin selects **Reopen live scoring** on the Games page.' },
         ],
       },

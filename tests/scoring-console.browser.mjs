@@ -125,19 +125,71 @@ test('finishing asks once who else played and survives going back', async (t) =>
   assert.equal(await button(page, 'Confirm final score').isEnabled(), true)
   await checkLayout(page, 'finish')
   assert.ok((await dialog.getByRole('table').boundingBox()).height > 100, 'the final score is in view above the checklist')
-  await dialog.getByText('Ben Lim').first().click()
+  assert.equal(await dialog.getByRole('checkbox', { checked: true }).count(), 9)
+  await dialog.getByText('Eli Go').first().click()
   await button(page, 'Select all for Away').click()
   await dialog.getByRole('checkbox', { name: /Chris Tan/ }).last().uncheck()
   await button(page, 'Back to scoring').click()
   await button(page, 'Finish game').click()
-  assert.equal(await dialog.getByRole('checkbox', { checked: true }).count(), 15)
+  assert.equal(await dialog.getByRole('checkbox', { checked: true }).count(), 19)
   await button(page, 'Confirm final score').click()
   await page.getByText('Final score saved.').waitFor()
   const { body } = calls.find(({ path }) => path === '/finish')
   assert.equal(body.period, 4)
-  assert.deepEqual(body.played, ['Home1', ...game.away.players.filter((player) => player.name !== 'Chris Tan').map((player) => player.rosterId)])
+  assert.deepEqual(body.played, ['Home1', 'Home2', 'Home3', 'Home4', 'Home5', ...game.away.players.filter((player) => player.name !== 'Chris Tan').map((player) => player.rosterId)])
   await page.getByText('Did not play').first().waitFor()
   await checkLayout(page, 'final')
+})
+
+test('only players on the court can be given stats', async (t) => {
+  const { page, game, calls } = await fixture(t, 'stats', { players: 8, starters: 0 })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(origin)
+  await page.getByText('Tap Sub in for the players on the court.').first().waitFor()
+  assert.equal(await button(page, /^(\+\d|Foul on)/).count(), 0)
+  await checkLayout(page, 'court-empty')
+  const sub = (name) => button(page, 'Sub in ' + name).first()
+  const onCourt = () => page.getByRole('list', { name: 'Home on court' }).getByRole('listitem').count()
+  // A double tap moves only the player who was tapped.
+  await sub('Alex Cruz, number 5').dblclick()
+  await button(page, '+2 for Alex Cruz, number 5').waitFor()
+  assert.equal(await onCourt(), 1)
+  assert.ok(await button(page, /Alex Cruz.*pts/).evaluate((node) => node === document.activeElement), 'focus follows the player')
+  for (const name of ['Ben Lim, number 6', 'Chris Tan, number 7', 'Christopher Montenegro-Villanueva, number 8', 'Dan Uy, number 9']) {
+    await page.waitForTimeout(360)
+    await sub(name).click()
+  }
+  await page.getByText('On court (5)').waitFor()
+  await page.context().setOffline(true)
+  await page.waitForTimeout(360)
+  await sub('Eli Go, number 10').click()
+  const dialog = page.getByRole('dialog', { name: 'Who comes out for Eli Go?' })
+  await dialog.waitFor()
+  await checkLayout(page, 'court-swap', false)
+  await page.waitForTimeout(360)
+  await dialog.getByRole('button', { name: 'Ben Lim, number 6 comes out' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  // Focus follows the substitute once the dialog has closed.
+  await page.waitForFunction(() => document.activeElement?.textContent.includes('Eli Go'))
+  assert.equal(await onCourt(), 5)
+  await sub('Ben Lim, number 6').waitFor()
+  assert.equal(await button(page, '+2 for Ben Lim, number 6').count(), 0)
+  await page.waitForTimeout(360)
+  await button(page, '+2 for Eli Go, number 10').click()
+  await page.context().setOffline(false)
+  await saved(page)
+  assert.equal(game.home.players[5].points, 2)
+  await checkLayout(page, 'court')
+  await page.reload()
+  await page.getByText('On court (5)').waitFor()
+  await sub('Ben Lim, number 6').waitFor()
+  await button(page, 'Finish game').click()
+  const review = page.getByRole('dialog')
+  // Everyone who was on the court is ticked, including the player who came off.
+  assert.equal(await review.getByRole('checkbox', { checked: true }).count(), 5)
+  await button(page, 'Confirm final score').click()
+  await page.getByText('Final score saved.').waitFor()
+  assert.deepEqual(calls.find(({ path }) => path === '/finish').body.played, ['Home0', 'Home1', 'Home2', 'Home3', 'Home4'])
 })
 
 test('the clocks show only on the device that runs them', async (t) => {
@@ -176,7 +228,9 @@ test('the setup screen starts with the league format in one step', async (t) => 
   }), 'turning the clocks on grows an open panel')
   await button(page, 'Statistics only').click()
   await button(page, 'Start game').click()
-  await button(page, '+1 for Alex Cruz, number 5').first().waitFor()
+  // A new game starts with an empty court, whatever this device kept from before.
+  await button(page, 'Sub in Alex Cruz, number 5').first().waitFor()
+  assert.equal(await button(page, /^\+1 for/).count(), 0)
   const { deviceId, ...format } = calls[0].body
   assert.deepEqual(format, { periodCount: 4, periodMinutes: 11, overtimeMinutes: 5, bonusFouls: 5 })
   assert.ok(deviceId)
@@ -201,11 +255,11 @@ for (const dark of [false, true]) test(`full rosters fit every screen in ${dark 
   const small = []
   for (const [width, height] of [[320, 640], [360, 740], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
     await page.setViewportSize({ width, height })
-    await page.getByRole('list', { name: 'Home players' }).evaluate((list) => list.scrollIntoView({ block: 'center' }))
+    await page.getByRole('list', { name: 'Home on court' }).evaluate((list) => list.scrollIntoView({ block: 'center' }))
     await checkLayout(page, `scoring-${width}${dark ? '-dark' : ''}`, false)
     // Short names stay on one line beside the buttons.
     assert.ok((await page.getByText('Miguel Santos').first().boundingBox()).height < 30, `names at ${width}`)
-    small.push(...await page.locator('[role=group] button:visible').evaluateAll((nodes, width) => nodes
+    small.push(...await page.locator(':is([role=group] button, [aria-label^="Sub in"]):visible').evaluateAll((nodes, width) => nodes
       .map((node) => [width, node.getAttribute('aria-label'), node.getBoundingClientRect()]).filter(([, , box]) => box.width < 44 || box.height < 44).map(([width, name]) => `${width} ${name}`), width))
     // The last play, with Undo, stays on screen from the top of the page to the end.
     for (const end of [false, true]) {

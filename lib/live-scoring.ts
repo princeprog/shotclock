@@ -79,7 +79,7 @@ const statKey = { points: 'points', rebound: 'rebounds', assist: 'assists', stea
 export const hasPlays = (player: LivePlayer) => Object.values(statKey).some((key) => player[key] > 0)
 
 type QueueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-function browserStorage(): QueueStorage | undefined {
+export function browserStorage(): QueueStorage | undefined {
   if (typeof window === 'undefined') return undefined
   try { return window.localStorage } catch { return undefined }
 }

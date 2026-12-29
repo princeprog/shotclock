@@ -80,10 +80,13 @@ export async function checkLayout(page, name, fullPage = true) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), name)
 }
 
-export async function fixture(t, mode, { operator = false, players = 3, dark = false, ...changes } = {}) {
+export async function fixture(t, mode, { operator = false, players = 3, dark = false, starters = 5, ...changes } = {}) {
   const split = mode === 'split'
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 }, colorScheme: dark ? 'dark' : 'light' })
   page.setDefaultTimeout(6500)
+  // Start with the first five of each team on the court, unless a test picks them itself.
+  await page.addInitScript(([key, lineup]) => { if (localStorage.getItem(key) === null) localStorage.setItem(key, lineup) }, ['shotclock:on-court:scorer:fixture',
+    JSON.stringify(Object.fromEntries(['Home', 'Away'].flatMap((side) => Array.from({ length: Math.min(starters, players) }, (_, i) => [side + i, true]))))])
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   t.after(async () => { await page.close(); assert.deepEqual(errors, []) })

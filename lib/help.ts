@@ -124,7 +124,7 @@ export type ConsoleGuide = 'scorekeeping' | 'clock-control'
 
 // Console quick help reuses sections of the full guides, so the console and the Help Center never disagree.
 export const consoleHelp: Record<ConsoleGuide, [slug: string, section: string][]> = {
-  scorekeeping: [['scorekeeping', 'quick'], ['scorekeeping', 'timeouts'], ['scorekeeping', 'periods'], ['game-day', 'status'], ['scorekeeping', 'offline'], ['scorekeeping', 'devices']],
+  scorekeeping: [['scorekeeping', 'quick'], ['scorekeeping', 'substitutions'], ['scorekeeping', 'timeouts'], ['scorekeeping', 'periods'], ['game-day', 'status'], ['scorekeeping', 'offline'], ['scorekeeping', 'devices']],
   'clock-control': [['clock-control', 'quick'], ['clock-control', 'clocks'], ['clock-control', 'timeouts'], ['clock-control', 'horns'], ['clock-control', 'control'], ['game-day', 'clock']],
 }
 

@@ -35,6 +35,7 @@ import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
 import { deviceId, describePlay, isCurrentScorer, fouledOut, isRepeatTap, periodLabel, playTap, undoQueuedPlay, withPending, type LivePlay, type OutboxItem, type PlayTap } from '@/lib/live-scoring'
 import { useLiveOutbox } from '@/lib/use-live-outbox'
+import { appeared, readLineup, saveLineup, substitute, type Lineup } from '@/lib/on-court'
 
 const noSubscription = () => () => {}
 export function ScorekeeperConsole({ gameId, userId }: { gameId: string; userId: string }) {
@@ -62,7 +63,10 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const [reviewedPeriod, setReviewedPeriod] = useState<number | null>(null)
   const [boxOpen, setBoxOpen] = useState(false)
   // Kept here so the finish checklist survives going back to scoring.
-  const [ticks, setTicks] = useState<PlayedTicks>({})
+  const [answers, setAnswers] = useState<PlayedTicks>({})
+  const [lineup, setLineup] = useState<Lineup>(() => readLineup(gameId, userId))
+  // Anyone who was on the court starts ticked.
+  const ticks = { ...appeared(lineup), ...answers }
   const [compact, setCompact] = useState(false)
   const scoreboardRef = useRef<HTMLDivElement>(null)
   const live = useQuery({ queryKey: key, retry: false, refetchInterval: 5000, refetchOnMount: 'always', refetchOnReconnect: 'always', refetchOnWindowFocus: 'always',
@@ -109,6 +113,8 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     onSuccess: (result, { action }) => {
       client.setQueryData(key, result)
       setDialog(null)
+      // A game started again after a cancel begins with an empty court.
+      if (action === 'start') { changeLineup({}); setAnswers({}) }
       if (action === 'finish') toast.success('Final score saved.')
       if (action === 'period') { setSelected(null); toast.success(`${periodTransition(result.period, result.format.periodCount, result.home.score, result.away.score).current} started. ${result.period > result.format.periodCount ? 'Team fouls carry over.' : 'Team fouls reset.'}`) }
       if (action === 'claim') toast.success('You’re scoring this game now.')
@@ -116,6 +122,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     },
     onError: (error) => toast.error(error.message),
   })
+  function changeLineup(next: Lineup) { setLineup(next); saveLineup(gameId, userId, next) }
   function enqueue(item: OutboxItem) { setOutbox((current) => [...current, item]) }
   function requestTimeout(details: { action: 'requestTimeout'; seasonTeamId: string } | { action: 'withdrawTimeout'; timeoutId: string }) {
     if (!isScorer || !view?.timing || !view.scorer?.claimId) return
@@ -130,9 +137,9 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   }
   function record({ kind, points, teamId: team, rosterId }: PlayEntry) {
     if (!view || !isScorer) return
-    // A fouled-out player gets no more plays; their buttons are disabled, and this guards against a stale tap.
+    // Bench and fouled-out players get no plays; they have no working buttons, and this guards against a stale tap.
     const player = [...view.home.players, ...view.away.players].find((item) => item.rosterId === rosterId)
-    if (kind !== 'timeout' && (!player || fouledOut(player))) return
+    if (kind !== 'timeout' && (!player || !lineup[player.rosterId] || fouledOut(player))) return
     const tap = playTap({ kind, points, rosterId, seasonTeamId: team, period: view.period })
     if (isRepeatTap(lastTap.current, tap)) return
     lastTap.current = tap
@@ -258,6 +265,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
         </GameFlowBoard>
       </section>
       <ScoringWorkspace view={view} selected={dialog ? null : selected} disabled={!canRecord} readOnly={!isScorer} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record}
+        lineup={lineup} onSubstitute={(inId, outId) => changeLineup(substitute(lineup, inId, outId))}
         timeoutLabel={timeoutLabel} timeoutDisabled={!!pendingTimeout || !!clock?.active || (!!view.timing && !view.scorer?.claimId)}
         onTimeout={isScorer ? (teamId) => record({ kind: 'timeout', teamId }) : undefined} />
       <LastPlayBar view={view} canUndo={canRecord} freshPlayId={freshPlayId} onUndo={undo} onShowPlays={() => setHistoryOpen(true)} />
@@ -286,7 +294,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !direct.isPending) setDialog(null) }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         {(dialog === 'period' || dialog === 'finish') && <PeriodReview view={view} pending={direct.isPending} blocked={reviewBlocked}
-          ticks={ticks} onTick={(changes) => setTicks((current) => ({ ...current, ...changes }))}
+          ticks={ticks} onTick={(changes) => setAnswers((current) => ({ ...current, ...changes }))}
           onCancel={() => setDialog(null)} onConfirm={confirmPeriod} />}
         {dialog === 'cancel' && <Confirm destructive title="Cancel this game?" dismiss="Keep game" action="Cancel game" pending={direct.isPending}
           body={recordedPlays
