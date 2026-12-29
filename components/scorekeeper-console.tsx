@@ -110,7 +110,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
       client.setQueryData(key, result)
       setDialog(null)
       if (action === 'finish') toast.success('Final score saved.')
-      if (action === 'period') { setSelected(null); toast.success(`${periodTransition(result.period, result.format.periodCount, result.home.score, result.away.score).current} started. Team fouls reset.`) }
+      if (action === 'period') { setSelected(null); toast.success(`${periodTransition(result.period, result.format.periodCount, result.home.score, result.away.score).current} started. ${result.period > result.format.periodCount ? 'Team fouls carry over.' : 'Team fouls reset.'}`) }
       if (action === 'claim') toast.success('You’re scoring this game now.')
       if (action === 'cancel') { setSelected(null); toast.success('Game cancelled. It’s scheduled again.') }
     },
