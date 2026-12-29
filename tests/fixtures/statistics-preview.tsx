@@ -4,7 +4,7 @@
 // All game requests are intercepted; no real game or authentication is used.
 import { useEffect, useState } from 'react'
 import { ScorekeeperConsole } from '@/components/scorekeeper-console'
-import { deviceId, withPending, type LiveState, type PendingPlay, type Participation, type OutboxItem } from '@/lib/live-scoring'
+import { deviceId, hasPlays, withPending, type LiveState, type PendingPlay, type OutboxItem } from '@/lib/live-scoring'
 
 type Control = {
   offline: boolean; failure: number; delay: number; requests: { method: string; path: string; body: Record<string, unknown> }[];
@@ -63,11 +63,10 @@ function install() {
       persist()
     }
     if (method === 'GET' && path.endsWith('/events')) return Response.json(control.state.plays)
-    if (method === 'POST' && /\/(events|participation|correct|void)$/.test(path)) {
+    if (method === 'POST' && /\/(events|correct|void)$/.test(path)) {
       const target = control.state.plays.find((play) => path.includes(play.id))
       let items: OutboxItem[] = []
       if (path.endsWith('/events')) items = (body.events as PendingPlay[]).map((play) => ({ type: 'play', play }))
-      if (path.endsWith('/participation')) items = [{ type: 'participation', rosterId: String(body.rosterId), status: body.status as Participation }]
       if (path.endsWith('/void') && target) items = [{ type: 'void', eventId: target.id }]
       if (path.endsWith('/correct') && target) items = [{ type: 'correct', eventId: target.id, commandId: String(body.commandId), expectedRevision: Number(body.expectedRevision), previous: target, event: body.event as PendingPlay }]
       const next = withPending(control.state, items)
@@ -85,6 +84,12 @@ function install() {
       control.state.away = { ...control.state.away, teamFouls: 0, inBonus: false }
       control.state.periodScores.push({ period: control.state.period, home: 0, away: 0 })
       control.state.version++
+      persist()
+    }
+    if (method === 'POST' && path.endsWith('/finish')) {
+      const played = new Set(body.played as string[] | undefined)
+      const settle = (team: LiveState['home']) => ({ ...team, players: team.players.map((player) => ({ ...player, participation: hasPlays(player) || played.has(player.rosterId) ? 'played' as const : 'dnp' as const })) })
+      control.state = { ...control.state, status: 'completed', home: settle(control.state.home), away: settle(control.state.away), finalScore: { home: control.state.home.score, away: control.state.away.score }, version: control.state.version + 1 }
       persist()
     }
     return Response.json(control.state)
