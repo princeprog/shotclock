@@ -17,23 +17,23 @@ import { reading } from '@/lib/timers'
 import { PeriodReview } from '@/components/period-review'
 import { periodTransition, tickedPlayers, type PlayedTicks } from '@/lib/period-review'
 import { PlayHistory } from '@/components/play-history'
-import { Switch } from '@/components/ui/switch'
 import { FinalBoxScore } from '@/components/final-box-score'
 import { GameSetup } from '@/components/game-setup'
 import { ShotclockLogo } from '@/components/shotclock-logo'
 import { LiveBoxScore } from '@/components/live-box-score'
-import { GameFlowBoard, ScoringWorkspace, type PlayerSelection } from '@/components/scoring-workspace'
+import { GameFlowBoard, LastPlayBar, ScoringWorkspace, type PlayEntry, type PlayerSelection } from '@/components/scoring-workspace'
 import styles from './scorekeeper-console.module.css'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Toaster } from '@/components/ui/sonner'
 import { liveAccessDenied } from '@/lib/live-outbox'
 import { liveRequest } from '@/lib/live-request'
 import { LiveConnectionStatus } from '@/components/live-connection-status'
-import { deviceId, describePlay, isCurrentScorer, fouledOut, isRepeatTap, periodLabel, playTap, undoQueuedPlay, withPending, type LivePlay, type OutboxItem, type PlayKind, type PlayTap } from '@/lib/live-scoring'
+import { deviceId, describePlay, isCurrentScorer, fouledOut, isRepeatTap, periodLabel, playTap, undoQueuedPlay, withPending, type LivePlay, type OutboxItem, type PlayTap } from '@/lib/live-scoring'
 import { useLiveOutbox } from '@/lib/use-live-outbox'
 
 const noSubscription = () => () => {}
@@ -52,7 +52,6 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const key = ['league', path, userId]
   const [device] = useState(() => deviceId())
   const [selected, setSelected] = useState<PlayerSelection>(null)
-  const [keepSelected, setKeepSelected] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [freshPlayId, setFreshPlayId] = useState<string | null>(null)
   const lastTap = useRef<PlayTap | null>(null)
@@ -134,14 +133,12 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
       period: view.period, epoch: view.timing.epoch, revision: view.timing.revision, at: clockTime(view),
     } })
   }
-  function record(kind: PlayKind, points?: number, teamId?: string) {
+  function record({ kind, points, teamId: team, rosterId }: PlayEntry) {
     if (!view || !isScorer) return
-    const team = teamId ?? selected?.teamId
-    if (!team) return
-    // A fouled-out player gets no more plays; the pad is disabled, and this guards against a stale tap.
-    const player = kind === 'timeout' ? undefined : [...view.home.players, ...view.away.players].find((item) => item.rosterId === selected?.rosterId)
+    // A fouled-out player gets no more plays; their buttons are disabled, and this guards against a stale tap.
+    const player = [...view.home.players, ...view.away.players].find((item) => item.rosterId === rosterId)
     if (kind !== 'timeout' && (!player || fouledOut(player))) return
-    const tap = playTap({ kind, points, rosterId: player?.rosterId, seasonTeamId: team, period: view.period })
+    const tap = playTap({ kind, points, rosterId, seasonTeamId: team, period: view.period })
     if (isRepeatTap(lastTap.current, tap)) return
     lastTap.current = tap
     if (kind === 'timeout' && view.timing) {
@@ -154,8 +151,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     }
     const id = crypto.randomUUID()
     setFreshPlayId(id)
-    enqueue({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(kind !== 'timeout' && selected ? { rosterId: selected.rosterId } : {}), period: view.period, clockMs: playTime(view,userId,device), recordedAt: new Date().toISOString() } })
-    if (!keepSelected && kind !== 'timeout') setSelected(null)
+    enqueue({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(rosterId ? { rosterId } : {}), period: view.period, clockMs: playTime(view,userId,device), recordedAt: new Date().toISOString() } })
   }
   function undo(play: LivePlay) {
     lastTap.current = null
@@ -251,7 +247,8 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
 
     {view.status === 'live' && !isScorer && <Alert><ClipboardListIcon /><AlertTitle>{view.scorer ? `${view.scorer.name ?? 'Someone'} is assigned to score this game` : 'No device is scoring this game'}</AlertTitle><AlertDescription><p>Take over to record plays here. The previous scorer will lose control.{outbox.length ? ` ${outbox.length} unsaved ${outbox.length === 1 ? 'change' : 'changes'} on this device will be sent after you take over.` : ''}</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" onClick={() => setDialog('claim')}>Take over scoring</Button>{outbox.length > 0 && <Button size="sm" variant="ghost" onClick={() => setOutbox([])}>Discard unsaved changes</Button>}</div></AlertDescription></Alert>}
 
-    {isLive && compact && <div className="fixed inset-x-0 top-0 z-30 border-b bg-card px-3 py-1.5 text-card-foreground shadow-sm sm:px-6 lg:px-8" aria-label="Compact scoreboard">
+    {/* Phones keep the team tabs, with both scores, in view instead. */}
+    {isLive && compact && <div className="fixed inset-x-0 top-0 z-30 hidden border-b bg-card px-3 py-2 md:block text-card-foreground shadow-sm sm:px-6 lg:px-8" aria-label="Compact scoreboard">
       <div className="mx-auto flex max-w-[88rem] flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
         <p className="flex min-w-0 items-center gap-2 font-semibold tabular-nums">
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--home)" /><span className="truncate">{view.home.name}</span><span className="text-xl">{view.home.score}</span>
@@ -259,37 +256,35 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
           <span className="text-xl">{view.away.score}</span><span className="truncate">{view.away.name}</span><span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-(--away)" />
         </p>
         <p className="text-sm text-muted-foreground">{label}</p>
-        {isScorer && <Button variant="outline" className="min-h-11" disabled={busy || live.isError} onClick={openReview}>{transition.button}</Button>}
-        <Button variant="outline" className="hidden min-h-11 sm:inline-flex lg:ml-auto" onClick={() => setBoxOpen(true)}>Box score</Button>
       </div>
     </div>}
     {isLive && <>
       <section ref={scoreboardRef} aria-label="Scoreboard" className="flex flex-col gap-4">
         <GameFlowBoard view={view}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/20 px-4 py-3 sm:px-6">
-          <div><p className="text-xs font-medium text-muted-foreground">Current period</p><p className="text-lg font-semibold">{transition.current}</p></div>
+          <p className="text-lg font-semibold">{transition.current}</p>
           <div className="flex flex-wrap items-center gap-3">
-            <p className="text-xs text-muted-foreground">{busy ? !online ? 'Offline · sync before continuing' : 'Saving changes…' : `Up next: ${transition.next}`}</p>
+            {isScorer && !online && <p className="text-xs text-muted-foreground">Offline · sync before continuing</p>}
             {isScorer && <Button className="min-h-11" disabled={busy || live.isError} onClick={openReview}>{transition.button}<ChevronRightIcon data-icon="inline-end" /></Button>}
           </div>
         </div>
         </GameFlowBoard>
       </section>
-      {isScorer && <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-        <h2 className="text-sm font-semibold">Player statistics</h2>
-        <label htmlFor="keep-player" className="flex min-h-12 cursor-pointer items-center gap-3 text-sm"><Switch id="keep-player" checked={keepSelected} onCheckedChange={setKeepSelected} />Keep selection</label>
-      </div>}
-      <ScoringWorkspace view={view} selected={dialog ? null : selected} disabled={!canRecord} readOnly={!isScorer} canUndo={canRecord} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record} onUndo={undo}
+      <ScoringWorkspace view={view} selected={dialog ? null : selected} disabled={!canRecord} readOnly={!isScorer} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record}
         timeoutLabel={timeoutLabel} timeoutDisabled={!!pendingTimeout || !!clock?.active || (!!view.timing && !view.scorer?.claimId)}
-        onTimeout={isScorer ? (teamId) => record('timeout', undefined, teamId) : undefined} />
-      <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="rounded-xl border bg-card">
-        <CollapsibleTrigger render={<Button variant="ghost" className="group/history min-h-12 w-full justify-between rounded-xl px-4 text-base font-medium" />}>
-          Play history<ChevronDownIcon data-icon="inline-end" className="transition-transform group-data-[panel-open]/history:rotate-180" />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="grid gap-4 border-t p-4">
-          <PlayHistory view={view} enabled={historyOpen} canEdit={canRecord && outbox.length === 0} onCorrect={enqueue} onUndo={undo} />
-        </CollapsibleContent>
-      </Collapsible>
+        onTimeout={isScorer ? (teamId) => record({ kind: 'timeout', teamId }) : undefined} />
+      <LastPlayBar view={view} canUndo={canRecord} freshPlayId={freshPlayId} onUndo={undo} onShowPlays={() => setHistoryOpen(true)} />
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+          <SheetHeader className="border-b pr-14">
+            <SheetTitle className="text-lg font-semibold">All plays</SheetTitle>
+            <SheetDescription>{!isScorer ? 'Latest first.' : !online ? 'Reconnect to change a play. Undo still works for the last one.' : 'Latest first. Tap a play to change or remove it.'}</SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <PlayHistory view={view} enabled={historyOpen} canEdit={canRecord && outbox.length === 0} onCorrect={enqueue} onUndo={undo} />
+          </div>
+        </SheetContent>
+      </Sheet>
     </>}
     {view.status === 'completed' && <>
       <FinalBoxScore view={view} />
@@ -316,7 +311,8 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
       </DialogContent>
     </Dialog>
     {/* The console renders outside the app shell, so it mounts its own toasts for saves and sync problems. */}
-    <Toaster />
+    {/* Toasts stay clear of Undo at the bottom of the screen. */}
+    <Toaster position="top-center" />
   </main>
 }
 
