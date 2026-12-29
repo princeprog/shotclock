@@ -7,7 +7,7 @@ import { sideColor, type Side } from '@/components/scoring-workspace'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
@@ -110,17 +110,19 @@ function RosterGroup({ team, side }: { team: LiveTeam; side: Side }) {
 
 function GameFormat({ view, pending, onStart }: { view: LiveState; pending: boolean; onStart: (format: StartFormat) => void }) {
   const [format, setFormat] = useState(view.format)
-  const [mode, setMode] = useState('stats')
+  const [mode, setMode] = useState<'stats' | 'both'>('stats')
   const [full,setFull] = useState(24)
   const [short,setShort] = useState(14)
   const [seconds,setSeconds] = useState(60)
   const [solo,setSolo] = useState(false)
+  const [changing, setChanging] = useState(false)
   const unit = periodUnit(format.periodCount)
   const summary = [
     `${format.periodCount} × ${format.periodMinutes} min ${unit}`,
     `${format.overtimeMinutes} min overtime`,
-    `Bonus at ${format.bonusFouls}`,
-  ].filter(Boolean).join(' · ')
+    `Bonus at ${format.bonusFouls} fouls`,
+    ...(mode === 'both' ? [`${full} s shot clock, ${Math.min(full, short)} s short reset`, `${seconds} s timeouts`] : []),
+  ].join(' · ')
   const setFormatValue = (name: keyof LiveState['format']) => (value: number) => setFormat((current) => ({ ...current, [name]: value }))
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -128,47 +130,53 @@ function GameFormat({ view, pending, onStart }: { view: LiveState; pending: bool
     if (view.scheduledAt && zonedDate(view.scheduledAt, view.timeZone) !== zonedDate(new Date().toISOString(), view.timeZone)
       && !window.confirm(`This game is scheduled for ${formatGameDateTime(view.scheduledAt, view.timeZone, { dateStyle: 'full', timeStyle: 'short' })}. Start it now?`)) return
     onStart(mode === 'stats' ? format : { ...format, timingMode:mode, timeoutSeconds:seconds, controlClock:view.permissions?.clock !== false && solo,
-      ...(mode === 'both' ? { fullSeconds:full, shortSeconds:Math.min(full,short) } : {}) })
+      fullSeconds:full, shortSeconds:Math.min(full,short) })
   }
   return <Card className={panelClass}>
     <form onSubmit={submit}>
-      <CardHeader className="pt-5">
-        <CardTitle><h2 className="text-lg leading-tight font-semibold">Game format</h2></CardTitle>
-        <CardDescription>Defaults from the league. Changes apply to this game only.</CardDescription>
-      </CardHeader>
-      <CardContent className="gap-5 py-5">
-        <FieldGroup className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-          <Stepper id="format-periods" label="Periods" value={format.periodCount} min={1} max={8} description={`${format.periodCount} ${unit}`} onChange={setFormatValue('periodCount')} />
-          <Stepper id="format-minutes" label="Minutes per period" value={format.periodMinutes} min={1} max={30} onChange={setFormatValue('periodMinutes')} />
-          <Stepper id="format-overtime" label="Overtime minutes" value={format.overtimeMinutes} min={1} max={15} onChange={setFormatValue('overtimeMinutes')} />
-          <Stepper id="format-bonus" label="Bonus after team fouls" value={format.bonusFouls} min={1} max={10} description="Team fouls carry into overtime" onChange={setFormatValue('bonusFouls')} />
-        </FieldGroup>
-        {view.timingAvailable && <fieldset className="mt-5 grid gap-4 border-t pt-3">
-          <legend className="pr-3 text-sm font-semibold">Timing</legend>
+      <Collapsible open={changing} onOpenChange={setChanging} className="py-5">
+        <CardHeader>
+          <CardTitle><h2 className="text-lg leading-tight font-semibold">Game format</h2></CardTitle>
+          <CardDescription className="text-pretty tabular-nums">{summary}</CardDescription>
+          <CardAction>
+            <CollapsibleTrigger render={<Button type="button" variant="outline" className="min-h-11" />}>{changing ? 'Done' : 'Change'}<span className="sr-only"> game format</span></CollapsibleTrigger>
+          </CardAction>
+        </CardHeader>
+        <CollapsibleContent className={styles.panel}>
+          <CardContent className="grid gap-5 pt-5">
+            <p className="text-sm text-muted-foreground">These start from the league’s settings. Changes apply to this game only.</p>
+            <FieldGroup className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+              <Stepper id="format-periods" label="Periods" value={format.periodCount} min={1} max={8} description={`${format.periodCount} ${unit}`} onChange={setFormatValue('periodCount')} />
+              <Stepper id="format-minutes" label="Minutes per period" value={format.periodMinutes} min={1} max={30} onChange={setFormatValue('periodMinutes')} />
+              <Stepper id="format-overtime" label="Overtime minutes" value={format.overtimeMinutes} min={1} max={15} onChange={setFormatValue('overtimeMinutes')} />
+              <Stepper id="format-bonus" label="Bonus after team fouls" value={format.bonusFouls} min={1} max={10} description="Team fouls carry into overtime" onChange={setFormatValue('bonusFouls')} />
+              {mode === 'both' && <>
+                <Stepper id="full-shot" label="Full reset (seconds)" value={full} min={1} max={120} onChange={setFull} />
+                <Stepper id="short-shot" label="Short reset (seconds)" value={Math.min(full, short)} min={1} max={full} onChange={setShort} />
+                <Stepper id="timeout-length" label="Timeout (seconds)" value={seconds} min={1} max={600} onChange={setSeconds} />
+              </>}
+            </FieldGroup>
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
+      {view.timingAvailable && <CardContent className="pb-5">
+        <fieldset className="grid gap-4 border-t pt-3">
+          <legend className="pr-3 text-sm font-semibold">Clocks</legend>
           <div className="flex flex-wrap gap-2">
             {/* The game and shot clocks always run together, so there is no game-clock-only option. */}
-            {[['Statistics only','stats'],['Game + shot clock','both']].map(([label,value]) => {
-              return <Button key={value} type="button" aria-pressed={mode===value} variant={mode===value?'default':'outline'} onClick={()=>setMode(value)}>{label}</Button>
-            })}
+            {([['Statistics only', 'stats'], ['Game + shot clock', 'both']] as const).map(([label, value]) =>
+              <Button key={value} type="button" aria-pressed={mode === value} variant={mode === value ? 'default' : 'outline'} className="min-h-11" onClick={() => setMode(value)}>{label}</Button>)}
           </div>
-          {mode !== 'stats' && <>
-            <FieldGroup className="grid gap-4 sm:grid-cols-2">
-              {mode==='both' && <>
-                <Stepper id="full-shot" label="Full reset (seconds)" value={full} min={1} max={120} onChange={setFull}/>
-                <Stepper id="short-shot" label="Short reset (seconds)" value={Math.min(full,short)} min={1} max={full} onChange={setShort}/>
-              </>}
-              <Stepper id="timeout-length" label="Timeout (seconds)" value={seconds} min={1} max={600} onChange={setSeconds}/>
-            </FieldGroup>
-            {view.permissions?.clock === false ? <p className="text-sm text-muted-foreground">A timekeeper or scorekeeper can claim the clocks once the game starts.</p> : <div className="grid gap-1">
-              <label className="flex items-center gap-3 text-sm font-medium"><input type="checkbox" className="size-5" aria-describedby="solo-clock-hint" checked={solo} onChange={e=>setSolo(e.target.checked)}/>I’ll run the clocks on this device too</label>
+          {mode === 'both' && (view.permissions?.clock === false
+            ? <p className="text-sm text-muted-foreground">A timekeeper or scorekeeper can claim the clocks once the game starts.</p>
+            : <div className="grid gap-1">
+              <label className="flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="size-5" aria-describedby="solo-clock-hint" checked={solo} onChange={(event) => setSolo(event.target.checked)} />I’ll run the clocks on this device too</label>
               <p id="solo-clock-hint" className="pl-8 text-sm text-muted-foreground">Leave off if a timekeeper will run them on another device.</p>
-            </div>}
-          </>}
-        </fieldset>}
-      </CardContent>
-      <CardFooter className="flex-col items-stretch gap-3 border-t py-4 sm:flex-row sm:items-center sm:justify-between [.border-t]:pt-4">
-        <p className="text-sm text-muted-foreground tabular-nums">{summary}</p>
-        <Button type="submit" size="lg" disabled={pending} className="min-h-12 shrink-0 px-5 text-base">
+            </div>)}
+        </fieldset>
+      </CardContent>}
+      <CardFooter className="border-t py-4 [.border-t]:pt-4">
+        <Button type="submit" size="lg" disabled={pending} className="min-h-12 w-full px-5 text-base">
           {pending ? <Spinner data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}{pending ? 'Starting…' : 'Start game'}
         </Button>
       </CardFooter>

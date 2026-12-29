@@ -139,6 +139,30 @@ test('finishing asks once who else played and survives going back', async (t) =>
   await checkLayout(page, 'final')
 })
 
+test('the setup screen starts with the league format in one step', async (t) => {
+  const { page, calls } = await fixture(t, 'stats', { status: 'scheduled', live: false, period: 1, scorer: null, timingAvailable: true })
+  await page.goto(origin)
+  await page.getByText('4 × 10 min quarters · 5 min overtime · Bonus at 5 fouls').waitFor()
+  assert.equal(await page.getByLabel('Periods', { exact: true }).count(), 0)
+  await checkLayout(page, 'setup')
+  await button(page, 'Change game format').click()
+  await checkLayout(page, 'setup-open')
+  await button(page, 'Game + shot clock').click()
+  await button(page, 'Increase minutes per period').click()
+  await page.getByText('4 × 11 min quarters · 5 min overtime · Bonus at 5 fouls · 24 s shot clock, 14 s short reset · 60 s timeouts').waitFor()
+  await checkLayout(page, 'setup-change')
+  assert.ok(await page.getByLabel('Timeout (seconds)', { exact: true }).evaluate((field) => {
+    const panel = field.closest('[data-slot=collapsible-content]')
+    return panel.scrollHeight <= panel.clientHeight
+  }), 'turning the clocks on grows an open panel')
+  await button(page, 'Statistics only').click()
+  await button(page, 'Start game').click()
+  await button(page, '+1 for Alex Cruz, number 5').first().waitFor()
+  const { deviceId, ...format } = calls[0].body
+  assert.deepEqual(format, { periodCount: 4, periodMinutes: 11, overtimeMinutes: 5, bonusFouls: 5 })
+  assert.ok(deviceId)
+})
+
 test('a viewer sees totals without scoring buttons', async (t) => {
   const { page } = await fixture(t, 'stats', { scorer: { userId: 'someone', deviceId: 'else', name: 'Pat' } })
   await page.goto(origin)
