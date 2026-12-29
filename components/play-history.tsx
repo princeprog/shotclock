@@ -89,7 +89,7 @@ function CorrectionForm({ play, view, disabled, onCancel, onSave }: {
       {kinds.filter(([value]) => !view.timing || timedTimeout || value !== 'timeout').map(([value, name]) => <NativeSelectOption key={value} value={value}>{name}</NativeSelectOption>)}
     </NativeSelect></Field>
     {kind !== 'timeout' && <Field><FieldLabel htmlFor={`${id}-player`}>Player</FieldLabel><NativeSelect id={`${id}-player`} name="player" className={selectClass} required value={rosterId} onChange={(e) => setRosterId(e.target.value)}>
-      <NativeSelectOption value="" disabled>Choose a player</NativeSelectOption>{team?.players.map((player) => <NativeSelectOption key={player.rosterId} value={player.rosterId} disabled={player.participation === 'dnp'}>#{player.jersey ?? '–'} {player.name}{player.participation === 'dnp' ? ' · DNP' : ''}</NativeSelectOption>)}
+      <NativeSelectOption value="" disabled>Choose a player</NativeSelectOption>{team?.players.map((player) => <NativeSelectOption key={player.rosterId} value={player.rosterId}>#{player.jersey ?? '–'} {player.name}</NativeSelectOption>)}
     </NativeSelect></Field>}
     {kind === 'points' && <Field><FieldLabel htmlFor={`${id}-points`}>Points</FieldLabel><NativeSelect id={`${id}-points`} name="points" className={selectClass} defaultValue={play.points ?? 2}>{[1, 2, 3].map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}</NativeSelect></Field>}
     <div className="grid grid-cols-1 gap-3">

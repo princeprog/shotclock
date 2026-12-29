@@ -80,9 +80,7 @@ export function useLiveOutbox({ gameId, userId, device, client, enabled }: {
           ? await liveRequest(`${path}/events`, client, userId, 'POST', { deviceId: device, events: batch.items.map((item) => item.type === 'play' ? item.play : null) })
           : first.type === 'void'
             ? await liveRequest(`${path}/events/${first.eventId}/void`, client, userId, 'POST', { deviceId: device })
-            : first.type === 'participation'
-              ? await liveRequest(`${path}/participation`, client, userId, 'POST', { deviceId: device, rosterId: first.rosterId, status: first.status })
-              : await liveRequest(`${path}/events/${first.eventId}/correct`, client, userId, 'POST', { deviceId: device, commandId: first.commandId, expectedRevision: first.expectedRevision, event: first.event, reason: first.reason })
+            : await liveRequest(`${path}/events/${first.eventId}/correct`, client, userId, 'POST', { deviceId: device, commandId: first.commandId, expectedRevision: first.expectedRevision, event: first.event, reason: first.reason })
         if (!mounted.current) return
         // A batch saves its valid plays and names the rest, so one bad play never discards the others.
         const { rejected: refused = [], ...snapshot } = result as typeof result & { rejected?: { id: string; error: string }[] }

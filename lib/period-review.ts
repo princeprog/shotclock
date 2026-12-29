@@ -1,11 +1,21 @@
-import type { LiveState } from './live-scoring'
+import { hasPlays, type LivePlayer, type LiveState } from './live-scoring.ts'
 
-export function unmarkedPlayers(view: LiveState) {
-  if (view.period < view.format.periodCount || view.home.score === view.away.score) return []
-  return [view.home, view.away].flatMap((team) => {
-    const players = team.players.filter((player) => !player.participation || player.participation === 'unmarked')
-    return players.length ? [{ team: team.name, players }] : []
+// The scorer's answers on the finish checklist, by roster ID.
+export type PlayedTicks = Record<string, boolean>
+
+// Players without a play that counts. Only the scorer knows whether they were on the court.
+export function playersWithoutPlays(view: LiveState) {
+  return (['home', 'away'] as const).flatMap((side) => {
+    const players = view[side].players.filter((player) => !hasPlays(player))
+    return players.length ? [{ side, team: view[side].name, players }] : []
   })
+}
+
+// Until the scorer answers, keep what was saved when the game was finished before.
+export const isTicked = (ticks: PlayedTicks, player: LivePlayer) => ticks[player.rosterId] ?? player.participation === 'played'
+
+export function tickedPlayers(view: LiveState, ticks: PlayedTicks) {
+  return playersWithoutPlays(view).flatMap(({ players }) => players.filter((player) => isTicked(ticks, player)).map((player) => player.rosterId))
 }
 
 export function periodName(period: number, regulation: number) {

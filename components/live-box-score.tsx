@@ -7,7 +7,7 @@ import { sideColor, type Side } from '@/components/scoring-workspace'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { periodLabel, type LivePlayer, type LiveState, type LiveTeam } from '@/lib/live-scoring'
+import { hasPlays, periodLabel, type LivePlayer, type LiveState, type LiveTeam } from '@/lib/live-scoring'
 
 const columns = [
   { key: 'points', label: 'PTS', title: 'Points' },
@@ -81,7 +81,7 @@ export function LineScore({ view, final = false, className }: { view: LiveState;
 }
 
 // One team's players. The table scrolls inside its own region, keeping the column heads, player names and totals in view.
-export function PlayerTable({ team, bestRosterId, className }: { team: LiveTeam; bestRosterId?: string; className?: string }) {
+export function PlayerTable({ team, final = false, bestRosterId, className }: { team: LiveTeam; final?: boolean; bestRosterId?: string; className?: string }) {
   const captionId = useId()
   const highs = Object.fromEntries(columns.map(({ key }) => [key, Math.max(0, ...team.players.map((player) => player[key]))])) as Record<StatKey, number>
   const totals = Object.fromEntries(columns.map(({ key }) => [key, team.players.reduce((sum, player) => sum + player[key], 0)])) as Record<StatKey, number>
@@ -101,12 +101,12 @@ export function PlayerTable({ team, bestRosterId, className }: { team: LiveTeam;
         {columns.map(({ key, label, title }) => <TableHead key={key} scope="col" className={cn('h-9 w-14 text-right text-xs font-semibold last:pr-4', key === 'points' ? 'text-foreground' : 'text-muted-foreground')}><abbr title={title} className="no-underline">{label}</abbr></TableHead>)}
       </TableRow></TableHeader>
       <TableBody>{team.players.map((player) => {
-        const recorded = player.participation === 'played' || columns.some(({ key }) => player[key] > 0)
+        const recorded = hasPlays(player) || (final && player.participation === 'played')
         return <TableRow key={player.rosterId} className="h-11 hover:bg-transparent">
           <TableHead scope="row" className="sticky left-0 z-[5] bg-popover in-data-[slot=card]:bg-card pl-4 font-normal">
             <span className="flex items-center gap-3">
               <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{player.jersey ?? '–'}</span>
-              <span className={recorded ? 'font-medium text-foreground' : 'text-muted-foreground'}>{player.name}<span className="block text-xs font-normal text-muted-foreground">{player.participation === 'dnp' ? 'DNP' : recorded ? 'Played' : 'Not marked'}</span></span>
+              <span className={recorded ? 'font-medium text-foreground' : 'text-muted-foreground'}>{player.name}{final && !recorded && player.participation === 'dnp' && <span className="block text-xs font-normal">Did not play</span>}</span>
               {player.rosterId === bestRosterId && <><AwardIcon aria-hidden="true" className="size-4 shrink-0 text-warning-ink" /><span className="sr-only">Best player</span></>}
             </span>
           </TableHead>

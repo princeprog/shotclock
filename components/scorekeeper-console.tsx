@@ -15,7 +15,7 @@ import { useWakeLock } from '@/lib/use-wake-lock'
 import { clockKey, clockTime, playTime, readCommands } from '@/lib/clock-queue'
 import { reading } from '@/lib/timers'
 import { PeriodReview } from '@/components/period-review'
-import { periodTransition } from '@/lib/period-review'
+import { periodTransition, tickedPlayers, type PlayedTicks } from '@/lib/period-review'
 import { PlayHistory } from '@/components/play-history'
 import { Switch } from '@/components/ui/switch'
 import { FinalBoxScore } from '@/components/final-box-score'
@@ -62,6 +62,8 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
   const [dialog, setDialog] = useState<'period' | 'finish' | 'claim' | 'recover' | 'cancel' | null>(null)
   const [reviewedPeriod, setReviewedPeriod] = useState<number | null>(null)
   const [boxOpen, setBoxOpen] = useState(false)
+  // Kept here so the finish checklist survives going back to scoring.
+  const [ticks, setTicks] = useState<PlayedTicks>({})
   const [compact, setCompact] = useState(false)
   const scoreboardRef = useRef<HTMLDivElement>(null)
   const live = useQuery({ queryKey: key, retry: false, refetchInterval: 5000, refetchOnMount: 'always', refetchOnReconnect: 'always', refetchOnWindowFocus: 'always',
@@ -138,7 +140,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     if (!team) return
     // A fouled-out player gets no more plays; the pad is disabled, and this guards against a stale tap.
     const player = kind === 'timeout' ? undefined : [...view.home.players, ...view.away.players].find((item) => item.rosterId === selected?.rosterId)
-    if (kind !== 'timeout' && (!player || fouledOut(player) || player.participation === 'dnp')) return
+    if (kind !== 'timeout' && (!player || fouledOut(player))) return
     const tap = playTap({ kind, points, rosterId: player?.rosterId, seasonTeamId: team, period: view.period })
     if (isRepeatTap(lastTap.current, tap)) return
     lastTap.current = tap
@@ -155,7 +157,6 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     enqueue({ type: 'play', play: { id, kind, ...(points ? { points } : {}), seasonTeamId: team, ...(kind !== 'timeout' && selected ? { rosterId: selected.rosterId } : {}), period: view.period, clockMs: playTime(view,userId,device), recordedAt: new Date().toISOString() } })
     if (!keepSelected && kind !== 'timeout') setSelected(null)
   }
-  // Retain an offline appearance even if we undo the player's only play.
   function undo(play: LivePlay) {
     lastTap.current = null
     const index = outbox.findIndex((item) => item.type === 'play' && item.play.id === play.id)
@@ -187,12 +188,13 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     if(!view || busy || reviewBlocked) return
     const timing=view.timing
     // The period being ended: if an earlier attempt saved but its response was lost, the API treats this as done.
-    if(!timing) return direct.mutate({action:transition.action,body:{period:view.period}})
+    const played = transition.action === 'finish' ? { played: tickedPlayers(view, ticks) } : {}
+    if(!timing) return direct.mutate({action:transition.action,body:{period:view.period,...played}})
     if(readCommands(clockKey(userId,gameId,device)).length) return toast.error('Sync the clock before continuing.')
     const remaining=reading(timing,clockTime(view))
     if(remaining.timeout || (remaining.game && timing.game.since!==null)) return toast.error('Pause the clock and end the timeout first.')
     if(remaining.game && !window.confirm('Time remains on the clock. End this period early?'))return
-    direct.mutate({action:transition.action,body:{period:view.period,revision:timing.revision,early:remaining.game>0}})
+    direct.mutate({action:transition.action,body:{period:view.period,revision:timing.revision,early:remaining.game>0,...played}})
   }
   function openReview() { setReviewedPeriod(view!.period); setDialog(transition.action) }
 
@@ -279,7 +281,6 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
       </div>}
       <ScoringWorkspace view={view} selected={dialog ? null : selected} disabled={!canRecord} readOnly={!isScorer} canUndo={canRecord} freshPlayId={freshPlayId} onSelect={setSelected} onPlay={record} onUndo={undo}
         timeoutLabel={timeoutLabel} timeoutDisabled={!!pendingTimeout || !!clock?.active || (!!view.timing && !view.scorer?.claimId)}
-        onParticipation={(rosterId, status) => { if (isScorer) enqueue({ type: 'participation', rosterId, status }) }}
         onTimeout={isScorer ? (teamId) => record('timeout', undefined, teamId) : undefined} />
       <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="rounded-xl border bg-card">
         <CollapsibleTrigger render={<Button variant="ghost" className="group/history min-h-12 w-full justify-between rounded-xl px-4 text-base font-medium" />}>
@@ -303,6 +304,7 @@ function Console({ gameId, userId }: { gameId: string; userId: string }) {
     <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !direct.isPending) setDialog(null) }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         {(dialog === 'period' || dialog === 'finish') && <PeriodReview view={view} pending={direct.isPending} blocked={reviewBlocked}
+          ticks={ticks} onTick={(changes) => setTicks((current) => ({ ...current, ...changes }))}
           onCancel={() => setDialog(null)} onConfirm={confirmPeriod} />}
         {dialog === 'recover' && <Confirm title="Recover these changes as yours?" body="The original account is unknown. Confirm only if you recorded these changes. They will sync to this game under your account." action="Recover and sync" pending={live.isFetching} onConfirm={() => void confirmRecovery()} onCancel={() => setDialog(null)} />}
         {dialog === 'cancel' && <Confirm destructive title="Cancel this game?" dismiss="Keep game" action="Cancel game" pending={direct.isPending}

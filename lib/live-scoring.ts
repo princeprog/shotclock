@@ -55,7 +55,7 @@ export type PendingPlay = { id: string; kind: PlayKind; points?: number; seasonT
 export type TimeoutRequest = {
   deviceId: string; commandId: string; period: number; epoch: number; revision: number; scorerClaimId: string; at: number
 } & ({ action: 'requestTimeout'; seasonTeamId: string } | { action: 'withdrawTimeout'; timeoutId: string })
-export type OutboxItem = { type: 'play'; play: PendingPlay } | { type: 'void'; eventId: string; previous?: LivePlay; sourceVersion?: number } | { type: 'participation'; rosterId: string; status: Participation } | { type: 'correct'; eventId: string; commandId: string; expectedRevision: number; previous: LivePlay; sourceVersion?: number; event: PendingPlay; reason?: string } | { type: 'timeoutRequest'; command: TimeoutRequest }
+export type OutboxItem = { type: 'play'; play: PendingPlay } | { type: 'void'; eventId: string; previous?: LivePlay; sourceVersion?: number } | { type: 'correct'; eventId: string; commandId: string; expectedRevision: number; previous: LivePlay; sourceVersion?: number; event: PendingPlay; reason?: string } | { type: 'timeoutRequest'; command: TimeoutRequest }
 // Matches the API's conflict message when another device has taken over the game.
 export const SCORER_MOVED = 'This game is being scored on another device.'
 // A player's fifth personal foul disqualifies them: no more plays can be recorded for them unless a foul is undone.
@@ -70,16 +70,13 @@ export function isRepeatTap(last: PlayTap | null, tap: PlayTap) {
     last.points === tap.points && last.seasonTeamId === tap.seasonTeamId && last.rosterId === tap.rosterId
 }
 
-// Match an undo after sync. The player's appearance survives even if their only
-// statistic was removed before it reached the server. Later DNP edits still win.
+// An unsent play that is undone never happened, so it leaves no trace of the player.
 export function undoQueuedPlay(queue: OutboxItem[], id: string) {
-  const index = queue.findIndex((item) => item.type === 'play' && item.play.id === id)
-  const item = queue[index]
-  if (item?.type !== 'play') return queue
-  if (!item.play.rosterId) return queue.toSpliced(index, 1)
-  return queue.with(index, { type: 'participation', rosterId: item.play.rosterId, status: 'played' })
+  return queue.filter((item) => item.type !== 'play' || item.play.id !== id)
 }
 const statKey = { points: 'points', rebound: 'rebounds', assist: 'assists', steal: 'steals', block: 'blocks', turnover: 'turnovers', foul: 'fouls' } as const
+// Whether the player has a play that still counts. Those players are always counted as having played.
+export const hasPlays = (player: LivePlayer) => Object.values(statKey).some((key) => player[key] > 0)
 
 type QueueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 function browserStorage(): QueueStorage | undefined {
@@ -109,7 +106,8 @@ const outboxKey = (gameId: string, userId: string) => `shotclock:live-outbox:${u
 function readQueue(key: string, storage?: QueueStorage): OutboxItem[] {
   try {
     const value: unknown = JSON.parse(storage?.getItem(key) ?? '[]')
-    return Array.isArray(value) ? value.filter((item) => item && (['play', 'void', 'participation', 'correct'].includes(item.type) ||
+    // Participation saved by an older console is dropped: finishing asks who played.
+    return Array.isArray(value) ? value.filter((item) => item && (['play', 'void', 'correct'].includes(item.type) ||
       (item.type === 'timeoutRequest' && ['requestTimeout', 'withdrawTimeout'].includes(item.command?.action)))) as OutboxItem[] : []
   } catch { return [] }
 }
@@ -165,7 +163,7 @@ function addPlay(team: LiveTeam, play: PendingPlay, state: LiveState, sign: 1 | 
     players: team.players.map((player) => {
       if (player.rosterId !== play.rosterId || play.kind === 'timeout') return player
       const key = statKey[play.kind]
-      return { ...player, ...(sign === 1 ? { participation: 'played' as const } : {}), [key]: player[key] + (play.kind === 'points' ? points : sign) }
+      return { ...player, [key]: player[key] + (play.kind === 'points' ? points : sign) }
     }),
   }
 }
@@ -197,12 +195,6 @@ export function withPending(state: LiveState, outbox: OutboxItem[]): LiveState {
         linkedTimeout?.status !== 'pending' && linkedTimeout?.status !== 'active') {
         linkedTimeout = { id: c.commandId, period: c.period, side: c.seasonTeamId === home.seasonTeamId ? 'home' : 'away', status: 'pending' }
       }
-      continue
-    }
-    if (item.type === 'participation') {
-      const update = (team: LiveTeam) => ({ ...team, players: team.players.map((player) => player.rosterId === item.rosterId ? { ...player, participation: item.status } : player) })
-      home = update(home)
-      away = update(away)
       continue
     }
     if (item.type === 'play') {

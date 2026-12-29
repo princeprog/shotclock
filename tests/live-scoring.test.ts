@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deviceId, isCurrentScorer, isRepeatTap, legacyOutboxCount, recoverLegacyOutbox, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, undoQueuedPlay, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
-import { unmarkedPlayers } from '../lib/period-review.ts'
+import { deviceId, hasPlays, isCurrentScorer, isRepeatTap, legacyOutboxCount, recoverLegacyOutbox, formatClock, nextBatch, periodLabel, readOutbox, saveOutbox, undoQueuedPlay, withPending, type LiveState, type OutboxItem } from '../lib/live-scoring.ts'
 import { initialTimers } from '../lib/timers.ts'
 
 function memoryStorage() {
@@ -38,16 +37,14 @@ test('the 300 ms guard suppresses only repeated taps on the same statistic', () 
     assert.equal(isRepeatTap(tap, { ...tap, ...change }), false)
 })
 
-test('offline undo keeps the appearance and the final reminder omits DNP and played players', () => {
-  const last = { ...state, period: 4 }
+test('undoing an unsent play leaves no trace of the player', () => {
   const items = [play('one', 'foul', 'h', 'h1'), play('team', 'timeout', 'a')]
-  const queue = undoQueuedPlay(undoQueuedPlay(items, 'one'), 'team')
-  assert.deepEqual(queue, [{ type: 'participation', rosterId: 'h1', status: 'played' }])
-  assert.equal(items[0].type, 'play')
-  assert.deepEqual(unmarkedPlayers(state), [])
-  assert.deepEqual(unmarkedPlayers({ ...last, away: { ...last.away, score: last.home.score } }), [])
-  assert.deepEqual(unmarkedPlayers(withPending(last, queue)).map((group) => group.team), ['Away'])
-  assert.deepEqual(unmarkedPlayers(withPending(last, [...queue, { type: 'participation', rosterId: 'a1', status: 'dnp' }])), [])
+  assert.deepEqual(undoQueuedPlay(items, 'one'), [items[1]])
+  assert.deepEqual(undoQueuedPlay(items, 'missing'), items)
+  assert.equal(items.length, 2)
+  const view = withPending(state, [items[0], { type: 'void', eventId: 'one' }])
+  assert.equal(hasPlays(view.home.players[0]), false)
+  assert.equal(hasPlays(withPending(state, items).home.players[0]), true)
 })
 
 test('queued plays update the score, fouls, bonus and recent plays', () => {
@@ -139,13 +136,11 @@ test('clock and period labels read like a scoreboard', () => {
 
 
 
-test('participation survives a zero-stat appearance and undo', () => {
-  const participation: OutboxItem = { type: 'participation', rosterId: 'h1', status: 'played' }
-  const view = withPending(state, [participation, play('q1', 'foul', 'h', 'h1'), { type: 'void', eventId: 'q1' }])
-  assert.equal(view.home.players[0].participation, 'played')
-  assert.equal(view.home.players[0].fouls, 0)
-  assert.equal(withPending(state, [{ ...participation, status: 'dnp' }]).home.players[0].participation, 'dnp')
-  assert.deepEqual(nextBatch([participation, play('q1', 'foul', 'h', 'h1')])?.items, [participation])
+test('participation queued by an older console is dropped without losing plays', () => {
+  const storage = memoryStorage()
+  const saved = play('q1', 'foul', 'h', 'h1')
+  storage.setItem('shotclock:live-outbox:alice:g', JSON.stringify([{ type: 'participation', rosterId: 'a1', status: 'dnp' }, saved]))
+  assert.deepEqual(readOutbox('g', 'alice', storage), [saved])
 })
 
 test('corrections transfer points, player and period exactly once, including old plays', () => {
@@ -155,7 +150,7 @@ test('corrections transfer points, player and period exactly once, including old
   const result = withPending(current, [correction])
   assert.equal(result.home.score, 7)
   assert.equal(result.away.score, 10)
-  assert.equal(result.away.players[0].participation, 'played')
+  assert.equal(hasPlays(result.away.players[0]), true)
   assert.equal(result.plays[0].revision, 1)
   assert.deepEqual(result.periodScores, [{ period: 1, home: 7, away: 10 }, { period: 2, home: 0, away: 0 }])
   assert.deepEqual(withPending(result, [correction]), result)
@@ -187,7 +182,7 @@ test('undoing an older history entry twice subtracts its totals only once', () =
 
 test('upgrading a mixed offline queue retires clocks without losing statistics', () => {
   const storage = memoryStorage()
-  const items = [play('offline', 'points', 'h', 'h1', 2), { type: 'participation', rosterId: 'h1', status: 'played' }, { type: 'void', eventId: 'p1' }]
+  const items = [play('offline', 'points', 'h', 'h1', 2), play('foul', 'foul', 'h', 'h1'), { type: 'void', eventId: 'p1' }]
   storage.setItem('shotclock:live-outbox:g', JSON.stringify([
     { type: 'clock', running: true }, items[0], { type: 'shot-clock', running: true }, ...items.slice(1),
   ]))

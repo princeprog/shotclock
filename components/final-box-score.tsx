@@ -131,6 +131,6 @@ function TeamBoxScore({ team, side, step, bestRosterId }: { team: LiveTeam; side
       <CardTitle><h2 className="flex items-center gap-2 text-lg leading-tight font-semibold"><Dot side={side} />{team.name}<span className="text-sm font-normal text-muted-foreground">{side === 'home' ? 'Home' : 'Away'}</span></h2></CardTitle>
       <CardAction className="self-center text-2xl font-bold tabular-nums">{team.score}</CardAction>
     </CardHeader>
-    <PlayerTable team={team} bestRosterId={bestRosterId} className="rounded-none border-0" />
+    <PlayerTable final team={team} bestRosterId={bestRosterId} className="rounded-none border-0" />
   </Card>
 }
