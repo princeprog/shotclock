@@ -300,7 +300,7 @@ export const helpArticles: HelpArticle[] = [
     summary: 'Start a game, record plays, handle timeouts and periods, and finish with the final score.',
     category: 'gameday',
     audience: ['scorekeeper', 'organizer'],
-    keywords: ['score', 'scorekeeper', 'statistician', 'live', 'console', 'plays', 'foul', 'timeout', 'period', 'quarter', 'overtime', 'finish', 'undo', 'correction', 'dnp', 'take over', 'offline'],
+    keywords: ['score', 'scorekeeper', 'statistician', 'live', 'console', 'plays', 'foul', 'timeout', 'period', 'quarter', 'overtime', 'finish', 'undo', 'correction', 'played', 'dnp', 'take over', 'offline'],
     sections: [
       {
         id: 'quick',
@@ -309,9 +309,10 @@ export const helpArticles: HelpArticle[] = [
           {
             type: 'list',
             items: [
-              'Tap a player, then a play: **+1**, **+2**, **+3**, rebound, assist, steal, block, turnover or foul.',
+              'Tap **+1**, **+2**, **+3** or **Foul** on the player’s row.',
+              'For a rebound, assist, steal, block or turnover, tap the player’s name first.',
               'Each team has its own **Timeout** button.',
-              '**Undo** removes the latest play. **Play history** corrects older ones.',
+              '**Undo** removes the latest play. **All plays** changes or removes any other.',
               'Four fouls show a warning. At five, the player is out.',
               'End each period with the button under the scoreboard, then review and confirm.',
               'The status at the top shows whether every change has reached Shotclock.',
@@ -328,7 +329,7 @@ export const helpArticles: HelpArticle[] = [
             items: [
               'Sign in on the tablet or phone you’ll use for the whole game and open **Scorekeeping**.',
               'Find the game under today’s games, or search by team.',
-              'Check both rosters on the setup screen.',
+              'Check both rosters and the game format on the setup screen. The format comes from the league. Select **Change** to adjust it for this game.',
               'Choose **Statistics only**, or **Game + shot clock** when the clocks are run in Shotclock, then select **Start game**.',
             ],
           },
@@ -339,15 +340,15 @@ export const helpArticles: HelpArticle[] = [
         id: 'plays',
         title: 'Record plays',
         blocks: [
-          { type: 'p', text: 'Select a player, then the play. With **Keep selection** on, the player stays selected for the next play. Turn it off to clear the selection after each play.' },
+          { type: 'p', text: 'Each player’s row has **+1**, **+2**, **+3** and **Foul**. One tap records the play. Tap the player’s name to see their totals and record a rebound, assist, steal, block or turnover. On a phone, switch teams with the tabs above the players.' },
           { type: 'p', text: 'A player with five personal fouls has fouled out, and their play buttons are disabled. Undoing one of those fouls makes them available again.' },
         ],
       },
       {
         id: 'participation',
-        title: 'Played and DNP',
+        title: 'Who played',
         blocks: [
-          { type: 'p', text: 'Recording a play marks a player as **Played**. Mark players who sat out as **DNP**. A player marked Played without statistics still counts as a game played. You’re reminded about unmarked players before finishing.' },
+          { type: 'p', text: 'Anyone with a recorded play counts as having played. When you finish the game, tick anyone else who was on the court. They get a game played with no statistics. Everyone left unticked is listed as **Did not play**.' },
         ],
       },
       {
@@ -376,14 +377,14 @@ export const helpArticles: HelpArticle[] = [
         id: 'mistakes',
         title: 'Fix mistakes',
         blocks: [
-          { type: 'p', text: '**Undo** removes your latest play. Open **Play history** to correct the team, player, statistic or period of an earlier play. Every correction stays in the history with who made it.' },
+          { type: 'p', text: '**Undo** removes your latest play. For an earlier one, select **All plays** and tap the play. Change its team, player, statistic or period, or select **Remove play**. Every change stays in the history with who made it. Changing an earlier play needs a connection.' },
         ],
       },
       {
         id: 'finish',
         title: 'Finish the game',
         blocks: [
-          { type: 'p', text: 'After the last period, select **Finish game**, check the totals and confirm. The final score updates standings and statistics, and the best player is named from the winning team.' },
+          { type: 'p', text: 'After the last period, select **Finish game**. Check the totals, tick anyone else who played and confirm. The final score updates standings and statistics, and the best player is named from the winning team.' },
           { type: 'p', text: 'To change a finished game, an owner or admin selects **Reopen live scoring** on the Games page.' },
         ],
       },
@@ -725,7 +726,7 @@ export const helpArticles: HelpArticle[] = [
             items: [
               'Open the same game on another device, signed in as an official for the league.',
               'Select **Take over scoring**, or **Take over clock** on the clock console.',
-              'Record missed plays from the paper scoresheet, and correct them afterwards in **Play history** if needed.',
+              'Record missed plays from the paper scoresheet, and correct them afterwards in **All plays** if needed.',
             ],
           },
           { type: 'tip', text: 'Changes waiting on the failed device are sent if it comes back online and takes over again.' },
